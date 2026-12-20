@@ -381,7 +381,7 @@ namespace WpfShell
             if (MessageBox.Show(T("更新 " + selected.DisplayName + " 到 " + target + "？会先备份 package.json。", "Update " + selected.DisplayName + " to " + target + "? A backup is made first."), T("更新插件", "Update plugin"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!controller.AllowWrite() || controller.Store == null) return;
             string backup;
-            try { backup = controller.Store.BackupManifest(); }
+            try { backup = controller.Store.BackupManifest("更新插件前：" + selected.Name); }
             catch (Exception error) { MessageBox.Show(error.Message); return; }
             SetPluginProgress(true, 0, 0, T("正在更新 ", "Updating ") + selected.Name + "…");
             PnpmRunResult result;
@@ -736,7 +736,7 @@ namespace WpfShell
 
             StackPanel legacy = new StackPanel();
             legacy.Children.Add(Heading(T("旧的 package.json 备份", "Legacy package.json backups"), 13));
-            legacy.Children.Add(Hint(T("来源：", "Source: ") + controller.Store.BackupDir));
+            legacy.Children.Add(Hint(T("目录：", "Folder: ") + controller.Store.BackupDir));
             List<BackupInfo> backups = controller.Store.ListBackups();
             if (backups.Count == 0) legacy.Children.Add(Hint(T("没有旧式备份。", "No legacy backups.")));
             foreach (BackupInfo backup in backups)
@@ -746,7 +746,15 @@ namespace WpfShell
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 StackPanel info = new StackPanel();
                 info.Children.Add(new TextBlock { Text = backup.Name + "  " + FormatBytes(backup.Bytes), Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
-                info.Children.Add(new TextBlock { Text = T("来源：", "Source: ") + backup.Path, FontSize = 10, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
+                info.Children.Add(new TextBlock
+                {
+                    Text = string.IsNullOrEmpty(backup.Reason)
+                        ? T("来源：未记录（旧版本创建的备份）", "Reason: not recorded (backup made by an older version)")
+                        : T("来源：", "Reason: ") + backup.Reason,
+                    FontSize = 10,
+                    Foreground = Muted,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
                 info.ToolTip = backup.Path;
                 StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 buttons.Children.Add(Btn(T("恢复", "Restore"), delegate
@@ -1316,7 +1324,7 @@ namespace WpfShell
                 T("一键更新", "Update all"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!controller.AllowWrite() || controller.Store == null) return;
             string backup;
-            try { backup = controller.Store.BackupManifest(); }
+            try { backup = controller.Store.BackupManifest("一键更新插件前"); }
             catch (Exception error) { MessageBox.Show(T("备份失败，未执行更新：", "Backup failed, nothing updated: ") + error.Message); return; }
             List<string> done = new List<string>();
             List<string> failed = new List<string>();

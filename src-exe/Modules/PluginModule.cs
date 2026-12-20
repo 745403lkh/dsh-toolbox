@@ -290,7 +290,7 @@ namespace DshExternalTools.Modules
             string backup;
             try
             {
-                backup = host.Store == null ? "" : host.Store.BackupManifest();
+                backup = host.Store == null ? "" : host.Store.BackupManifest("更新插件前：" + selected.Name);
             }
             catch (Exception error)
             {

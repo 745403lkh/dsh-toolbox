@@ -24,6 +24,7 @@ Old packages removed from the workspace are listed below with their hashes, so a
 | 1.3.3-beta3 | `dsh-toolbox-1.3.3-beta3.exe` | 75,264,643 | `259A2A6545A7FD470786A3621C52DC9D9746C393F17C273E937C9722FD51841A` | 保留在 `releases/1.3.3-beta3/`（在测，HUD 设置入口 / 逐部件颜色预览 / 插件页底部操作条） |
 | 1.3.3-beta4 | `dsh-toolbox-1.3.3-beta4.exe` | 75,268,227 | `E0C9F56F5292067D061B7FC64CBFCBE6F13A009E8ED8CF5FC5C356F995496509` | 保留在 `releases/1.3.3-beta4/`（在测，任务树/输入框快捷键 + 后台加载去卡顿） |
 | 1.3.3-beta5 | `dsh-toolbox-1.3.3-beta5.exe` | 75,269,251 | `30343763AF5CFF23D17707D962D8B5B678C05E6FAAC3455BE59521C867B666B2` | 保留在 `releases/1.3.3-beta5/`（在测，备份删除 + 来源显示） |
+| 1.3.3-beta6 | `dsh-toolbox-1.3.3-beta6.exe` | 75,270,275 | `818EAD0CFE748DF7262B1592B79FD031F78F387108A531F5E3E6079B850032A4` | 保留在 `releases/1.3.3-beta6/`（在测，备份来源=产生原因） |
 
 约定 / Rules：
 

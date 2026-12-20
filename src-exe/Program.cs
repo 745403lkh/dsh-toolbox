@@ -16,7 +16,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("dsh-external-tools")]
 [assembly: System.Reflection.AssemblyVersion("1.3.3.0")]
 [assembly: System.Reflection.AssemblyFileVersion("1.3.3.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.3.3-beta5")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.3.3-beta6")]
 
 namespace DshExternalTools
 {
@@ -47,6 +47,7 @@ namespace DshExternalTools
         public string Path;
         public long Bytes;
         public DateTime Modified;
+        public string Reason;
     }
 
     /// <summary>Safe-mode state saved next to the profile.</summary>
@@ -84,8 +85,8 @@ namespace DshExternalTools
 
     internal static class Program
     {
-    public const string Version = "1.3.3-beta5";
-    public const string DisplayVersion = "1.3.3-beta5";
+    public const string Version = "1.3.3-beta6";
+    public const string DisplayVersion = "1.3.3-beta6";
 
 #if !WPF_SHELL
         [STAThread]
@@ -529,6 +530,11 @@ namespace DshExternalTools
             get { return Path.Combine(ToolsDir, "backups"); }
         }
 
+        public string BackupReasonsPath
+        {
+            get { return Path.Combine(BackupDir, "reasons.json"); }
+        }
+
         public string SafeModePath
         {
             get { return Path.Combine(ToolsDir, "safe-mode.json"); }
@@ -955,7 +961,7 @@ namespace DshExternalTools
                 throw new InvalidOperationException("DSH 正在运行。请先完全退出 DeepSeek Harness，或勾选“强制写入”。");
             }
 
-            string backup = BackupManifest();
+            string backup = BackupManifest((enabled ? "启用插件：" : "禁用插件：") + name);
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
             object[] raw = GetValue(profile, "bundles") as object[];
@@ -1019,6 +1025,7 @@ namespace DshExternalTools
             {
                 return File.GetLastWriteTime(right).CompareTo(File.GetLastWriteTime(left));
             });
+            Dictionary<string, string> reasons = LoadBackupReasons();
             foreach (string file in files)
             {
                 BackupInfo info = new BackupInfo();
@@ -1026,20 +1033,50 @@ namespace DshExternalTools
                 info.Path = file;
                 info.Bytes = new FileInfo(file).Length;
                 info.Modified = File.GetLastWriteTime(file);
+                string reason;
+                if (reasons.TryGetValue(info.Name, out reason)) info.Reason = reason;
                 result.Add(info);
             }
             return result;
         }
 
-        public string BackupManifest()
+        public string BackupManifest(string reason = null)
         {
             Directory.CreateDirectory(BackupDir);
             string name = "package.backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json";
             string target = Path.Combine(BackupDir, name);
             File.Copy(ManifestPath, target, false);
             File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+            if (!string.IsNullOrEmpty(reason)) RecordBackupReason(name, reason);
             PruneBackups(target);
             return target;
+        }
+
+        private Dictionary<string, string> LoadBackupReasons()
+        {
+            Dictionary<string, string> reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(BackupReasonsPath)) return reasons;
+                Dictionary<string, object> raw = Serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(BackupReasonsPath, Encoding.UTF8));
+                if (raw != null)
+                    foreach (KeyValuePair<string, object> pair in raw)
+                        if (pair.Value is string && !string.IsNullOrEmpty((string)pair.Value)) reasons[pair.Key] = (string)pair.Value;
+            }
+            catch { }
+            return reasons;
+        }
+
+        private void RecordBackupReason(string fileName, string reason)
+        {
+            try
+            {
+                Dictionary<string, string> reasons = LoadBackupReasons();
+                reasons[fileName] = reason;
+                Directory.CreateDirectory(BackupDir);
+                File.WriteAllText(BackupReasonsPath, Serializer.Serialize(reasons), Utf8NoBom);
+            }
+            catch { }
         }
 
         private void PruneBackups(string newest)
@@ -1091,7 +1128,7 @@ namespace DshExternalTools
             {
                 throw new InvalidOperationException("备份不是合法的 profile 配置");
             }
-            BackupManifest();
+            BackupManifest("恢复旧备份前");
             WriteManifest(text);
             ReadDoc();
             Log("restore " + Path.GetFileName(full));
@@ -1127,7 +1164,7 @@ namespace DshExternalTools
                 throw new InvalidOperationException("DSH 正在运行。请先结束 DSH 进程，或勾选“强制写入”。");
             }
 
-            string backup = BackupManifest();
+            string backup = BackupManifest("进入安全模式前");
             SafeModeInfo info = new SafeModeInfo();
             info.CreatedAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
             info.Removed = removed;
@@ -1182,7 +1219,7 @@ namespace DshExternalTools
 
             Dictionary<string, object> doc = ReadDoc();
             List<string> selected = GetBundles(doc);
-            string backup = BackupManifest();
+            string backup = BackupManifest("退出安全模式前");
             object previous;
             if (raw.TryGetValue("Previous", out previous) && previous is object[])
                 foreach (object item in (object[])previous)
