@@ -307,8 +307,37 @@ namespace WpfShell
             return result;
         }
 
-        /// <summary>Reads the DSH title, preferring a user rename, then the first real prompt.</summary>
+        private sealed class TitleCacheEntry
+        {
+            public long Length;
+            public DateTime Modified;
+            public string Title;
+        }
+
+        private static readonly object TitleCacheLock = new object();
+        private static readonly Dictionary<string, TitleCacheEntry> TitleCache = new Dictionary<string, TitleCacheEntry>();
+
+        /// <summary>Reads the DSH title (memoised by file length + mtime), preferring a user rename, then the first real prompt.</summary>
         public static string ReadTitle(string logPath)
+        {
+            try
+            {
+                FileInfo info = new FileInfo(logPath);
+                if (!info.Exists) return null;
+                lock (TitleCacheLock)
+                {
+                    TitleCacheEntry cached;
+                    if (TitleCache.TryGetValue(logPath, out cached) && cached.Length == info.Length && cached.Modified == info.LastWriteTimeUtc)
+                        return cached.Title;
+                }
+                string title = ReadTitleUncached(logPath);
+                lock (TitleCacheLock) TitleCache[logPath] = new TitleCacheEntry { Length = info.Length, Modified = info.LastWriteTimeUtc, Title = title };
+                return title;
+            }
+            catch { return null; }
+        }
+
+        private static string ReadTitleUncached(string logPath)
         {
             try
             {

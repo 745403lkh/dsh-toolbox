@@ -35,6 +35,8 @@ namespace WpfShell
             new HotkeyInfo { Id = "fontDown", Label = "字号缩小", DefaultMods = MOD_CONTROL | MOD_ALT, DefaultKey = 0xBD },
             new HotkeyInfo { Id = "opacityUp", Label = "更不透明", DefaultMods = MOD_CONTROL | MOD_ALT, DefaultKey = 0xDD },
             new HotkeyInfo { Id = "opacityDown", Label = "更透明", DefaultMods = MOD_CONTROL | MOD_ALT, DefaultKey = 0xDB },
+            new HotkeyInfo { Id = "collapse", Label = "折叠 / 展开任务树", DefaultMods = MOD_CONTROL | MOD_ALT, DefaultKey = 0x4B },
+            new HotkeyInfo { Id = "input", Label = "聚焦悬浮窗输入框（纯键盘输入）", DefaultMods = MOD_CONTROL | MOD_ALT, DefaultKey = 0x49 },
         };
 
         public static readonly (string text, int mods)[] ModifierOptions = new (string, int)[]

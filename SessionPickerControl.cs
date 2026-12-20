@@ -145,34 +145,44 @@ namespace WpfShell
             string selectedWorkspace = null;
             SessionWorkspaceInfo oldWorkspace = workspaces.SelectedItem as SessionWorkspaceInfo;
             if (oldWorkspace != null) selectedWorkspace = oldWorkspace.Id;
-            try
+            System.Threading.Tasks.Task.Run(delegate
             {
-                List<SessionWorkspaceInfo> list = catalog.ListWorkspaces();
-                workspaces.ItemsSource = list;
-                if (list.Count == 0)
+                List<SessionWorkspaceInfo> list = null;
+                string error = null;
+                try { list = catalog.ListWorkspaces(); }
+                catch (Exception ex) { error = ex.Message; }
+                try
                 {
-                    sessions.ItemsSource = null;
-                    currentSessions.Clear();
-                    workspaceInfo.Text = "";
-                    empty.Text = "没有找到会话工作区：" + catalog.SessionsRoot;
-                    loading = false;
-                    return;
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try
+                        {
+                            if (error != null) { loading = false; empty.Text = error; return; }
+                            workspaces.ItemsSource = list;
+                            if (list.Count == 0)
+                            {
+                                sessions.ItemsSource = null;
+                                currentSessions.Clear();
+                                workspaceInfo.Text = "";
+                                empty.Text = "没有找到会话工作区：" + catalog.SessionsRoot;
+                                loading = false;
+                                return;
+                            }
+                            int index = 0;
+                            if (selectedWorkspace != null)
+                            {
+                                int found = list.FindIndex(w => w.Id == selectedWorkspace);
+                                if (found >= 0) index = found;
+                            }
+                            workspaces.SelectedIndex = index;
+                            loading = false;
+                            LoadSessions();
+                        }
+                        catch (Exception ex) { loading = false; empty.Text = ex.Message; }
+                    }));
                 }
-                int index = 0;
-                if (selectedWorkspace != null)
-                {
-                    int found = list.FindIndex(w => w.Id == selectedWorkspace);
-                    if (found >= 0) index = found;
-                }
-                workspaces.SelectedIndex = index;
-                loading = false;
-                LoadSessions();
-            }
-            catch (Exception error)
-            {
-                loading = false;
-                empty.Text = error.Message;
-            }
+                catch { }
+            });
         }
 
         private void LoadSessions()
@@ -184,18 +194,39 @@ namespace WpfShell
                 workspaceInfo.Text = "";
                 return;
             }
-            try
-            {
-                currentSessions = catalog.ListSessions(workspace.Id, true);
-                workspaceInfo.Text = workspace.Name + "  ·  " + currentSessions.Count + " 个会话";
-                ApplyFilter();
-            }
-            catch (Exception error)
+            string workspaceId = workspace.Id;
             {
                 currentSessions = new List<SessionConversationInfo>();
                 sessions.ItemsSource = null;
-                workspaceInfo.Text = workspace.Name;
-                empty.Text = error.Message;
+                workspaceInfo.Text = workspace.Name + "  ·  正在加载会话…";
+                empty.Text = "";
+                System.Threading.Tasks.Task.Run(delegate
+                {
+                    List<SessionConversationInfo> loaded = null;
+                    string error = null;
+                    try { loaded = catalog.ListSessions(workspaceId, true); }
+                    catch (Exception ex) { error = ex.Message; }
+                    try
+                    {
+                        Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            SessionWorkspaceInfo current = workspaces.SelectedItem as SessionWorkspaceInfo;
+                            if (current == null || current.Id != workspaceId) return;
+                            if (error != null)
+                            {
+                                currentSessions = new List<SessionConversationInfo>();
+                                sessions.ItemsSource = null;
+                                workspaceInfo.Text = current.Name;
+                                empty.Text = error;
+                                return;
+                            }
+                            currentSessions = loaded;
+                            workspaceInfo.Text = current.Name + "  ·  " + currentSessions.Count + " 个会话";
+                            ApplyFilter();
+                        }));
+                    }
+                    catch { }
+                });
             }
         }
 

@@ -45,6 +45,7 @@ namespace WpfShell
         private readonly List<Entry> entries = new List<Entry>();
         private System.Windows.Forms.NotifyIcon tray;
         private string currentSessionId;
+        private string currentLogPath;
         private bool clickThrough;
         private bool notifyEnabled = true;
         private int detail = 2;
@@ -528,7 +529,27 @@ namespace WpfShell
                 case "fontDown": AdjustFont(-1); break;
                 case "opacityUp": AdjustOpacity(0.05); break;
                 case "opacityDown": AdjustOpacity(-0.05); break;
+                case "collapse": ToggleTaskTree(); break;
+                case "input": FocusHudInput(); break;
             }
+        }
+
+        /// <summary>Global hotkey: show/activate the HUD and put the caret in the input box (keyboard only).</summary>
+        private void FocusHudInput()
+        {
+            try
+            {
+                if (!IsVisible) Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    inputBox.Focus();
+                    Keyboard.Focus(inputBox);
+                    inputBox.CaretIndex = inputBox.Text.Length;
+                }), System.Windows.Threading.DispatcherPriority.Input);
+            }
+            catch { }
         }
 
         private void AdjustFont(int delta)
@@ -1026,37 +1047,53 @@ namespace WpfShell
 
         private void LoadSessions()
         {
-            try
+            System.Threading.Tasks.Task.Run(delegate
             {
-                SessionCatalog catalog = new SessionCatalog(DshExternalTools.DshEnvironment.HomeDir);
                 List<HudSessionItem> items = new List<HudSessionItem>();
-                foreach (SessionWorkspaceInfo workspace in catalog.ListWorkspaces())
+                try
                 {
-                    foreach (SessionConversationInfo session in catalog.ListSessions(workspace.Id, true))
+                    SessionCatalog catalog = new SessionCatalog(DshExternalTools.DshEnvironment.HomeDir);
+                    foreach (SessionWorkspaceInfo workspace in catalog.ListWorkspaces())
                     {
-                        items.Add(new HudSessionItem
+                        foreach (SessionConversationInfo session in catalog.ListSessions(workspace.Id, false))
                         {
-                            Id = session.Id,
-                            Title = session.Title,
-                            LogPath = session.LogPath,
-                            Modified = session.Modified
-                        });
+                            items.Add(new HudSessionItem
+                            {
+                                Id = session.Id,
+                                Title = null,
+                                LogPath = session.LogPath,
+                                Modified = session.Modified
+                            });
+                        }
                     }
+                    items.Sort(delegate (HudSessionItem a, HudSessionItem b) { return b.Modified.CompareTo(a.Modified); });
+                    if (items.Count > 20) items = items.GetRange(0, 20);
+                    // Only these 20 rows are shown; reading all 300+ titles blocked the UI on open.
+                    foreach (HudSessionItem item in items) item.Title = SessionRepairService.ReadTitle(item.LogPath);
                 }
-                items.Sort(delegate (HudSessionItem a, HudSessionItem b) { return b.Modified.CompareTo(a.Modified); });
-                if (items.Count > 20) items = items.GetRange(0, 20);
-                sessionItems = items;
-                if (currentSessionId == null && items.Count > 0) currentSessionId = items[0].Id;
-                HudSessionItem selected = items.Count > 0 ? items[0] : null;
-                foreach (HudSessionItem item in items)
+                catch { }
+                try
                 {
-                    if (item.Id == currentSessionId) { selected = item; break; }
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        try
+                        {
+                            sessionItems = items;
+                            if (currentSessionId == null && items.Count > 0) currentSessionId = items[0].Id;
+                            HudSessionItem selected = items.Count > 0 ? items[0] : null;
+                            foreach (HudSessionItem item in items)
+                            {
+                                if (item.Id == currentSessionId) { selected = item; break; }
+                            }
+                            UpdateSessionLabel();
+                            if (selected != null) ShowSession(selected.LogPath);
+                            RequestTimelineForCurrent();
+                        }
+                        catch { }
+                    }));
                 }
-                UpdateSessionLabel();
-                if (selected != null) ShowSession(selected.LogPath);
-                RequestTimelineForCurrent();
-            }
-            catch { }
+                catch { }
+            });
         }
 
         private void UpdateSessionLabel()
@@ -1113,22 +1150,36 @@ namespace WpfShell
 
         private void ShowSession(string logPath)
         {
+            currentLogPath = logPath;
             entries.Clear();
-            if (!string.IsNullOrEmpty(logPath))
-            {
-                foreach (SessionMessage message in SessionRepairService.ReadRecentMessages(logPath, 8))
-                {
-                    entries.Add(new Entry
-                    {
-                        Kind = message.Role == "AI" ? "ai" : "user",
-                        Role = message.Role == "AI" ? "AI" : "你",
-                        Text = message.Text ?? "",
-                        Done = true
-                    });
-                }
-            }
-            TrimEntries();
             Render();
+            if (string.IsNullOrEmpty(logPath)) return;
+            System.Threading.Tasks.Task.Run(delegate
+            {
+                List<SessionMessage> messages = new List<SessionMessage>();
+                try { messages.AddRange(SessionRepairService.ReadRecentMessages(logPath, 8)); } catch { }
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (logPath != currentLogPath) return;
+                        entries.Clear();
+                        foreach (SessionMessage message in messages)
+                        {
+                            entries.Add(new Entry
+                            {
+                                Kind = message.Role == "AI" ? "ai" : "user",
+                                Role = message.Role == "AI" ? "AI" : "你",
+                                Text = message.Text ?? "",
+                                Done = true
+                            });
+                        }
+                        TrimEntries();
+                        Render();
+                    }));
+                }
+                catch { }
+            });
         }
 
         private void OnPrefsSaved()
