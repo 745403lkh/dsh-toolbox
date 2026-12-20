@@ -144,6 +144,19 @@ namespace WpfShell
             }
         }
 
+        /// <summary>Called from the HUD header's 设置 button: bring this window up and show the HUD settings.</summary>
+        public void OpenHudSettings()
+        {
+            try
+            {
+                if (!IsVisible) Show();
+                if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+                Activate();
+                OpenModule("hud");
+            }
+            catch { }
+        }
+
         private void Nav_Click(object sender, RoutedEventArgs e)
         {
             Button button = sender as Button;

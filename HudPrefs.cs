@@ -29,6 +29,8 @@ namespace WpfShell
         public bool ShowProgress { get; set; } = true;
         public bool ShowTaskTree { get; set; } = true;
         public bool TaskTreeCollapsed { get; set; }
+        // Per-part HUD colours (#RRGGBB). Missing or empty = automatic (the old derived colours).
+        public Dictionary<string, string> PartColors { get; set; } = new Dictionary<string, string>();
 
         public static string FilePath
         {

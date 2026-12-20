@@ -63,4 +63,39 @@ namespace WpfShell
             return IsDark(background) ? Color.FromRgb(243, 244, 246) : Color.FromRgb(17, 24, 39);
         }
     }
+
+    public sealed class HudColorPart
+    {
+        public string Key;
+        public string Zh;
+        public string En;
+    }
+
+    /// <summary>The individually colourable HUD parts shown in the HUD settings page.</summary>
+    public static class HudColorParts
+    {
+        public static readonly HudColorPart[] All = new[]
+        {
+            new HudColorPart { Key = "title", Zh = "标题文字", En = "Title text" },
+            new HudColorPart { Key = "status", Zh = "状态文字", En = "Status text" },
+            new HudColorPart { Key = "session", Zh = "会话名", En = "Session name" },
+            new HudColorPart { Key = "hint", Zh = "底部提示文字", En = "Hint text" },
+            new HudColorPart { Key = "button", Zh = "按钮文字", En = "Button text" },
+            new HudColorPart { Key = "inputBg", Zh = "输入框背景", En = "Input background" },
+            new HudColorPart { Key = "inputText", Zh = "输入框文字", En = "Input text" },
+            new HudColorPart { Key = "inputBorder", Zh = "输入框边框", En = "Input border" },
+            new HudColorPart { Key = "progress", Zh = "进度条", En = "Progress bar" },
+            new HudColorPart { Key = "tree", Zh = "任务树文字", En = "Task tree text" },
+            new HudColorPart { Key = "border", Zh = "窗口边框", En = "Window border" }
+        };
+
+        public static string Override(HudPrefs prefs, string key)
+        {
+            if (prefs == null || prefs.PartColors == null) return null;
+            string value;
+            if (prefs.PartColors.TryGetValue(key, out value) && HudColors.TryParse(value).HasValue)
+                return HudColors.Normalize(value);
+            return null;
+        }
+    }
 }

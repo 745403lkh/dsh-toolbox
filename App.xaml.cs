@@ -20,6 +20,14 @@ namespace WpfShell
 
             try
             {
+                if (Array.IndexOf(e.Args, "--hud-settings") >= 0)
+                {
+                    MainWindow settingsMain = new MainWindow();
+                    MainWindow = settingsMain;
+                    settingsMain.Show();
+                    settingsMain.OpenHudSettings();
+                    return;
+                }
                 if (Array.IndexOf(e.Args, "--hud") >= 0)
                 {
                     MainWindow = HudWindow.ShowOrActivate();

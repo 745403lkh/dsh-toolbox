@@ -150,14 +150,10 @@ namespace WpfShell
             System.Windows.Automation.AutomationProperties.SetName(filter, placeholder.Text);
             actions.Children.Add(search);
             actions.Children.Add(Btn(T("刷新", "Refresh"), delegate { refresh(); }));
-            actions.Children.Add(Btn(T("启用选中", "Enable selected"), delegate { ToggleRows(controller, grid, true, refresh); }));
-            actions.Children.Add(Btn(T("禁用选中", "Disable selected"), delegate { ToggleRows(controller, grid, false, refresh); }));
-            actions.Children.Add(Btn(T("详情", "Details"), delegate { ShowSelectedDetails(grid); }));
-            actions.Children.Add(Btn(T("打开目录", "Open folder"), delegate { OpenSelectedFolder(grid); }));
-            actions.Children.Add(Btn(T("更新插件", "Update"), delegate { UpdateSelected(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("检查更新", "Check update"), delegate { CheckSelectedUpdate(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("一键检查更新", "Check all updates"), delegate { CheckAllUpdates(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("一键更新", "Update all"), delegate { UpdateAllCompatible(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("更新插件", "Update"), delegate { UpdateSelected(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("打开 profile", "Open profile"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); }));
             top.Children.Add(actions);
             top.Children.Add(summary);
@@ -192,10 +188,25 @@ namespace WpfShell
             grid.Columns.Add(TextColumn(T("更新", "Update"), "UpdateInfo", 190, "UpdateInfo"));
             grid.Columns.Add(TextColumn(T("备注", "Notes"), "Notes", 248, "Notes"));
             grid.MouseDoubleClick += delegate { if (grid.SelectedItem != null) ToggleRows(controller, grid, !((PluginRow)grid.SelectedItem).Bundle.Enabled, refresh); };
+
+            WrapPanel bottomActions = new WrapPanel { Orientation = Orientation.Horizontal };
+            bottomActions.Children.Add(Btn(T("启用选中", "Enable selected"), delegate { ToggleRows(controller, grid, true, refresh); }));
+            bottomActions.Children.Add(Btn(T("禁用选中", "Disable selected"), delegate { ToggleRows(controller, grid, false, refresh); }));
+            bottomActions.Children.Add(Btn(T("详情", "Details"), delegate { ShowSelectedDetails(grid); }));
+            bottomActions.Children.Add(Btn(T("打开目录", "Open folder"), delegate { OpenSelectedFolder(grid); }));
+            DockPanel bottomBar = new DockPanel();
+            TextBlock bottomHint = new TextBlock { Text = T("对选中的插件：", "Selected plugin:"), FontSize = 11, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 8) };
+            DockPanel.SetDock(bottomHint, Dock.Left);
+            bottomBar.Children.Add(bottomHint);
+            bottomBar.Children.Add(bottomActions);
+            Border bottomCard = Card(bottomBar);
+            DockPanel.SetDock(bottomCard, Dock.Bottom);
+
             var layout = new DockPanel();
             Border toolbar = Card(top);
             DockPanel.SetDock(toolbar, Dock.Top);
             layout.Children.Add(toolbar);
+            layout.Children.Add(bottomCard);
             layout.Children.Add(Card(grid));
 
             Action applyFilter = delegate
@@ -210,7 +221,7 @@ namespace WpfShell
                         visible.Add(row);
                 }
                 grid.ItemsSource = visible;
-                summary.Text = T("显示 " + visible.Count + " 个插件；多选后可用上方按钮批量操作。", "Showing " + visible.Count + " plugins; use the toolbar for batch actions.");
+                summary.Text = T("显示 " + visible.Count + " 个插件；选中后用下方按钮启用 / 禁用 / 详情 / 打开目录。", "Showing " + visible.Count + " plugins; enable / disable / details / open folder are below the list.");
             };
             filter.TextChanged += delegate { applyFilter(); };
             applyFilter();

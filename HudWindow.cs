@@ -55,6 +55,7 @@ namespace WpfShell
         private bool showProgress = true;
         private bool showTaskTree = true;
         private bool taskTreeCollapsed;
+        private Dictionary<string, string> partColors = new Dictionary<string, string>();
         private readonly Dictionary<string, string> timelineBySession = new Dictionary<string, string>();
         private StackPanel progressPanel;
         private TextBlock progressLabel;
@@ -165,6 +166,8 @@ namespace WpfShell
             header.Children.Add(heading);
 
             StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal };
+            Button settingsButton = SmallButton("设置", delegate { OpenHudSettings(); });
+            buttons.Children.Add(settingsButton);
             Button switchSession = SmallButton("切换会话", delegate { OpenSessionPicker(); });
             buttons.Children.Add(switchSession);
             Button through = SmallButton("穿透", delegate { SetClickThrough(!clickThrough); });
@@ -173,6 +176,7 @@ namespace WpfShell
             Button close = SmallButton("关闭", delegate { Close(); });
             buttons.Children.Add(through);
             buttons.Children.Add(close);
+            headerButtons.Add(settingsButton);
             headerButtons.Add(switchSession);
             headerButtons.Add(through);
             headerButtons.Add(fullscreenButton);
@@ -373,20 +377,32 @@ namespace WpfShell
             ApplyChromeColors();
         }
 
-        /// <summary>Fixed chrome (title, buttons, hints, input) flips light/dark with the background.</summary>
+        private Brush PartBrush(string key, Brush fallback)
+        {
+            string hex;
+            if (partColors != null && partColors.TryGetValue(key, out hex))
+            {
+                Color? parsed = HudColors.TryParse(hex);
+                if (parsed.HasValue) return new SolidColorBrush(parsed.Value);
+            }
+            return fallback;
+        }
+
+        /// <summary>Fixed chrome (title, buttons, hints, input) flips light/dark with the background unless a part colour overrides it.</summary>
         private void ApplyChromeColors()
         {
             Color on = HudColors.ReadableOn(backgroundColor);
             Brush onBrush = new SolidColorBrush(on);
-            if (titleText != null) titleText.Foreground = onBrush;
-            if (hintText != null) hintText.Foreground = new SolidColorBrush(HudColors.Mix(on, backgroundColor, 65));
-            if (sessionLabel != null) sessionLabel.Foreground = new SolidColorBrush(HudColors.Mix(on, backgroundColor, 85));
-            foreach (Button button in headerButtons) button.Foreground = onBrush;
-            inputBox.Foreground = onBrush;
-            inputBox.CaretBrush = onBrush;
-            inputBox.Background = new SolidColorBrush(Color.FromArgb(30, on.R, on.G, on.B));
-            inputBox.BorderBrush = new SolidColorBrush(Color.FromArgb(80, on.R, on.G, on.B));
-            if (shellBorder != null) shellBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(60, on.R, on.G, on.B));
+            if (titleText != null) titleText.Foreground = PartBrush("title", onBrush);
+            if (hintText != null) hintText.Foreground = PartBrush("hint", new SolidColorBrush(HudColors.Mix(on, backgroundColor, 65)));
+            if (sessionLabel != null) sessionLabel.Foreground = PartBrush("session", new SolidColorBrush(HudColors.Mix(on, backgroundColor, 85)));
+            Brush buttonBrush = PartBrush("button", onBrush);
+            foreach (Button button in headerButtons) button.Foreground = buttonBrush;
+            inputBox.Foreground = PartBrush("inputText", onBrush);
+            inputBox.CaretBrush = inputBox.Foreground;
+            inputBox.Background = PartBrush("inputBg", new SolidColorBrush(Color.FromArgb(30, on.R, on.G, on.B)));
+            inputBox.BorderBrush = PartBrush("inputBorder", new SolidColorBrush(Color.FromArgb(80, on.R, on.G, on.B)));
+            if (shellBorder != null) shellBorder.BorderBrush = PartBrush("border", new SolidColorBrush(Color.FromArgb(60, on.R, on.G, on.B)));
         }
 
         private static string LatestSessionId()
@@ -885,10 +901,11 @@ namespace WpfShell
             if (status == "done") color = Color.FromRgb(148, 163, 184);
             else if (status == "active") color = Color.FromRgb(147, 197, 253);
             else if (status == "blocked") color = Color.FromRgb(252, 165, 165);
+            Brush treeBrush = PartBrush("tree", null);
             taskTreeBody.Children.Add(new TextBlock
             {
                 Text = text,
-                Foreground = new SolidColorBrush(color),
+                Foreground = treeBrush ?? new SolidColorBrush(color),
                 FontSize = Math.Max(10, fontSize - 2),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(depth * 12, 0, 0, 1)
@@ -909,6 +926,8 @@ namespace WpfShell
                 {
                     progressBar.Value = Math.Max(0, Math.Min(100, info.Progress * 100));
                     progressLabel.Text = (string.IsNullOrEmpty(info.Title) ? "任务树" : info.Title) + " · " + (info.Progress * 100).ToString("0.#") + "%";
+                    progressBar.Foreground = PartBrush("progress", new SolidColorBrush(Color.FromRgb(96, 165, 250)));
+                    progressLabel.Foreground = PartBrush("progress", new SolidColorBrush(Color.FromRgb(191, 219, 254)));
                 }
                 if (!showTaskTree) return;
                 taskTreeToggleButton.Content = taskTreeCollapsed ? "任务树 ▸" : "任务树 ▾";
@@ -992,7 +1011,10 @@ namespace WpfShell
         {
             statusText.Text = bridge.StatusNote;
             bool dark = HudColors.IsDark(backgroundColor);
-            if (bridge.Connected)
+            Brush statusBrush = PartBrush("status", null);
+            if (statusBrush != null)
+                statusText.Foreground = statusBrush;
+            else if (bridge.Connected)
                 statusText.Foreground = new SolidColorBrush(dark ? Color.FromRgb(134, 239, 172) : Color.FromRgb(21, 128, 61));
             else
                 statusText.Foreground = new SolidColorBrush(dark ? Color.FromRgb(252, 165, 165) : Color.FromRgb(185, 28, 28));
@@ -1051,6 +1073,23 @@ namespace WpfShell
             sessionLabel.Text = "当前会话：" + title + "  ·  " + shortId;
         }
 
+        /// <summary>The 设置 button: bring up the main window's HUD settings page (or start it with --hud-settings).</summary>
+        private void OpenHudSettings()
+        {
+            try
+            {
+                foreach (Window window in Application.Current.Windows)
+                {
+                    MainWindow main = window as MainWindow;
+                    if (main != null) { main.OpenHudSettings(); return; }
+                }
+                string exe = Environment.ProcessPath;
+                if (!string.IsNullOrEmpty(exe))
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe, "--hud-settings") { UseShellExecute = false });
+            }
+            catch { }
+        }
+
         /// <summary>Reuses the same WorkspaceSessionPicker control as the repair window.</summary>
         private void OpenSessionPicker()
         {
@@ -1107,12 +1146,14 @@ namespace WpfShell
                 showProgress = prefs.ShowProgress;
                 showTaskTree = prefs.ShowTaskTree;
                 taskTreeCollapsed = prefs.TaskTreeCollapsed;
+                partColors = prefs.PartColors ?? new Dictionary<string, string>();
                 bool notifyChanged = notifyEnabled != prefs.Notify;
                 notifyEnabled = prefs.Notify;
                 if (clickThrough != prefs.ClickThrough) SetClickThrough(prefs.ClickThrough);
                 ApplyOpacity();
                 Render();
                 UpdateTimelineUi();
+                UpdateStatus();
                 RegisterHotkeys();
                 if (notifyChanged && bridge.Connected)
                 {
@@ -1170,6 +1211,7 @@ namespace WpfShell
                 showProgress = prefs.ShowProgress;
                 showTaskTree = prefs.ShowTaskTree;
                 taskTreeCollapsed = prefs.TaskTreeCollapsed;
+                partColors = prefs.PartColors ?? new Dictionary<string, string>();
             }
             catch { }
         }

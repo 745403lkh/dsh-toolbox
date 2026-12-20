@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -122,7 +123,15 @@ namespace WpfShell
             root.Children.Add(detailBox);
 
             root = Section();
-            root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "Text color (preset or #RRGGBB)" : "字体颜色（下拉预设，或直接输入 #RRGGBB）")));
+            PreviewControls preview = BuildPreview();
+            root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "Live preview" : "实时预览")));
+            root.Children.Add(preview.Shell);
+            Action previewRefresh = delegate { ApplyPreviewColors(preview, HudPrefs.Load()); };
+            previewRefresh();
+            Action onPrefsSavedForPreview = delegate { previewRefresh(); };
+            HudPrefs.Saved += onPrefsSavedForPreview;
+
+            root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "Body text color (preset or #RRGGBB)" : "正文文字颜色（下拉预设，或直接输入 #RRGGBB）")));
             root.Children.Add(ColorRow(prefs.TextColor,
                 new string[] { "浅灰", "白色", "浅蓝", "浅绿", "浅黄", "粉色", "橙色", "紫色" },
                 new string[] { "#E5E7EB", "#FFFFFF", "#BFDBFE", "#BBF7D0", "#FDE68A", "#FBCFE8", "#FDBA74", "#C4B5FD" },
@@ -135,6 +144,52 @@ namespace WpfShell
                 new string[] { "#111827", "#000000", "#1E1B4B", "#052E16", "#1F2937", "#3B2A20", "#0F172A", "#3B0764" },
                 delegate (string hex) { HudPrefs p = HudPrefs.Load(); p.BackgroundColor = hex; p.Save(); },
                 delegate { return loading; }));
+
+            root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "Colour per part (pick Auto to clear)" : "逐部件颜色（点「自动」恢复默认推导色）")));
+            string[] partPresets = new string[] { "#FFFFFF", "#E5E7EB", "#BFDBFE", "#93C5FD", "#60A5FA", "#BBF7D0", "#86EFAC", "#FDE68A", "#FDBA74", "#FBCFE8", "#C4B5FD", "#94A3B8", "#111827", "#000000" };
+            foreach (HudColorPart part in HudColorParts.All)
+            {
+                StackPanel partRow = new StackPanel { Orientation = Orientation.Horizontal };
+                partRow.Children.Add(new TextBlock
+                {
+                    Text = DshExternalTools.L.IsEnglish ? part.En : part.Zh,
+                    Width = 100,
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Foreground = new SolidColorBrush(Color.FromRgb(55, 65, 81)),
+                    Margin = new Thickness(0, 0, 6, 0)
+                });
+                string partKey = part.Key;
+                FrameworkElement partColor = ColorRow(HudColorParts.Override(prefs, partKey) ?? "", new string[0], partPresets,
+                    delegate (string hex)
+                    {
+                        HudPrefs p = HudPrefs.Load();
+                        if (p.PartColors == null) p.PartColors = new Dictionary<string, string>();
+                        p.PartColors[partKey] = hex;
+                        p.Save();
+                    },
+                    delegate { return loading; });
+                partRow.Children.Add(partColor);
+                Button auto = new Button
+                {
+                    Content = (DshExternalTools.L.IsEnglish ? "Auto" : "自动"),
+                    Height = 26,
+                    MinWidth = 44,
+                    Padding = new Thickness(6, 0, 6, 0),
+                    FontSize = 11,
+                    Margin = new Thickness(4, 0, 0, 12),
+                    VerticalAlignment = VerticalAlignment.Top
+                };
+                auto.Click += delegate
+                {
+                    HudPrefs p = HudPrefs.Load();
+                    if (p.PartColors != null) p.PartColors.Remove(partKey);
+                    p.Save();
+                    refresh();
+                };
+                partRow.Children.Add(auto);
+                root.Children.Add(partRow);
+            }
 
             CheckBox transparentBox = new CheckBox
             {
@@ -315,12 +370,87 @@ namespace WpfShell
             }
 
             loading = false;
-            return new ScrollViewer
+            ScrollViewer viewer = new ScrollViewer
             {
                 Content = sections,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
+            viewer.Unloaded += delegate { HudPrefs.Saved -= onPrefsSavedForPreview; };
+            return viewer;
+        }
+
+        private sealed class PreviewControls
+        {
+            public Border Shell;
+            public TextBlock Title, Status, Session, ProgressLabel, TreeLine, Text, Hint;
+            public ProgressBar Bar;
+            public TextBox Input;
+        }
+
+        private static PreviewControls BuildPreview()
+        {
+            PreviewControls p = new PreviewControls();
+            p.Shell = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(10),
+                Margin = new Thickness(0, 0, 0, 14),
+                BorderThickness = new Thickness(1),
+                MaxWidth = 520,
+                HorizontalAlignment = HorizontalAlignment.Left
+            };
+            StackPanel stack = new StackPanel();
+            StackPanel header = new StackPanel { Orientation = Orientation.Horizontal };
+            p.Title = new TextBlock { Text = "DSH 工具箱 · 悬浮窗", FontSize = 12, FontWeight = FontWeights.SemiBold };
+            p.Status = new TextBlock { Text = "已连接 · v1.4.0", FontSize = 11, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            header.Children.Add(p.Title);
+            header.Children.Add(p.Status);
+            stack.Children.Add(header);
+            p.Session = new TextBlock { Text = "当前会话：示例会话  ·  example", FontSize = 11, Margin = new Thickness(0, 4, 0, 2) };
+            stack.Children.Add(p.Session);
+            p.ProgressLabel = new TextBlock { Text = "示例任务树 · 45%", FontSize = 10, Margin = new Thickness(0, 4, 0, 2) };
+            stack.Children.Add(p.ProgressLabel);
+            p.Bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 100, Value = 45, BorderThickness = new Thickness(0) };
+            stack.Children.Add(p.Bar);
+            p.TreeLine = new TextBlock { Text = "▶ 正在做的那一步 · 45%", FontSize = 11, Margin = new Thickness(0, 4, 0, 4) };
+            stack.Children.Add(p.TreeLine);
+            p.Text = new TextBlock { Text = "AI：这是一段正文预览，改颜色会立刻显示在这里。", FontSize = 12, TextWrapping = TextWrapping.Wrap };
+            stack.Children.Add(p.Text);
+            p.Input = new TextBox { Text = "输入一句话发给当前会话…", FontSize = 12, Margin = new Thickness(0, 6, 0, 0), IsReadOnly = true };
+            stack.Children.Add(p.Input);
+            p.Hint = new TextBlock { Text = "Enter 发送到当前会话 · 快捷键可在工具箱「设置」里调整 · 托盘可切换穿透", FontSize = 10, Margin = new Thickness(0, 4, 0, 0) };
+            stack.Children.Add(p.Hint);
+            p.Shell.Child = stack;
+            return p;
+        }
+
+        private static Color PartOr(HudPrefs prefs, string key, Color fallback)
+        {
+            string hex = HudColorParts.Override(prefs, key);
+            return hex == null ? fallback : HudColors.Parse(hex, fallback);
+        }
+
+        private static void ApplyPreviewColors(PreviewControls p, HudPrefs prefs)
+        {
+            Color background = HudColors.Parse(prefs.BackgroundColor, HudColors.Parse(HudColors.DefaultBackground, Colors.Black));
+            Color textColor = HudColors.Parse(prefs.TextColor, HudColors.Parse(HudColors.DefaultText, Colors.White));
+            byte alpha = prefs.TransparentBackground ? (byte)0 : (byte)Math.Max(60, Math.Min(255, prefs.Opacity * 255));
+            p.Shell.Background = new SolidColorBrush(Color.FromArgb(alpha, background.R, background.G, background.B));
+            Color on = HudColors.ReadableOn(background);
+            p.Shell.BorderBrush = new SolidColorBrush(PartOr(prefs, "border", Color.FromArgb(60, on.R, on.G, on.B)));
+            p.Title.Foreground = new SolidColorBrush(PartOr(prefs, "title", on));
+            p.Status.Foreground = new SolidColorBrush(PartOr(prefs, "status", Color.FromRgb(134, 239, 172)));
+            p.Session.Foreground = new SolidColorBrush(PartOr(prefs, "session", HudColors.Mix(on, background, 85)));
+            p.Hint.Foreground = new SolidColorBrush(PartOr(prefs, "hint", HudColors.Mix(on, background, 65)));
+            p.Text.Foreground = new SolidColorBrush(PartOr(prefs, "text", HudColors.Mix(textColor, background, prefs.TextDepth)));
+            p.Text.FontSize = Math.Max(10, prefs.FontSize);
+            p.Input.Foreground = new SolidColorBrush(PartOr(prefs, "inputText", on));
+            p.Input.Background = new SolidColorBrush(PartOr(prefs, "inputBg", Color.FromArgb(30, on.R, on.G, on.B)));
+            p.Input.BorderBrush = new SolidColorBrush(PartOr(prefs, "inputBorder", Color.FromArgb(80, on.R, on.G, on.B)));
+            p.ProgressLabel.Foreground = new SolidColorBrush(PartOr(prefs, "progress", Color.FromRgb(191, 219, 254)));
+            p.Bar.Foreground = new SolidColorBrush(PartOr(prefs, "progress", Color.FromRgb(96, 165, 250)));
+            p.TreeLine.Foreground = new SolidColorBrush(PartOr(prefs, "tree", Color.FromRgb(147, 197, 253)));
         }
 
         private static void SaveHotkey(HotkeyInfo info, ComboBox modBox, ComboBox keyBox)
