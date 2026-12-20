@@ -161,6 +161,12 @@ namespace WpfShell
             actions.Children.Add(Btn(T("打开 profile", "Open profile"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); }));
             top.Children.Add(actions);
             top.Children.Add(summary);
+            pluginProgressPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6) };
+            pluginProgressBar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 1, Value = 0 };
+            pluginProgressText = new TextBlock { FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 2, 0, 0) };
+            pluginProgressPanel.Children.Add(pluginProgressBar);
+            pluginProgressPanel.Children.Add(pluginProgressText);
+            top.Children.Add(pluginProgressPanel);
 
             grid = new DataGrid
             {
@@ -350,65 +356,35 @@ namespace WpfShell
             if (rows.Count == 0) { MessageBox.Show(T("请先选择插件。", "Select a plugin first.")); return; }
             BundleInfo selected = rows[0].Bundle;
             if (selected.Self || selected.Builtin || selected.Official) { MessageBox.Show(T("该插件不走 npm 更新。", "This plugin is not updated through npm.")); return; }
-            string spec = selected.DependencySpec ?? "";
-            if (!System.Text.RegularExpressions.Regex.IsMatch(selected.Name ?? "", @"\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z") ||
-                !System.Text.RegularExpressions.Regex.IsMatch(spec, @"\A(?:latest|\*|[~^]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\z"))
-            { MessageBox.Show(T("这个插件不是 npm registry 安装的，无法更新。", "This plugin was not installed from npm registry.")); return; }
-            if (MessageBox.Show(T("更新 " + selected.DisplayName + " 到 npm 最新版？会先备份 package.json。", "Update " + selected.DisplayName + " to latest npm? A backup is made first."), T("更新插件", "Update plugin"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!IsNpmUpdatable(selected)) { MessageBox.Show(T("这个插件不是 npm registry 安装的，无法更新。", "This plugin was not installed from npm registry.")); return; }
+            PluginUpdateState state;
+            PluginUpdates.TryGetValue(selected.Name ?? "", out state);
+            string latest = state != null && state.Checked && !string.IsNullOrEmpty(state.LatestVersion) ? state.LatestVersion : null;
+            if (state != null && state.Checked && state.Compatible == false)
+            {
+                if (MessageBox.Show(T("最新版本 " + state.LatestVersion + " 声明与当前 DSH 不匹配（" + (state.Range ?? "") + "）。更新后可能被 DSH 拒绝。仍要更新吗？",
+                        "The latest version " + state.LatestVersion + " is incompatible with this DSH (" + (state.Range ?? "") + "). Continue anyway?"),
+                    T("更新插件", "Update plugin"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            }
+            string target = latest == null ? T("最新版", "latest") : latest;
+            if (MessageBox.Show(T("更新 " + selected.DisplayName + " 到 " + target + "？会先备份 package.json。", "Update " + selected.DisplayName + " to " + target + "? A backup is made first."), T("更新插件", "Update plugin"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (!controller.AllowWrite() || controller.Store == null) return;
             string backup;
             try { backup = controller.Store.BackupManifest(); }
             catch (Exception error) { MessageBox.Show(error.Message); return; }
+            SetPluginProgress(true, 0, 0, T("正在更新 ", "Updating ") + selected.Name + "…");
+            PnpmRunResult result;
             try
             {
-                string node = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
-                    .Select(dir => dir.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
-                    .Select(dir => Path.Combine(dir, "node.exe"))
-                    .FirstOrDefault(path => File.Exists(path) && File.Exists(Path.Combine(Path.GetDirectoryName(path), "node_modules", "npm", "bin", "npm-cli.js")));
-                if (node == null) throw new FileNotFoundException("找不到带 npm 的 Node.js 安装。");
-                var info = new ProcessStartInfo(node)
-                {
-                    WorkingDirectory = controller.Store.ProfileDir,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true
-                };
-                info.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(node), "node_modules", "npm", "bin", "npm-cli.js"));
-                foreach (string arg in new[] { "install", selected.Name + "@latest", "--save", "--no-audit", "--no-fund", "--package-lock=false" })
-                    info.ArgumentList.Add(arg);
-                using (var process = Process.Start(info))
-                using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
-                {
-                    var cancel = new Button { Content = "取消更新 / Cancel", Margin = new Thickness(16) };
-                    var dialog = new Window { Title = "npm · " + selected.Name, Owner = Window.GetWindow(grid),
-                        Width = 340, Height = 130, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = cancel };
-                    Theme.StyleDialog(dialog);
-                    cancel.Click += delegate { timeout.Cancel(); };
-                    dialog.Closing += (_, e) => { if (!process.HasExited) { e.Cancel = true; timeout.Cancel(); } };
-                    Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-                    Task<string> stderr = process.StandardError.ReadToEndAsync();
-                    using var registration = timeout.Token.Register(() =>
-                    {
-                        try { if (!process.HasExited) process.Kill(true); }
-                        catch (InvalidOperationException) { }
-                        catch (System.ComponentModel.Win32Exception) { }
-                    });
-                    var finished = process.WaitForExitAsync();
-                    dialog.Loaded += async delegate { await finished; dialog.Close(); };
-                    dialog.ShowDialog();
-                    string output = await stdout + "\n" + await stderr;
-                    if (timeout.IsCancellationRequested)
-                    {
-                        MessageBox.Show("更新已取消或超时，请检查依赖和配置。备份：" + backup);
-                        return;
-                    }
-                    controller.RefreshState();
-                    string tail = output.Length > 2600 ? output.Substring(output.Length - 2600) : output;
-                    MessageBox.Show((process.ExitCode == 0 ? T("更新完成，重启 DSH 后生效。", "Updated; restart DSH.") : T("npm 退出码 ", "npm exit code ") + process.ExitCode) + "\n\n" + T("备份：", "Backup: ") + backup + (tail.Length == 0 ? "" : "\n\n" + tail), T("更新插件", "Update plugin"), MessageBoxButton.OK, process.ExitCode == 0 ? MessageBoxImage.Information : MessageBoxImage.Error);
-                }
+                result = await RunPnpmAddAsync(controller, selected.Name, latest);
             }
-            catch (Exception error) { MessageBox.Show(error.Message); }
+            catch (Exception error) { SetPluginProgress(false); MessageBox.Show(error.Message); return; }
+            SetPluginProgress(false);
+            try { controller.RefreshState(); } catch { }
+            if (result.ExitCode == 0) PluginUpdates.Remove(selected.Name ?? "");
+            refresh();
+            string tail = result.Output.Length > 2600 ? result.Output.Substring(result.Output.Length - 2600) : result.Output;
+            MessageBox.Show((result.ExitCode == 0 ? T("更新完成，重启 DSH 后生效。", "Updated; restart DSH.") : T("pnpm 退出码 ", "pnpm exit code ") + result.ExitCode) + "\n\n" + T("备份：", "Backup: ") + backup + (tail.Length == 0 ? "" : "\n\n" + tail), T("更新插件", "Update plugin"), MessageBoxButton.OK, result.ExitCode == 0 ? MessageBoxImage.Information : MessageBoxImage.Error);
         }
         private static FrameworkElement SafetyPage(MainForm controller, Action refresh)
         {
@@ -1113,6 +1089,23 @@ namespace WpfShell
         private static readonly Dictionary<string, PluginUpdateState> PluginUpdates = new Dictionary<string, PluginUpdateState>(StringComparer.OrdinalIgnoreCase);
         private static readonly System.Net.Http.HttpClient NpmHttp = CreateNpmHttpClient();
         private static bool updateChecking;
+        private static Panel pluginProgressPanel;
+        private static ProgressBar pluginProgressBar;
+        private static TextBlock pluginProgressText;
+
+        private static void SetPluginProgress(bool visible, int total = 0, int done = 0, string text = "")
+        {
+            try
+            {
+                if (pluginProgressPanel == null) return;
+                pluginProgressPanel.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (!visible) return;
+                pluginProgressBar.Maximum = Math.Max(1, total);
+                pluginProgressBar.Value = Math.Max(0, Math.Min(pluginProgressBar.Maximum, done));
+                pluginProgressText.Text = text ?? "";
+            }
+            catch { }
+        }
 
         private static System.Net.Http.HttpClient CreateNpmHttpClient()
         {
@@ -1148,18 +1141,58 @@ namespace WpfShell
                     if (!root.TryGetProperty("dist-tags", out JsonElement tags) || !tags.TryGetProperty("latest", out latest) || latest.ValueKind != JsonValueKind.String)
                     { state.Error = "no latest tag"; return state; }
                     state.LatestVersion = latest.GetString();
-                    if (root.TryGetProperty("versions", out JsonElement versions) && versions.ValueKind == JsonValueKind.Object &&
-                        versions.TryGetProperty(state.LatestVersion, out JsonElement versionDoc) && versionDoc.ValueKind == JsonValueKind.Object &&
-                        versionDoc.TryGetProperty("engines", out JsonElement engines) && engines.ValueKind == JsonValueKind.Object &&
-                        engines.TryGetProperty("dsh", out JsonElement dsh) && dsh.ValueKind == JsonValueKind.String)
-                        state.Range = dsh.GetString();
                     state.Updatable = CompareSemver(state.LatestVersion, bundle.Version ?? "") > 0;
-                    if (!string.IsNullOrEmpty(state.Range))
-                        state.Compatible = SemverSatisfies(state.Range, DshEnvironment.InstalledVersion ?? "");
+                    if (root.TryGetProperty("versions", out JsonElement versions) && versions.ValueKind == JsonValueKind.Object &&
+                        versions.TryGetProperty(state.LatestVersion, out JsonElement versionDoc) && versionDoc.ValueKind == JsonValueKind.Object)
+                    {
+                        state.Range = DshRequirementText(versionDoc);
+                        state.Compatible = DshCompatible(versionDoc, DshEnvironment.InstalledVersion ?? "");
+                    }
                 }
             }
             catch (Exception error) { state.Error = error.Message; }
             return state;
+        }
+
+        /// <summary>
+        /// DSH's own compatibility rule: an own engines.dsh decides alone; otherwise every
+        /// @deepseek-ai/dsh* peerDependency must match the runtime, prereleases included.
+        /// </summary>
+        private static bool? DshCompatible(JsonElement versionDoc, string runtime)
+        {
+            if (string.IsNullOrEmpty(runtime)) return null;
+            if (versionDoc.TryGetProperty("engines", out JsonElement engines) && engines.ValueKind == JsonValueKind.Object &&
+                engines.TryGetProperty("dsh", out JsonElement dsh) && dsh.ValueKind == JsonValueKind.String)
+                return SemverSatisfies(dsh.GetString(), runtime);
+            if (!versionDoc.TryGetProperty("peerDependencies", out JsonElement peers) || peers.ValueKind != JsonValueKind.Object) return true;
+            foreach (JsonProperty prop in peers.EnumerateObject())
+            {
+                if (prop.Name != "@deepseek-ai/dsh" && !prop.Name.StartsWith("@deepseek-ai/dsh-", StringComparison.Ordinal)) continue;
+                if (prop.Value.ValueKind != JsonValueKind.String) return false;
+                string range = prop.Value.GetString();
+                if (range == "workspace:^" || range == "workspace:~" || range == "workspace:*") continue;
+                bool? ok = SemverSatisfies(range, runtime);
+                if (ok != true) return false;
+            }
+            return true;
+        }
+
+        private static string DshRequirementText(JsonElement versionDoc)
+        {
+            if (versionDoc.TryGetProperty("engines", out JsonElement engines) && engines.ValueKind == JsonValueKind.Object &&
+                engines.TryGetProperty("dsh", out JsonElement dsh) && dsh.ValueKind == JsonValueKind.String)
+                return "engines.dsh " + dsh.GetString();
+            System.Text.StringBuilder builder = new System.Text.StringBuilder();
+            if (versionDoc.TryGetProperty("peerDependencies", out JsonElement peers) && peers.ValueKind == JsonValueKind.Object)
+            {
+                foreach (JsonProperty prop in peers.EnumerateObject())
+                {
+                    if (prop.Name != "@deepseek-ai/dsh" && !prop.Name.StartsWith("@deepseek-ai/dsh-", StringComparison.Ordinal)) continue;
+                    if (builder.Length > 0) builder.Append("; ");
+                    builder.Append(prop.Name).Append(' ').Append(prop.Value.ToString());
+                }
+            }
+            return builder.ToString();
         }
 
         private static async Task CheckSelectedUpdate(MainForm controller, DataGrid grid, Action refresh)
@@ -1168,7 +1201,9 @@ namespace WpfShell
             if (rows.Count == 0) { MessageBox.Show(T("请先选择插件。", "Select a plugin first.")); return; }
             BundleInfo bundle = rows[0].Bundle;
             if (!IsNpmUpdatable(bundle)) { MessageBox.Show(T("这个插件不是 npm registry 安装的，无法检查更新。", "This plugin was not installed from npm registry.")); return; }
+            SetPluginProgress(true, 0, 0, T("正在检查更新…", "Checking update…"));
             PluginUpdateState state = await CheckPluginUpdateAsync(bundle);
+            SetPluginProgress(false);
             PluginUpdates[bundle.Name] = state;
             refresh();
             if (!string.IsNullOrEmpty(state.Error)) MessageBox.Show(T("检查更新失败：", "Update check failed: ") + state.Error);
@@ -1186,8 +1221,21 @@ namespace WpfShell
                     foreach (BundleInfo bundle in snapshot.Bundles) if (IsNpmUpdatable(bundle)) targets.Add(bundle);
                 if (targets.Count == 0) { MessageBox.Show(T("没有可从 npm 检查更新的插件。", "No npm-managed plugins to check.")); return; }
                 Task<PluginUpdateState>[] tasks = targets.Select(bundle => CheckPluginUpdateAsync(bundle)).ToArray();
-                PluginUpdateState[] results = await Task.WhenAll(tasks);
-                for (int i = 0; i < targets.Count; i++) PluginUpdates[targets[i].Name] = results[i];
+                PluginUpdateState[] results = new PluginUpdateState[targets.Count];
+                List<Task<PluginUpdateState>> pendingTasks = new List<Task<PluginUpdateState>>(tasks);
+                SetPluginProgress(true, targets.Count, 0, T("正在检查更新 ", "Checking updates ") + "0/" + targets.Count);
+                int finishedCount = 0;
+                while (pendingTasks.Count > 0)
+                {
+                    Task<PluginUpdateState> finishedTask = await Task.WhenAny(pendingTasks);
+                    pendingTasks.Remove(finishedTask);
+                    int index = Array.IndexOf(tasks, finishedTask);
+                    PluginUpdateState completed = await finishedTask;
+                    if (index >= 0) { results[index] = completed; PluginUpdates[targets[index].Name] = completed; }
+                    finishedCount++;
+                    SetPluginProgress(true, targets.Count, finishedCount, T("正在检查更新 ", "Checking updates ") + finishedCount + "/" + targets.Count);
+                }
+                SetPluginProgress(false);
                 refresh();
                 int updates = 0, mismatch = 0, errors = 0;
                 foreach (PluginUpdateState state in results)
@@ -1204,7 +1252,7 @@ namespace WpfShell
                     T("检查更新", "Check updates"), MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception error) { MessageBox.Show(error.Message); }
-            finally { updateChecking = false; }
+            finally { SetPluginProgress(false); updateChecking = false; }
         }
 
         private static async Task UpdateAllCompatible(MainForm controller, DataGrid grid, Action refresh)
@@ -1236,16 +1284,22 @@ namespace WpfShell
             catch (Exception error) { MessageBox.Show(T("备份失败，未执行更新：", "Backup failed, nothing updated: ") + error.Message); return; }
             List<string> done = new List<string>();
             List<string> failed = new List<string>();
+            SetPluginProgress(true, targets.Count, 0, T("准备更新…", "Preparing updates…"));
+            int progressed = 0;
             foreach (BundleInfo bundle in targets)
             {
                 try
                 {
-                    int code = await RunNpmInstallAsync(controller, bundle.Name);
-                    if (code == 0) { done.Add(bundle.Name); PluginUpdates.Remove(bundle.Name); }
-                    else failed.Add(bundle.Name + " (npm exit " + code + ")");
+                    SetPluginProgress(true, targets.Count, progressed, T("正在更新 ", "Updating ") + bundle.Name + " (" + (progressed + 1) + "/" + targets.Count + ")…");
+                    PnpmRunResult result = await RunPnpmAddAsync(controller, bundle.Name, PluginUpdates[bundle.Name].LatestVersion);
+                    if (result.ExitCode == 0) { done.Add(bundle.Name); PluginUpdates.Remove(bundle.Name); }
+                    else failed.Add(bundle.Name + " (pnpm exit " + result.ExitCode + ")");
                 }
                 catch (Exception error) { failed.Add(bundle.Name + ": " + error.Message); }
+                progressed++;
+                SetPluginProgress(true, targets.Count, progressed, T("已更新 ", "Updated ") + progressed + "/" + targets.Count);
             }
+            SetPluginProgress(false);
             try { controller.RefreshState(); } catch { }
             refresh();
             MessageBox.Show(T("一键更新完成：成功 " + done.Count + " 个，失败 " + failed.Count + " 个。" +
@@ -1257,29 +1311,69 @@ namespace WpfShell
                 T("一键更新", "Update all"), MessageBoxButton.OK, failed.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
 
-        private static string FindNpmNode()
+        private sealed class PnpmRunResult
+        {
+            public int ExitCode;
+            public string Output = "";
+        }
+
+        private static string FindNodeExe()
         {
             return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
                 .Select(dir => dir.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
                 .Select(dir => Path.Combine(dir, "node.exe"))
-                .FirstOrDefault(path => File.Exists(path) && File.Exists(Path.Combine(Path.GetDirectoryName(path), "node_modules", "npm", "bin", "npm-cli.js")));
+                .FirstOrDefault(path => File.Exists(path));
         }
 
-        private static async Task<int> RunNpmInstallAsync(MainForm controller, string name)
+        /// <summary>DSH's own plugin manager uses pnpm; the bundled copy is the same one it runs.</summary>
+        private static string FindPnpmEntry()
         {
-            string node = FindNpmNode();
-            if (node == null) throw new FileNotFoundException("找不到带 npm 的 Node.js 安装。");
+            try
+            {
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string runtimes = Path.Combine(home, ".dsh", "dsh-runtimes");
+                if (Directory.Exists(runtimes))
+                {
+                    foreach (string dir in Directory.GetDirectories(runtimes))
+                    {
+                        foreach (string file in new[] { "pnpm.cjs", "pnpm.mjs" })
+                        {
+                            string candidate = Path.Combine(dir, "dependencies", "pnpm", "bin", file);
+                            if (File.Exists(candidate)) return candidate;
+                        }
+                    }
+                }
+                string roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+                foreach (string file in new[] { "pnpm.cjs", "pnpm.mjs" })
+                {
+                    string candidate = Path.Combine(roaming, "npm", "node_modules", "pnpm", "bin", file);
+                    if (File.Exists(candidate)) return candidate;
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        private static async Task<PnpmRunResult> RunPnpmAddAsync(MainForm controller, string name, string version)
+        {
+            string node = FindNodeExe();
+            string pnpm = FindPnpmEntry();
+            if (node == null) throw new FileNotFoundException("找不到 Node.js。");
+            if (pnpm == null) throw new FileNotFoundException("找不到 pnpm（DSH 插件管理器也依赖它）。");
             var info = new ProcessStartInfo(node)
             {
                 WorkingDirectory = controller.Store.ProfileDir,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
-                RedirectStandardError = true
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
             };
-            info.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(node), "node_modules", "npm", "bin", "npm-cli.js"));
-            foreach (string arg in new[] { "install", name + "@latest", "--save", "--no-audit", "--no-fund", "--package-lock=false" })
-                info.ArgumentList.Add(arg);
+            info.ArgumentList.Add(pnpm);
+            info.ArgumentList.Add("add");
+            info.ArgumentList.Add(name + "@" + (string.IsNullOrEmpty(version) ? "latest" : version));
+            info.ArgumentList.Add("--save");
             using (var process = Process.Start(info))
             using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
             {
@@ -1287,10 +1381,9 @@ namespace WpfShell
                 Task<string> stderr = process.StandardError.ReadToEndAsync();
                 using var registration = timeout.Token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch { } });
                 try { await process.WaitForExitAsync(timeout.Token); }
-                catch (OperationCanceledException) { throw new TimeoutException("npm 更新超时，已终止。"); }
-                await stdout;
-                await stderr;
-                return process.ExitCode;
+                catch (OperationCanceledException) { throw new TimeoutException("pnpm 更新超时，已终止。"); }
+                string output = (await stdout) + "\n" + (await stderr);
+                return new PnpmRunResult { ExitCode = process.ExitCode, Output = output ?? "" };
             }
         }
 
@@ -1374,7 +1467,7 @@ namespace WpfShell
                 string[] tokens = group.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
                 if (tokens.Length == 0) continue;
                 any = true;
-                bool ok = true, preAllowed = false;
+                bool ok = true;
                 foreach (string raw in tokens)
                 {
                     string token = raw, op = "";
@@ -1396,10 +1489,10 @@ namespace WpfShell
                     else if (op == "^") ok &= cmp >= 0 && CompareSemver(v, CaretUpper(c)) < 0;
                     else if (op == "~") ok &= cmp >= 0 && CompareSemver(v, new SemVer { Major = c.Major, Minor = c.Minor + 1, Pre = new[] { "0" }, Valid = true }) < 0;
                     else ok &= cmp == 0;
-                    if (c.Pre.Length > 0 && c.Major == v.Major && c.Minor == v.Minor && c.Patch == v.Patch) preAllowed = true;
                     if (!ok) break;
                 }
-                if (ok && (v.Pre.Length == 0 || preAllowed)) return true;
+                // DSH's own compatibility check passes includePrerelease: true.
+                if (ok) return true;
             }
             return any ? false : null;
         }

@@ -20,6 +20,7 @@ Old packages removed from the workspace are listed below with their hashes, so a
 | 1.3.1 | `dsh-toolbox-1.3.1.exe` | 172,802,855 | `A94E7A49C9787F3E07BA978EE884744820E461D12A359255BFE0345168D56572` | 保留在 `releases/1.3.1/`（正式版，含 `dsh-toolbox-bridge-1.3.1.tgz`） |
 | 1.3.2 | `dsh-toolbox-1.3.2.exe` | 75,297,055 | `A100313DD5643E409EF66C329CFF2D85D44DD7BD4FDCA50D23A2E6E1363F1DF6` | 保留在 `releases/1.3.2/`（正式版，含 `dsh-toolbox-bridge-1.3.2.tgz`） |
 | 1.4.0-beta1 | `dsh-toolbox-1.4.0-beta1.exe` | 75,256,963 | `8DA62A2A4C96F53E54CFEC25A2C54D4E6A1138D729FA89C252A4E2F9F03A7307` | 保留在 `releases/1.4.0-beta1/`（在测，HUD 任务树/进度条、插件检查更新） |
+| 1.4.0-beta2 | `dsh-toolbox-1.4.0-beta2.exe` | 75,257,987 | `E1D9C746D94E16C9086DCE16992402CA3AD14896822FC6941B35304D9399A004` | 保留在 `releases/1.4.0-beta2/`（在测，pnpm 更新器 + DSH 兼容规则 + 插件页进度条） |
 
 约定 / Rules：
 
