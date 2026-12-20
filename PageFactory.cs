@@ -723,7 +723,19 @@ namespace WpfShell
                     if (MessageBox.Show(T("删除这个全量备份？", "Delete this full backup?") + "\n" + backupPath + "\n\n" + T("会连同该备份目录一起删除，无法恢复。", "The backup folder and its contents will be removed."), T("删除备份", "Delete backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                     try
                     {
-                        if (Directory.Exists(backupPath)) Directory.Delete(backupPath, true);
+                        if (Directory.Exists(backupPath))
+                        {
+                            // Backups copy the ReadOnly attribute from the source (attachments, docs); clear it before deleting.
+                            foreach (string file in Directory.GetFiles(backupPath, "*", SearchOption.AllDirectories))
+                            {
+                                try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
+                            }
+                            foreach (string dir in Directory.GetDirectories(backupPath, "*", SearchOption.AllDirectories))
+                            {
+                                try { File.SetAttributes(dir, FileAttributes.Normal); } catch { }
+                            }
+                            Directory.Delete(backupPath, true);
+                        }
                         refresh();
                     }
                     catch (Exception error) { MessageBox.Show(error.Message); }
@@ -765,7 +777,12 @@ namespace WpfShell
                 buttons.Children.Add(Btn(T("删除", "Delete"), delegate
                 {
                     if (MessageBox.Show(T("删除这个旧的 package.json 备份？", "Delete this legacy package.json backup?") + "\n" + backup.Path, T("删除备份", "Delete backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-                    try { File.Delete(backup.Path); refresh(); }
+                    try
+                    {
+                        if (File.Exists(backup.Path)) File.SetAttributes(backup.Path, FileAttributes.Normal);
+                        File.Delete(backup.Path);
+                        refresh();
+                    }
                     catch (Exception error) { MessageBox.Show(error.Message); }
                 }));
                 Grid.SetColumn(info, 0); Grid.SetColumn(buttons, 1);
