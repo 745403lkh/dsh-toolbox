@@ -26,6 +26,8 @@ namespace WpfShell
         public string CallId;
         public string Name;
         public string Arguments;
+        /// <summary>Raw JSON of the task-tree view (timeline event), or of /timeline's view.</summary>
+        public string Timeline;
     }
 
     /// <summary>
@@ -35,7 +37,7 @@ namespace WpfShell
     /// </summary>
     public class BridgeClient : IDisposable
     {
-        public const string ExpectedVersion = "1.3.2";
+        public const string ExpectedVersion = "1.4.0-beta1";
 
         private readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
@@ -197,6 +199,7 @@ namespace WpfShell
             ev.CallId = GetString(item, "callId");
             ev.Name = GetString(item, "name");
             ev.Arguments = GetString(item, "arguments");
+            if (item.TryGetProperty("view", out JsonElement view) && view.ValueKind == JsonValueKind.Object) ev.Timeline = view.GetRawText();
             if (item.TryGetProperty("expiresAt", out JsonElement exp) && exp.ValueKind == JsonValueKind.Number) ev.ExpiresAt = exp.GetInt64();
             return ev;
         }
@@ -280,6 +283,32 @@ namespace WpfShell
         {
             try { cts.Cancel(); } catch { }
             try { http.Dispose(); } catch { }
+        }
+
+        /// <summary>Fetches the current task-tree view for a session (used when the HUD opens/switches).</summary>
+        public async Task<string> FetchTimelineAsync(string sessionId)
+        {
+            if (baseUrl == null) return null;
+            try
+            {
+                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get,
+                           baseUrl + "/timeline?sessionId=" + Uri.EscapeDataString(sessionId ?? "")))
+                {
+                    request.Headers.Add("x-toolbox-token", token);
+                    using (HttpResponseMessage response = await http.SendAsync(request))
+                    {
+                        if (!response.IsSuccessStatusCode) return null;
+                        string json = await response.Content.ReadAsStringAsync();
+                        using (JsonDocument doc = JsonDocument.Parse(json))
+                        {
+                            if (doc.RootElement.TryGetProperty("view", out JsonElement view) && view.ValueKind == JsonValueKind.Object)
+                                return view.GetRawText();
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         /// <summary>Toolbox "notifications" switch: the bridge stops claiming approvals when off.</summary>

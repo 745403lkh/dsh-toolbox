@@ -197,6 +197,52 @@ namespace WpfShell
             };
             root.Children.Add(throughBox);
 
+            CheckBox progressBox = new CheckBox
+            {
+                Content = (DshExternalTools.L.IsEnglish ? "Show the progress bar at the top of the HUD" : "顶部显示进度条"),
+                IsChecked = prefs.ShowProgress,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            progressBox.Checked += delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.ShowProgress = progressBox.IsChecked == true;
+                p.Save();
+            };
+            progressBox.Unchecked += delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.ShowProgress = progressBox.IsChecked == true;
+                p.Save();
+            };
+            root.Children.Add(progressBox);
+
+            CheckBox taskTreeBox = new CheckBox
+            {
+                Content = (DshExternalTools.L.IsEnglish ? "Show the task tree below the progress bar (collapsible to the active step)" : "进度条下面显示任务树（可折叠为只显示正在做的那一步）"),
+                IsChecked = prefs.ShowTaskTree,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            taskTreeBox.Checked += delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.ShowTaskTree = taskTreeBox.IsChecked == true;
+                p.Save();
+            };
+            taskTreeBox.Unchecked += delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.ShowTaskTree = taskTreeBox.IsChecked == true;
+                p.Save();
+            };
+            root.Children.Add(taskTreeBox);
+
             root.Children.Add(new TextBlock
             {
                 Text = (DshExternalTools.L.IsEnglish ? "Drag the edges to resize. Size and position are saved automatically. Default toggle: Ctrl+Alt+H." : "悬浮窗大小：直接拖动窗口边缘调整；位置和大小会自动记住。快捷键默认 Ctrl+Alt+H 显示/隐藏。"),

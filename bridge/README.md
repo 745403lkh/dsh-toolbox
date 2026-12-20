@@ -1,4 +1,4 @@
-# dsh-toolbox-bridge 1.3.2
+# DSH 工具箱桥接
 
 DSH 工具箱（DSH Toolbox）的宿主侧桥接插件。它和工具箱版本号保持一致。
 

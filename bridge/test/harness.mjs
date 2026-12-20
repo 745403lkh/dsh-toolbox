@@ -10,9 +10,17 @@ process.env.LOCALAPPDATA = mkdtempSync(join(tmpdir(), 'dsh-bridge-test-'));
 const stateFile = join(process.env.LOCALAPPDATA, 'dsh-toolbox', 'bridge.json');
 const listeners = {};
 const prompts = [];
+const timelineView = {
+  activeTreeId: 'tree-1',
+  trees: [{
+    id: 'tree-1', title: '测试任务树',
+    tasks: [{ id: 'task-1', parent: null, title: '第一步', status: 'active', priority: 'P1', done: [1, 2], timeShare: 1, mode: 'serial' }],
+  }],
+};
 const ctx = {
   on(name, fn) { (listeners[name] ||= []).push(fn); return () => { listeners[name] = listeners[name].filter((f) => f !== fn); }; },
   effect() {},
+  get(name) { return name === 'sessionProjections' ? { getProjections() { return { values: { timeline: timelineView } }; } } : undefined; },
   sessionController: {
     async prompt(request, signal) { prompts.push({ request, aborted: signal?.aborted }); },
   },
@@ -60,6 +68,16 @@ ev = await fetch(base + '/events?since=' + (ev.lastId || 0), { headers: h }).the
 const rich = ev.events.map((e) => e.type).join(',');
 check('reasoning + tool events', rich === 'reasoning-delta,tool-call,tool-result,turn-end,turn-end' && ev.events[0].text === '想一下' && ev.events[1].name === 'pwsh' && ev.events[1].arguments.includes('dir') && ev.events[2].text === 'out1' && ev.events[2].callId === 'c1');
 check('turn-end carries the reason', ev.events[3].reason === 'completed' && ev.events[4].reason === 'aborted');
+
+// Timeline: a plugin:timeline/* event pushes the compact projection view; GET /timeline returns it on demand.
+for (const fn of listeners['session/event']) fn(sess, { type: 'plugin:timeline/tree', time: Date.now(), seq: 7001, data: {} });
+await sleep(60);
+ev = await fetch(base + '/events?since=' + (ev.lastId || 0), { headers: h }).then(j);
+const timelineEvent = ev.events.find((e) => e.type === 'timeline');
+check('timeline event pushed', !!timelineEvent && timelineEvent.sessionId === 'session-test' && timelineEvent.view.trees.length === 1 && timelineEvent.view.trees[0].tasks[0].status === 'active' && timelineEvent.view.trees[0].tasks[0].priority === 'P1');
+const timelineReply = await fetch(base + '/timeline?sessionId=session-test', { headers: h }).then(j);
+check('timeline endpoint returns the view', timelineReply.ok === true && timelineReply.view && timelineReply.view.activeTreeId === 'tree-1' && timelineReply.view.trees[0].tasks[0].title === '第一步');
+check('timeline endpoint needs session', (await fetch(base + '/timeline', { headers: h }).then(j)).ok === false);
 
 // Approval: the listener claims and waits; the HTTP answer resolves it.
 const ac = new AbortController();

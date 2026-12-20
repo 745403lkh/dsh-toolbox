@@ -52,6 +52,16 @@ namespace WpfShell
         private Color backgroundColor = Color.FromRgb(17, 24, 39);
         private int textDepth = 100;
         private bool transparentBackground;
+        private bool showProgress = true;
+        private bool showTaskTree = true;
+        private bool taskTreeCollapsed;
+        private readonly Dictionary<string, string> timelineBySession = new Dictionary<string, string>();
+        private StackPanel progressPanel;
+        private TextBlock progressLabel;
+        private System.Windows.Controls.ProgressBar progressBar;
+        private StackPanel taskTreePanel;
+        private StackPanel taskTreeBody;
+        private Button taskTreeToggleButton;
         private TextBlock titleText;
         private TextBlock hintText;
         private Border shellBorder;
@@ -117,6 +127,8 @@ namespace WpfShell
             Grid grid = new Grid();
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -180,6 +192,46 @@ namespace WpfShell
             Grid.SetRow(sessionLabel, 1);
             grid.Children.Add(sessionLabel);
 
+            // Task-tree top area: progress bar first, the tree below it (both switchable in the HUD settings).
+            StackPanel timelineArea = new StackPanel { Margin = new Thickness(0, 0, 0, 4) };
+            progressPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 2), Visibility = Visibility.Collapsed };
+            progressLabel = new TextBlock
+            {
+                FontSize = 10,
+                Foreground = new SolidColorBrush(Color.FromRgb(191, 219, 254)),
+                Margin = new Thickness(0, 0, 0, 2),
+                TextTrimming = TextTrimming.CharacterEllipsis
+            };
+            progressBar = new System.Windows.Controls.ProgressBar
+            {
+                Height = 6,
+                Minimum = 0,
+                Maximum = 100,
+                BorderThickness = new Thickness(0),
+                Background = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
+                Foreground = new SolidColorBrush(Color.FromRgb(96, 165, 250))
+            };
+            progressPanel.Children.Add(progressLabel);
+            progressPanel.Children.Add(progressBar);
+            timelineArea.Children.Add(progressPanel);
+
+            taskTreePanel = new StackPanel { Margin = new Thickness(0, 0, 0, 2), Visibility = Visibility.Collapsed };
+            taskTreeToggleButton = SmallButton("任务树 ▾", delegate { ToggleTaskTree(); });
+            taskTreeToggleButton.HorizontalAlignment = HorizontalAlignment.Left;
+            taskTreePanel.Children.Add(taskTreeToggleButton);
+            taskTreeBody = new StackPanel();
+            ScrollViewer taskScroll = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                MaxHeight = 150,
+                Content = taskTreeBody
+            };
+            taskTreePanel.Children.Add(taskScroll);
+            timelineArea.Children.Add(taskTreePanel);
+            Grid.SetRow(timelineArea, 2);
+            grid.Children.Add(timelineArea);
+
             scroll = new ScrollViewer
             {
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -195,7 +247,7 @@ namespace WpfShell
                 Text = "等待 DSH 输出…"
             };
             scroll.Content = conversationText;
-            Grid.SetRow(scroll, 2);
+            Grid.SetRow(scroll, 4);
             grid.Children.Add(scroll);
 
             inputBox = new TextBox
@@ -211,7 +263,7 @@ namespace WpfShell
                 AcceptsReturn = false
             };
             inputBox.KeyDown += InputKeyDown;
-            Grid.SetRow(inputBox, 3);
+            Grid.SetRow(inputBox, 5);
             grid.Children.Add(inputBox);
 
             hintText = new TextBlock
@@ -221,7 +273,7 @@ namespace WpfShell
                 FontSize = 10,
                 Margin = new Thickness(0, 4, 0, 0)
             };
-            Grid.SetRow(hintText, 4);
+            Grid.SetRow(hintText, 6);
             grid.Children.Add(hintText);
 
             shellBorder = new Border
@@ -241,6 +293,7 @@ namespace WpfShell
 
             bridge.EventReceived += OnBridgeEventThread;
             bridge.ConnectionChanged += OnBridgeConnectionChanged;
+            UpdateStatus(); // the client may already be connected before this window exists
 
             // The main window owns the single app tray icon; a standalone --hud run keeps its own.
             if (!(Application.Current != null && Application.Current.MainWindow is MainWindow)) SetupTray();
@@ -553,12 +606,13 @@ namespace WpfShell
         /// <summary>Follow the latest streaming session unless the user pinned one via the picker.</summary>
         private bool FollowSession(BridgeEvent ev)
         {
-            if (string.IsNullOrEmpty(currentSessionId)) { currentSessionId = ev.SessionId; UpdateSessionLabel(); }
+            if (string.IsNullOrEmpty(currentSessionId)) { currentSessionId = ev.SessionId; UpdateSessionLabel(); RequestTimelineForCurrent(); }
             if (!manualSession && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
             {
                 currentSessionId = ev.SessionId;
                 entries.Clear();
                 UpdateSessionLabel();
+                RequestTimelineForCurrent();
             }
             return ev.SessionId == currentSessionId;
         }
@@ -634,6 +688,14 @@ namespace WpfShell
                     NativeNotifications.Log("hud: approval-ended " + ev.ApprovalId + " outcome=" + ev.Outcome);
                     statusText.Text = ev.Outcome == "delegated" ? "已交回 DSH 窗口确认" : bridge.StatusNote;
                 }
+                else if (ev.Type == "timeline")
+                {
+                    if (!string.IsNullOrEmpty(ev.SessionId) && !string.IsNullOrEmpty(ev.Timeline))
+                    {
+                        timelineBySession[ev.SessionId] = ev.Timeline;
+                        if (ev.SessionId == currentSessionId) UpdateTimelineUi();
+                    }
+                }
                 else if (ev.Type == "bridge-error")
                 {
                     statusText.Text = "桥接插件错误：" + (ev.Error ?? "");
@@ -653,6 +715,245 @@ namespace WpfShell
         {
             const int keep = 60;
             while (entries.Count > keep) entries.RemoveAt(0);
+        }
+
+        // ---- task tree (dsh-timeline) -----------------------------------------
+
+        private sealed class TimelineTaskNode
+        {
+            public string Id;
+            public string Parent;
+            public string Title;
+            public string Status = "pending";
+            public string Priority;
+            public double Done;
+            public double Total = 1;
+            public double TimeShare = 1;
+            public double Progress;
+            public int Depth;
+            public List<TimelineTaskNode> Children = new List<TimelineTaskNode>();
+        }
+
+        private sealed class TimelineViewInfo
+        {
+            public string Title = "";
+            public double Progress;
+            public List<TimelineTaskNode> Roots = new List<TimelineTaskNode>();
+            public List<TimelineTaskNode> Flat = new List<TimelineTaskNode>();
+        }
+
+        private void ToggleTaskTree()
+        {
+            taskTreeCollapsed = !taskTreeCollapsed;
+            HudPrefs p = HudPrefs.Load();
+            p.TaskTreeCollapsed = taskTreeCollapsed;
+            p.Save();
+        }
+
+        private static string TimelineString(JsonElement element, string name)
+        {
+            return element.TryGetProperty(name, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        }
+
+        private static TimelineViewInfo ReadTimeline(string json)
+        {
+            try
+            {
+                using (JsonDocument doc = JsonDocument.Parse(json))
+                {
+                    JsonElement root = doc.RootElement;
+                    string activeId = TimelineString(root, "activeTreeId");
+                    JsonElement chosen = default;
+                    if (root.TryGetProperty("trees", out JsonElement trees) && trees.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (JsonElement tree in trees.EnumerateArray())
+                        {
+                            if (chosen.ValueKind != JsonValueKind.Object) chosen = tree;
+                            if (activeId != null && TimelineString(tree, "id") == activeId) { chosen = tree; break; }
+                        }
+                    }
+                    if (chosen.ValueKind != JsonValueKind.Object) return null;
+
+                    TimelineViewInfo info = new TimelineViewInfo();
+                    info.Title = TimelineString(chosen, "title") ?? "";
+                    Dictionary<string, TimelineTaskNode> byId = new Dictionary<string, TimelineTaskNode>();
+                    List<TimelineTaskNode> nodes = new List<TimelineTaskNode>();
+                    if (chosen.TryGetProperty("tasks", out JsonElement tasks) && tasks.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (JsonElement task in tasks.EnumerateArray())
+                        {
+                            TimelineTaskNode node = new TimelineTaskNode();
+                            node.Id = TimelineString(task, "id");
+                            if (string.IsNullOrEmpty(node.Id)) continue;
+                            node.Parent = TimelineString(task, "parent");
+                            node.Title = TimelineString(task, "title") ?? "";
+                            node.Status = TimelineString(task, "status") ?? "pending";
+                            node.Priority = TimelineString(task, "priority");
+                            if (task.TryGetProperty("done", out JsonElement done) && done.ValueKind == JsonValueKind.Array && done.GetArrayLength() >= 2)
+                            {
+                                node.Done = done[0].GetDouble();
+                                node.Total = done[1].GetDouble();
+                                if (node.Total <= 0) node.Total = 1;
+                            }
+                            if (task.TryGetProperty("timeShare", out JsonElement share) && share.ValueKind == JsonValueKind.Number)
+                                node.TimeShare = share.GetDouble();
+                            nodes.Add(node);
+                            byId[node.Id] = node;
+                        }
+                    }
+                    foreach (TimelineTaskNode node in nodes)
+                    {
+                        TimelineTaskNode parent;
+                        if (!string.IsNullOrEmpty(node.Parent) && byId.TryGetValue(node.Parent, out parent)) parent.Children.Add(node);
+                        else info.Roots.Add(node);
+                    }
+                    info.Roots.RemoveAll(delegate (TimelineTaskNode node) { return node.Status == "retired"; });
+                    foreach (TimelineTaskNode node in info.Roots) MeasureTimeline(node);
+                    FlattenTimeline(info.Roots, 0, info.Flat);
+                    double largest = 0, weightSum = 0, weighted = 0;
+                    foreach (TimelineTaskNode node in info.Roots) largest = Math.Max(largest, node.TimeShare);
+                    if (largest <= 0) largest = 1;
+                    foreach (TimelineTaskNode node in info.Roots)
+                    {
+                        double weight = Math.Max(0.0001, node.TimeShare) / largest;
+                        weightSum += weight;
+                        weighted += weight * node.Progress;
+                    }
+                    info.Progress = weightSum > 0 ? Math.Max(0, Math.Min(1, weighted / weightSum)) : 0;
+                    return info;
+                }
+            }
+            catch { return null; }
+        }
+
+        private static double MeasureTimeline(TimelineTaskNode node)
+        {
+            List<TimelineTaskNode> children = new List<TimelineTaskNode>();
+            foreach (TimelineTaskNode child in node.Children)
+                if (child.Status != "retired") children.Add(child);
+            if (children.Count == 0)
+            {
+                node.Progress = node.Status == "done" ? 1 : Math.Max(0, Math.Min(1, node.Done / node.Total));
+                return node.Progress;
+            }
+            double largest = 0;
+            foreach (TimelineTaskNode child in children) largest = Math.Max(largest, child.TimeShare);
+            if (largest <= 0) largest = 1;
+            double weightSum = 0, weighted = 0;
+            bool allDone = true;
+            foreach (TimelineTaskNode child in children)
+            {
+                double progress = MeasureTimeline(child);
+                double weight = Math.Max(0.0001, child.TimeShare) / largest;
+                weightSum += weight;
+                weighted += weight * progress;
+                if (child.Status != "done") allDone = false;
+            }
+            double value = weightSum > 0 ? weighted / weightSum : 0;
+            if (allDone) value = 1;
+            node.Progress = Math.Max(0, Math.Min(1, value));
+            return node.Progress;
+        }
+
+        private static void FlattenTimeline(List<TimelineTaskNode> nodes, int depth, List<TimelineTaskNode> flat)
+        {
+            foreach (TimelineTaskNode node in nodes)
+            {
+                if (node.Status == "retired") continue;
+                node.Depth = depth;
+                flat.Add(node);
+                FlattenTimeline(node.Children, depth + 1, flat);
+            }
+        }
+
+        private static string TimelineGlyph(string status)
+        {
+            switch (status)
+            {
+                case "done": return "✓";
+                case "active": return "▶";
+                case "blocked": return "✕";
+                case "paused": return "‖";
+                case "pending": return "○";
+                default: return "·";
+            }
+        }
+
+        private void AddTimelineLine(string text, int depth, string status)
+        {
+            Color color = Color.FromRgb(203, 213, 225);
+            if (status == "done") color = Color.FromRgb(148, 163, 184);
+            else if (status == "active") color = Color.FromRgb(147, 197, 253);
+            else if (status == "blocked") color = Color.FromRgb(252, 165, 165);
+            taskTreeBody.Children.Add(new TextBlock
+            {
+                Text = text,
+                Foreground = new SolidColorBrush(color),
+                FontSize = Math.Max(10, fontSize - 2),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(depth * 12, 0, 0, 1)
+            });
+        }
+
+        private void UpdateTimelineUi()
+        {
+            try
+            {
+                string json = null;
+                if (!string.IsNullOrEmpty(currentSessionId)) timelineBySession.TryGetValue(currentSessionId, out json);
+                TimelineViewInfo info = string.IsNullOrEmpty(json) ? null : ReadTimeline(json);
+                progressPanel.Visibility = showProgress && info != null ? Visibility.Visible : Visibility.Collapsed;
+                taskTreePanel.Visibility = showTaskTree && info != null ? Visibility.Visible : Visibility.Collapsed;
+                if (info == null) return;
+                if (showProgress)
+                {
+                    progressBar.Value = Math.Max(0, Math.Min(100, info.Progress * 100));
+                    progressLabel.Text = (string.IsNullOrEmpty(info.Title) ? "任务树" : info.Title) + " · " + (info.Progress * 100).ToString("0.#") + "%";
+                }
+                if (!showTaskTree) return;
+                taskTreeToggleButton.Content = taskTreeCollapsed ? "任务树 ▸" : "任务树 ▾";
+                taskTreeBody.Children.Clear();
+                if (taskTreeCollapsed)
+                {
+                    TimelineTaskNode active = null;
+                    foreach (TimelineTaskNode node in info.Flat)
+                        if (node.Status == "active" && (active == null || node.Depth > active.Depth)) active = node;
+                    if (active == null) { AddTimelineLine("正在做：暂无进行中的任务", 0, "pending"); return; }
+                    AddTimelineLine("正在做：" + (string.IsNullOrEmpty(active.Priority) ? "" : active.Priority + " ") + active.Title +
+                        " · " + (active.Progress * 100).ToString("0.#") + "%", 0, "active");
+                    return;
+                }
+                foreach (TimelineTaskNode node in info.Flat)
+                {
+                    string text = TimelineGlyph(node.Status) + " " + (string.IsNullOrEmpty(node.Priority) ? "" : node.Priority + " ") + node.Title +
+                        " · " + (node.Progress * 100).ToString("0.#") + "%";
+                    AddTimelineLine(text, node.Depth, node.Status);
+                }
+            }
+            catch { }
+        }
+
+        private void RequestTimelineForCurrent()
+        {
+            string sid = currentSessionId;
+            if (string.IsNullOrEmpty(sid)) { UpdateTimelineUi(); return; }
+            if (timelineBySession.ContainsKey(sid)) { UpdateTimelineUi(); return; }
+            UpdateTimelineUi();
+            System.Threading.Tasks.Task.Run(async delegate
+            {
+                string json = await bridge.FetchTimelineAsync(sid);
+                try
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (sid != currentSessionId) return;
+                        if (timelineBySession.ContainsKey(sid)) return;
+                        timelineBySession[sid] = json ?? "";
+                        UpdateTimelineUi();
+                    }));
+                }
+                catch { }
+            });
         }
 
         private void Render()
@@ -731,6 +1032,7 @@ namespace WpfShell
                 }
                 UpdateSessionLabel();
                 if (selected != null) ShowSession(selected.LogPath);
+                RequestTimelineForCurrent();
             }
             catch { }
         }
@@ -762,6 +1064,7 @@ namespace WpfShell
                 currentSessionId = dialog.Selected.Id;
                 UpdateSessionLabel();
                 ShowSession(dialog.Selected.LogPath);
+                RequestTimelineForCurrent();
             }
             catch (Exception error)
             {
@@ -801,11 +1104,15 @@ namespace WpfShell
                 backgroundColor = HudColors.Parse(prefs.BackgroundColor, backgroundColor);
                 textDepth = Math.Max(0, Math.Min(100, prefs.TextDepth));
                 transparentBackground = prefs.TransparentBackground;
+                showProgress = prefs.ShowProgress;
+                showTaskTree = prefs.ShowTaskTree;
+                taskTreeCollapsed = prefs.TaskTreeCollapsed;
                 bool notifyChanged = notifyEnabled != prefs.Notify;
                 notifyEnabled = prefs.Notify;
                 if (clickThrough != prefs.ClickThrough) SetClickThrough(prefs.ClickThrough);
                 ApplyOpacity();
                 Render();
+                UpdateTimelineUi();
                 RegisterHotkeys();
                 if (notifyChanged && bridge.Connected)
                 {
@@ -860,6 +1167,9 @@ namespace WpfShell
                 backgroundColor = HudColors.Parse(prefs.BackgroundColor, backgroundColor);
                 textDepth = Math.Max(0, Math.Min(100, prefs.TextDepth));
                 transparentBackground = prefs.TransparentBackground;
+                showProgress = prefs.ShowProgress;
+                showTaskTree = prefs.ShowTaskTree;
+                taskTreeCollapsed = prefs.TaskTreeCollapsed;
             }
             catch { }
         }
@@ -884,6 +1194,9 @@ namespace WpfShell
                 prefs.BackgroundColor = HudColors.ToHex(backgroundColor);
                 prefs.TextDepth = textDepth;
                 prefs.TransparentBackground = transparentBackground;
+                prefs.ShowProgress = showProgress;
+                prefs.ShowTaskTree = showTaskTree;
+                prefs.TaskTreeCollapsed = taskTreeCollapsed;
                 prefs.Save();
             }
             catch { }

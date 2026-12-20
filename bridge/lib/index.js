@@ -25,7 +25,7 @@ import { join } from 'node:path';
 
 export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
-export const VERSION = '1.3.2';
+export const VERSION = '1.4.0-beta1';
 
 const MAX_EVENTS = 400;
 
@@ -102,6 +102,42 @@ export function apply(ctx, config = {}) {
     return item;
   }
 
+  const knownSessions = new Map();
+
+  // ---- task tree (dsh-timeline session projection) -------------------------
+
+  /** Compact view of Timeline's task tree state; null when the plugin is not enabled. */
+  function timelinePayload(session) {
+    try {
+      if (!session) return null;
+      const registry = typeof ctx.get === 'function' ? ctx.get('sessionProjections') : ctx.sessionProjections;
+      if (!registry || typeof registry.getProjections !== 'function') return null;
+      const result = registry.getProjections(session, ['timeline']);
+      const view = result && result.values ? result.values.timeline : null;
+      if (!view || !Array.isArray(view.trees)) return null;
+      return {
+        activeTreeId: view.activeTreeId ?? null,
+        trees: view.trees.map((tree) => ({
+          id: tree.id,
+          title: tree.title,
+          tasks: Array.isArray(tree.tasks) ? tree.tasks.map((task) => ({
+            id: task.id,
+            parent: task.parent ?? null,
+            title: task.title,
+            status: task.status,
+            priority: task.priority ?? null,
+            done: task.done,
+            timeShare: task.timeShare,
+            mode: task.mode,
+          })) : [],
+        })),
+      };
+    } catch (error) {
+      dbgLog('timeline read error: ' + (error && error.message ? error.message : String(error)));
+      return null;
+    }
+  }
+
   // ---- events from the harness -------------------------------------------
 
   const streamListener = (payload) => {
@@ -144,6 +180,11 @@ export function apply(ctx, config = {}) {
       if (!event || typeof event !== 'object') return;
       const sessionId = sessionIdOf(session);
       if (!sessionId) return;
+      knownSessions.set(sessionId, session);
+      if (knownSessions.size > 80) {
+        const first = knownSessions.keys().next().value;
+        knownSessions.delete(first);
+      }
       if (typeof event.seq === 'number') {
         const key = `${sessionId}:${event.seq}:${event.type}`;
         if (seenSessionEvents.has(key)) return;
@@ -174,6 +215,15 @@ export function apply(ctx, config = {}) {
       } else if (event.type === 'turn/end') {
         const kind = data.reason && typeof data.reason === 'object' ? data.reason.kind : data.reason;
         push({ type: 'turn-end', sessionId, reason: typeof kind === 'string' && kind ? kind : 'completed' });
+      }
+      if (typeof event.type === 'string' && event.type.startsWith('plugin:timeline/')) {
+        const sid = sessionId;
+        setImmediate(() => {
+          try {
+            const view = timelinePayload(session);
+            if (view) push({ type: 'timeline', sessionId: sid, view });
+          } catch { }
+        });
       }
     } catch {
       // Session events are best effort; never break the host's dispatch.
@@ -259,6 +309,20 @@ export function apply(ctx, config = {}) {
         const since = Number(url.searchParams.get('since') || 0) || 0;
         const list = events.filter((event) => event.id > since);
         return sendJson(res, 200, { ok: true, version: VERSION, lastId: nextId - 1, events: list });
+      }
+
+      if (url.pathname === '/timeline' && req.method === 'GET') {
+        const sid = url.searchParams.get('sessionId') || '';
+        if (!sid) return sendJson(res, 400, { ok: false, error: 'sessionId required' });
+        let session = knownSessions.get(sid);
+        if (!session) {
+          try {
+            const sessions = typeof ctx.get === 'function' ? ctx.get('sessions') : ctx.sessions;
+            session = sessions && typeof sessions.get === 'function' ? sessions.get(sid) : undefined;
+          } catch { }
+        }
+        if (!session) return sendJson(res, 200, { ok: true, view: null });
+        return sendJson(res, 200, { ok: true, view: timelinePayload(session) });
       }
 
       if (url.pathname === '/config' && req.method === 'POST') {

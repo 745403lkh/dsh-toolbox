@@ -25,6 +25,10 @@ namespace WpfShell
         // 0..100: how strongly the text colour is applied (lower blends toward the background)
         public int TextDepth { get; set; } = 100;
         public bool TransparentBackground { get; set; }
+        // Task-tree top area: progress bar and tree can be shown independently; the tree can collapse to the active step.
+        public bool ShowProgress { get; set; } = true;
+        public bool ShowTaskTree { get; set; } = true;
+        public bool TaskTreeCollapsed { get; set; }
 
         public static string FilePath
         {

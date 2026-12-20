@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -98,6 +100,18 @@ namespace WpfShell
             public string Name { get { return string.IsNullOrEmpty(Bundle.DisplayName) ? Bundle.Name : Bundle.DisplayName; } }
             public string Version { get { return Bundle.Version ?? ""; } }
             public string Notes { get { return PluginNotes(Bundle); } }
+            public string UpdateInfo
+            {
+                get
+                {
+                    PluginUpdateState state;
+                    if (!PluginUpdates.TryGetValue(Bundle.Name ?? "", out state) || !state.Checked) return "";
+                    if (!string.IsNullOrEmpty(state.Error)) return T("检查失败", "check failed");
+                    if (!state.Updatable) return T("已是最新", "up to date");
+                    if (state.Compatible == false) return T("可更新 ", "update ") + state.LatestVersion + T("（更新后不匹配）", " (incompatible after update)");
+                    return T("可更新 ", "update ") + state.LatestVersion;
+                }
+            }
         }
 
         private static string PluginNotes(BundleInfo bundle)
@@ -141,6 +155,9 @@ namespace WpfShell
             actions.Children.Add(Btn(T("详情", "Details"), delegate { ShowSelectedDetails(grid); }));
             actions.Children.Add(Btn(T("打开目录", "Open folder"), delegate { OpenSelectedFolder(grid); }));
             actions.Children.Add(Btn(T("更新插件", "Update"), delegate { UpdateSelected(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("检查更新", "Check update"), delegate { CheckSelectedUpdate(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("一键检查更新", "Check all updates"), delegate { CheckAllUpdates(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("一键更新", "Update all"), delegate { UpdateAllCompatible(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("打开 profile", "Open profile"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); }));
             top.Children.Add(actions);
             top.Children.Add(summary);
@@ -166,6 +183,7 @@ namespace WpfShell
             nameColumn.MinWidth = 240;
             grid.Columns.Add(nameColumn);
             grid.Columns.Add(TextColumn(T("版本", "Version"), "Version", 110, "Version"));
+            grid.Columns.Add(TextColumn(T("更新", "Update"), "UpdateInfo", 190, "UpdateInfo"));
             grid.Columns.Add(TextColumn(T("备注", "Notes"), "Notes", 248, "Notes"));
             grid.MouseDoubleClick += delegate { if (grid.SelectedItem != null) ToggleRows(controller, grid, !((PluginRow)grid.SelectedItem).Bundle.Enabled, refresh); };
             var layout = new DockPanel();
@@ -1078,6 +1096,312 @@ namespace WpfShell
             if (bytes < 1024) return bytes + " B";
             if (bytes < 1024 * 1024) return (bytes / 1024.0).ToString("0.0") + " KB";
             return (bytes / (1024.0 * 1024.0)).ToString("0.0") + " MB";
+        }
+
+        // ---- plugin update checks (npm registry) ------------------------------
+
+        private sealed class PluginUpdateState
+        {
+            public bool Checked;
+            public string LatestVersion;
+            public bool Updatable;
+            public bool? Compatible;   // true / false; null = no engines.dsh declared
+            public string Range;
+            public string Error;
+        }
+
+        private static readonly Dictionary<string, PluginUpdateState> PluginUpdates = new Dictionary<string, PluginUpdateState>(StringComparer.OrdinalIgnoreCase);
+        private static readonly System.Net.Http.HttpClient NpmHttp = CreateNpmHttpClient();
+        private static bool updateChecking;
+
+        private static System.Net.Http.HttpClient CreateNpmHttpClient()
+        {
+            var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.4.0"); } catch { }
+            return client;
+        }
+
+        private static bool IsNpmUpdatable(BundleInfo bundle)
+        {
+            if (bundle == null || bundle.Self || bundle.Builtin || bundle.Official) return false;
+            string spec = bundle.DependencySpec ?? "";
+            if (!System.Text.RegularExpressions.Regex.IsMatch(bundle.Name ?? "", @"\A(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*\z")) return false;
+            return System.Text.RegularExpressions.Regex.IsMatch(spec, @"\A(?:latest|\*|[~^]?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\z");
+        }
+
+        private static async Task<PluginUpdateState> CheckPluginUpdateAsync(BundleInfo bundle)
+        {
+            PluginUpdateState state = new PluginUpdateState { Checked = true };
+            try
+            {
+                string url = "https://registry.npmjs.org/" + Uri.EscapeDataString(bundle.Name ?? "");
+                string json;
+                using (var response = await NpmHttp.GetAsync(url))
+                {
+                    if (!response.IsSuccessStatusCode) { state.Error = "HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture); return state; }
+                    json = await response.Content.ReadAsStringAsync();
+                }
+                using (JsonDocument doc = JsonDocument.Parse(json))
+                {
+                    JsonElement root = doc.RootElement;
+                    JsonElement latest;
+                    if (!root.TryGetProperty("dist-tags", out JsonElement tags) || !tags.TryGetProperty("latest", out latest) || latest.ValueKind != JsonValueKind.String)
+                    { state.Error = "no latest tag"; return state; }
+                    state.LatestVersion = latest.GetString();
+                    if (root.TryGetProperty("versions", out JsonElement versions) && versions.ValueKind == JsonValueKind.Object &&
+                        versions.TryGetProperty(state.LatestVersion, out JsonElement versionDoc) && versionDoc.ValueKind == JsonValueKind.Object &&
+                        versionDoc.TryGetProperty("engines", out JsonElement engines) && engines.ValueKind == JsonValueKind.Object &&
+                        engines.TryGetProperty("dsh", out JsonElement dsh) && dsh.ValueKind == JsonValueKind.String)
+                        state.Range = dsh.GetString();
+                    state.Updatable = CompareSemver(state.LatestVersion, bundle.Version ?? "") > 0;
+                    if (!string.IsNullOrEmpty(state.Range))
+                        state.Compatible = SemverSatisfies(state.Range, DshEnvironment.InstalledVersion ?? "");
+                }
+            }
+            catch (Exception error) { state.Error = error.Message; }
+            return state;
+        }
+
+        private static async Task CheckSelectedUpdate(MainForm controller, DataGrid grid, Action refresh)
+        {
+            List<PluginRow> rows = SelectedRows(grid);
+            if (rows.Count == 0) { MessageBox.Show(T("请先选择插件。", "Select a plugin first.")); return; }
+            BundleInfo bundle = rows[0].Bundle;
+            if (!IsNpmUpdatable(bundle)) { MessageBox.Show(T("这个插件不是 npm registry 安装的，无法检查更新。", "This plugin was not installed from npm registry.")); return; }
+            PluginUpdateState state = await CheckPluginUpdateAsync(bundle);
+            PluginUpdates[bundle.Name] = state;
+            refresh();
+            if (!string.IsNullOrEmpty(state.Error)) MessageBox.Show(T("检查更新失败：", "Update check failed: ") + state.Error);
+        }
+
+        private static async Task CheckAllUpdates(MainForm controller, DataGrid grid, Action refresh)
+        {
+            if (updateChecking) return;
+            updateChecking = true;
+            try
+            {
+                ProfileSnapshot snapshot = controller.Snapshot;
+                List<BundleInfo> targets = new List<BundleInfo>();
+                if (snapshot != null && snapshot.Bundles != null)
+                    foreach (BundleInfo bundle in snapshot.Bundles) if (IsNpmUpdatable(bundle)) targets.Add(bundle);
+                if (targets.Count == 0) { MessageBox.Show(T("没有可从 npm 检查更新的插件。", "No npm-managed plugins to check.")); return; }
+                Task<PluginUpdateState>[] tasks = targets.Select(bundle => CheckPluginUpdateAsync(bundle)).ToArray();
+                PluginUpdateState[] results = await Task.WhenAll(tasks);
+                for (int i = 0; i < targets.Count; i++) PluginUpdates[targets[i].Name] = results[i];
+                refresh();
+                int updates = 0, mismatch = 0, errors = 0;
+                foreach (PluginUpdateState state in results)
+                {
+                    if (!string.IsNullOrEmpty(state.Error)) { errors++; continue; }
+                    if (!state.Updatable) continue;
+                    updates++;
+                    if (state.Compatible == false) mismatch++;
+                }
+                MessageBox.Show(T("检查完成：" + targets.Count + " 个插件，可更新 " + updates + " 个" +
+                        (mismatch > 0 ? "（其中 " + mismatch + " 个更新后不匹配）" : "") + (errors > 0 ? "，" + errors + " 个检查失败" : "") + "。",
+                        "Check done: " + targets.Count + " plugin(s), " + updates + " updatable" +
+                        (mismatch > 0 ? " (" + mismatch + " incompatible after update)" : "") + (errors > 0 ? ", " + errors + " failed" : "") + "."),
+                    T("检查更新", "Check updates"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception error) { MessageBox.Show(error.Message); }
+            finally { updateChecking = false; }
+        }
+
+        private static async Task UpdateAllCompatible(MainForm controller, DataGrid grid, Action refresh)
+        {
+            if (controller.Snapshot == null || controller.Snapshot.Bundles == null) return;
+            List<BundleInfo> targets = new List<BundleInfo>();
+            List<string> skipped = new List<string>();
+            foreach (BundleInfo bundle in controller.Snapshot.Bundles)
+            {
+                PluginUpdateState state;
+                if (!PluginUpdates.TryGetValue(bundle.Name ?? "", out state) || !state.Checked || !state.Updatable || !string.IsNullOrEmpty(state.Error)) continue;
+                if (!IsNpmUpdatable(bundle)) continue;
+                if (state.Compatible == false) { skipped.Add(bundle.Name); continue; }
+                targets.Add(bundle);
+            }
+            if (targets.Count == 0)
+            {
+                MessageBox.Show(T("没有可一键更新的插件：只有「可更新且与当前 DSH 匹配」的才会更新。",
+                    "Nothing to update: only plugins that are updatable and compatible with this DSH are updated."), T("一键更新", "Update all"));
+                return;
+            }
+            string names = string.Join("\n", targets.Select(bundle => "  " + bundle.Name + " → " + PluginUpdates[bundle.Name].LatestVersion).ToArray());
+            if (MessageBox.Show(T("将一键更新 " + targets.Count + " 个与当前 DSH 匹配的插件：\n" + names + "\n\n会先备份 profile 的 package.json；更新后需要重启 DSH。继续吗？",
+                    "Update " + targets.Count + " compatible plugin(s):\n" + names + "\n\nA profile package.json backup is made first; restart DSH afterwards. Continue?"),
+                T("一键更新", "Update all"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (!controller.AllowWrite() || controller.Store == null) return;
+            string backup;
+            try { backup = controller.Store.BackupManifest(); }
+            catch (Exception error) { MessageBox.Show(T("备份失败，未执行更新：", "Backup failed, nothing updated: ") + error.Message); return; }
+            List<string> done = new List<string>();
+            List<string> failed = new List<string>();
+            foreach (BundleInfo bundle in targets)
+            {
+                try
+                {
+                    int code = await RunNpmInstallAsync(controller, bundle.Name);
+                    if (code == 0) { done.Add(bundle.Name); PluginUpdates.Remove(bundle.Name); }
+                    else failed.Add(bundle.Name + " (npm exit " + code + ")");
+                }
+                catch (Exception error) { failed.Add(bundle.Name + ": " + error.Message); }
+            }
+            try { controller.RefreshState(); } catch { }
+            refresh();
+            MessageBox.Show(T("一键更新完成：成功 " + done.Count + " 个，失败 " + failed.Count + " 个。" +
+                    (skipped.Count > 0 ? "\n已跳过不匹配的：" + string.Join("、", skipped.ToArray()) : "") +
+                    (failed.Count > 0 ? "\n失败：" + string.Join("；", failed.ToArray()) : "") + "\n\n备份：" + backup,
+                    "Update all finished: " + done.Count + " succeeded, " + failed.Count + " failed." +
+                    (skipped.Count > 0 ? "\nSkipped incompatible: " + string.Join(", ", skipped.ToArray()) : "") +
+                    (failed.Count > 0 ? "\nFailed: " + string.Join("; ", failed.ToArray()) : "") + "\n\nBackup: " + backup),
+                T("一键更新", "Update all"), MessageBoxButton.OK, failed.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+
+        private static string FindNpmNode()
+        {
+            return (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';')
+                .Select(dir => dir.Trim().Trim('"')).Where(Path.IsPathFullyQualified)
+                .Select(dir => Path.Combine(dir, "node.exe"))
+                .FirstOrDefault(path => File.Exists(path) && File.Exists(Path.Combine(Path.GetDirectoryName(path), "node_modules", "npm", "bin", "npm-cli.js")));
+        }
+
+        private static async Task<int> RunNpmInstallAsync(MainForm controller, string name)
+        {
+            string node = FindNpmNode();
+            if (node == null) throw new FileNotFoundException("找不到带 npm 的 Node.js 安装。");
+            var info = new ProcessStartInfo(node)
+            {
+                WorkingDirectory = controller.Store.ProfileDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            info.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(node), "node_modules", "npm", "bin", "npm-cli.js"));
+            foreach (string arg in new[] { "install", name + "@latest", "--save", "--no-audit", "--no-fund", "--package-lock=false" })
+                info.ArgumentList.Add(arg);
+            using (var process = Process.Start(info))
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3)))
+            {
+                Task<string> stdout = process.StandardOutput.ReadToEndAsync();
+                Task<string> stderr = process.StandardError.ReadToEndAsync();
+                using var registration = timeout.Token.Register(() => { try { if (!process.HasExited) process.Kill(true); } catch { } });
+                try { await process.WaitForExitAsync(timeout.Token); }
+                catch (OperationCanceledException) { throw new TimeoutException("npm 更新超时，已终止。"); }
+                await stdout;
+                await stderr;
+                return process.ExitCode;
+            }
+        }
+
+        // ---- semver: compare versions and check engines.dsh -------------------
+
+        private struct SemVer
+        {
+            public int Major, Minor, Patch;
+            public string[] Pre;
+            public bool Valid;
+        }
+
+        private static SemVer ParseSemver(string text)
+        {
+            SemVer value = new SemVer { Valid = false, Pre = new string[0] };
+            if (string.IsNullOrEmpty(text)) return value;
+            string s = text.Trim();
+            if (s.StartsWith("v", StringComparison.OrdinalIgnoreCase)) s = s.Substring(1);
+            int plus = s.IndexOf('+');
+            if (plus >= 0) s = s.Substring(0, plus);
+            string pre = "";
+            int dash = s.IndexOf('-');
+            if (dash >= 0) { pre = s.Substring(dash + 1); s = s.Substring(0, dash); }
+            string[] parts = s.Split('.');
+            if (parts.Length < 1 || parts.Length > 3) return value;
+            int major, minor = 0, patch = 0;
+            if (!int.TryParse(parts[0], out major)) return value;
+            if (parts.Length > 1 && !int.TryParse(parts[1], out minor)) return value;
+            if (parts.Length > 2 && !int.TryParse(parts[2], out patch)) return value;
+            value.Major = major; value.Minor = minor; value.Patch = patch;
+            value.Pre = pre.Length == 0 ? new string[0] : pre.Split('.');
+            value.Valid = true;
+            return value;
+        }
+
+        private static int CompareSemver(SemVer a, SemVer b)
+        {
+            int c = a.Major.CompareTo(b.Major); if (c != 0) return c;
+            c = a.Minor.CompareTo(b.Minor); if (c != 0) return c;
+            c = a.Patch.CompareTo(b.Patch); if (c != 0) return c;
+            bool ap = a.Pre.Length > 0, bp = b.Pre.Length > 0;
+            if (!ap && !bp) return 0;
+            if (!ap) return 1;
+            if (!bp) return -1;
+            int n = Math.Min(a.Pre.Length, b.Pre.Length);
+            for (int i = 0; i < n; i++)
+            {
+                int an, bn;
+                bool aNum = int.TryParse(a.Pre[i], out an), bNum = int.TryParse(b.Pre[i], out bn);
+                if (aNum && bNum) { c = an.CompareTo(bn); if (c != 0) return c; }
+                else if (aNum) return -1;
+                else if (bNum) return 1;
+                else { c = string.CompareOrdinal(a.Pre[i], b.Pre[i]); if (c != 0) return c; }
+            }
+            return a.Pre.Length.CompareTo(b.Pre.Length);
+        }
+
+        private static int CompareSemver(string a, string b)
+        {
+            SemVer va = ParseSemver(a), vb = ParseSemver(b);
+            if (!va.Valid || !vb.Valid) return 0;
+            return CompareSemver(va, vb);
+        }
+
+        private static SemVer CaretUpper(SemVer value)
+        {
+            if (value.Major > 0) return new SemVer { Major = value.Major + 1, Pre = new[] { "0" }, Valid = true };
+            if (value.Minor > 0) return new SemVer { Major = 0, Minor = value.Minor + 1, Pre = new[] { "0" }, Valid = true };
+            return new SemVer { Major = 0, Minor = 0, Patch = value.Patch + 1, Pre = new[] { "0" }, Valid = true };
+        }
+
+        private static bool? SemverSatisfies(string range, string version)
+        {
+            if (string.IsNullOrWhiteSpace(range)) return null;
+            SemVer v = ParseSemver(version);
+            if (!v.Valid) return null;
+            string[] groups = range.Trim().Split(new[] { "||" }, StringSplitOptions.None);
+            bool any = false;
+            foreach (string group in groups)
+            {
+                string[] tokens = group.Trim().Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (tokens.Length == 0) continue;
+                any = true;
+                bool ok = true, preAllowed = false;
+                foreach (string raw in tokens)
+                {
+                    string token = raw, op = "";
+                    if (token.StartsWith(">=", StringComparison.Ordinal)) { op = ">="; token = token.Substring(2); }
+                    else if (token.StartsWith("<=", StringComparison.Ordinal)) { op = "<="; token = token.Substring(2); }
+                    else if (token.StartsWith(">", StringComparison.Ordinal)) { op = ">"; token = token.Substring(1); }
+                    else if (token.StartsWith("<", StringComparison.Ordinal)) { op = "<"; token = token.Substring(1); }
+                    else if (token.StartsWith("^", StringComparison.Ordinal)) { op = "^"; token = token.Substring(1); }
+                    else if (token.StartsWith("~", StringComparison.Ordinal)) { op = "~"; token = token.Substring(1); }
+                    else if (token.StartsWith("=", StringComparison.Ordinal)) token = token.Substring(1);
+                    if (token == "*" || token == "x" || token == "X" || token == "latest" || token.Length == 0) continue;
+                    SemVer c = ParseSemver(token);
+                    if (!c.Valid) return null;
+                    int cmp = CompareSemver(v, c);
+                    if (op == ">=") ok &= cmp >= 0;
+                    else if (op == "<=") ok &= cmp <= 0;
+                    else if (op == ">") ok &= cmp > 0;
+                    else if (op == "<") ok &= cmp < 0;
+                    else if (op == "^") ok &= cmp >= 0 && CompareSemver(v, CaretUpper(c)) < 0;
+                    else if (op == "~") ok &= cmp >= 0 && CompareSemver(v, new SemVer { Major = c.Major, Minor = c.Minor + 1, Pre = new[] { "0" }, Valid = true }) < 0;
+                    else ok &= cmp == 0;
+                    if (c.Pre.Length > 0 && c.Major == v.Major && c.Minor == v.Minor && c.Patch == v.Patch) preAllowed = true;
+                    if (!ok) break;
+                }
+                if (ok && (v.Pre.Length == 0 || preAllowed)) return true;
+            }
+            return any ? false : null;
         }
     }
 }
