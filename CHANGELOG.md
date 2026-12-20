@@ -1,6 +1,20 @@
 # 更新日志 / Changelog
 
-## [1.4.0-beta4] - 2026-12-20
+## [1.3.3-beta5] - 2026-12-20
+
+### 中文
+
+**备份管理**
+- 旧的 package.json 备份、全量备份都加了「删除」按钮（先确认再删；全量备份会删掉整个备份目录）
+- 旧的 package.json 备份显示来源：区块上方显示备份目录，每条下方显示完整文件路径
+
+### English
+
+**Backup management**
+- Legacy package.json backups and full backups now have a Delete button (confirm first; a full backup deletes its whole folder)
+- Legacy package.json backups show their source: the backup directory above the list and the full file path under each entry
+
+## [1.3.3-beta4] - 2026-12-20
 
 ### 中文
 
@@ -28,7 +42,7 @@
 - Recent-message reading is backgrounded; stale results are dropped
 - Titles are cached by file length + mtime
 
-## [1.4.0-beta3] - 2026-12-20
+## [1.3.3-beta3] - 2026-12-20
 
 ### 中文
 
@@ -60,12 +74,12 @@
 - 启用选中 / 禁用选中 / 详情 / 打开目录 moved to a bottom "对选中的插件：" bar
 - The top toolbar keeps search, refresh and the update actions only
 
-## [1.4.0-beta2] - 2026-12-20
+## [1.3.3-beta2] - 2026-12-20
 
 ### 中文
 
 **修复：插件更新用 pnpm**
-- 1.4.0-beta1 的「更新插件 / 一键更新」用 `npm install`，遇到 profile 里的 `link:` 本地插件就报 `EUNSUPPORTEDPROTOCOL`（5 个更新全部失败）
+- 1.3.3-beta1 的「更新插件 / 一键更新」用 `npm install`，遇到 profile 里的 `link:` 本地插件就报 `EUNSUPPORTEDPROTOCOL`（5 个更新全部失败）
 - 改用 DSH 插件管理器同款的 pnpm（`.dsh\dsh-runtimes\*\dependencies\pnpm\bin\pnpm.cjs`，回退到全局 pnpm）：`pnpm add <name>@<version> --save`
 
 **插件更新：兼容判断对齐 DSH**
@@ -77,7 +91,7 @@
 ### English
 
 **Fix: plugin updates use pnpm**
-- 1.4.0-beta1 updated through `npm install`, which fails with `EUNSUPPORTEDPROTOCOL` on the profile's `link:` local plugins (all 5 updates failed)
+- 1.3.3-beta1 updated through `npm install`, which fails with `EUNSUPPORTEDPROTOCOL` on the profile's `link:` local plugins (all 5 updates failed)
 - Now uses the pnpm DSH's plugin manager uses (`.dsh\dsh-runtimes\*\dependencies\pnpm\bin\pnpm.cjs`, falling back to a global pnpm): `pnpm add <name>@<version> --save`
 
 **Plugin compatibility matches DSH**
@@ -86,7 +100,7 @@
 **Plugin page progress bar**
 - Shows a progress bar with "x / N" during check-all / update-all; busy state for single plugin check/update
 
-## [1.4.0-beta1] - 2026-12-20
+## [1.3.3-beta1] - 2026-12-20
 
 ### 中文
 
@@ -107,7 +121,7 @@
 - 悬浮窗打开后一直显示「连接中…」→ 构造时补一次状态刷新
 
 **说明**
-- 工具箱与桥接插件版本 `1.4.0-beta1`；桥接有改动，需重启 DSH
+- 工具箱与桥接插件版本 `1.3.3-beta1`；桥接有改动，需重启 DSH
 
 ### English
 
@@ -128,7 +142,7 @@
 - HUD stuck on "连接中…" right after opening; it now refreshes the status once in its constructor
 
 **Notes**
-- `1.4.0-beta1`; the bridge changed (timeline), restart DSH
+- `1.3.3-beta1`; the bridge changed (timeline), restart DSH
 
 ## [1.3.2] - 2026-12-19
 

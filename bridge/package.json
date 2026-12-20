@@ -1,6 +1,6 @@
 {
   "name": "dsh-toolbox-bridge",
-  "version": "1.4.0-beta4",
+  "version": "1.3.3-beta5",
   "type": "module",
   "description": "DSH 工具箱的悬浮窗桥接：把对话文本流、授权请求和一行输入在 DSH 与工具箱之间转发 / Host bridge for DSH Toolbox: forwards the assistant stream, approvals and one-line prompts over a token-protected loopback HTTP API.",
   "icon": "./icon.png",

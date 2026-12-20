@@ -718,6 +718,16 @@ namespace WpfShell
                         catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); MessageBox.Show(error.Message, T("恢复失败", "Restore failed"), MessageBoxButton.OK, MessageBoxImage.Error); })); }
                     });
                 }, true));
+                buttons.Children.Add(Btn(T("删除", "Delete"), delegate
+                {
+                    if (MessageBox.Show(T("删除这个全量备份？", "Delete this full backup?") + "\n" + backupPath + "\n\n" + T("会连同该备份目录一起删除，无法恢复。", "The backup folder and its contents will be removed."), T("删除备份", "Delete backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                    try
+                    {
+                        if (Directory.Exists(backupPath)) Directory.Delete(backupPath, true);
+                        refresh();
+                    }
+                    catch (Exception error) { MessageBox.Show(error.Message); }
+                }));
                 Grid.SetColumn(info, 0); Grid.SetColumn(buttons, 1);
                 row.Children.Add(info); row.Children.Add(buttons);
                 history.Children.Add(row);
@@ -726,17 +736,32 @@ namespace WpfShell
 
             StackPanel legacy = new StackPanel();
             legacy.Children.Add(Heading(T("旧的 package.json 备份", "Legacy package.json backups"), 13));
+            legacy.Children.Add(Hint(T("来源：", "Source: ") + controller.Store.BackupDir));
             List<BackupInfo> backups = controller.Store.ListBackups();
             if (backups.Count == 0) legacy.Children.Add(Hint(T("没有旧式备份。", "No legacy backups.")));
             foreach (BackupInfo backup in backups)
             {
-                WrapPanel row = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 3) };
-                row.Children.Add(new TextBlock { Text = backup.Name + "  " + FormatBytes(backup.Bytes), Width = 420, Foreground = Muted, VerticalAlignment = VerticalAlignment.Center });
-                row.Children.Add(Btn(T("恢复", "Restore"), delegate
+                Grid row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
+                row.ColumnDefinitions.Add(new ColumnDefinition());
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                StackPanel info = new StackPanel();
+                info.Children.Add(new TextBlock { Text = backup.Name + "  " + FormatBytes(backup.Bytes), Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
+                info.Children.Add(new TextBlock { Text = T("来源：", "Source: ") + backup.Path, FontSize = 10, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis });
+                info.ToolTip = backup.Path;
+                StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+                buttons.Children.Add(Btn(T("恢复", "Restore"), delegate
                 {
                     try { controller.RestoreBackup(backup); refresh(); }
                     catch (Exception error) { MessageBox.Show(error.Message); }
                 }));
+                buttons.Children.Add(Btn(T("删除", "Delete"), delegate
+                {
+                    if (MessageBox.Show(T("删除这个旧的 package.json 备份？", "Delete this legacy package.json backup?") + "\n" + backup.Path, T("删除备份", "Delete backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                    try { File.Delete(backup.Path); refresh(); }
+                    catch (Exception error) { MessageBox.Show(error.Message); }
+                }));
+                Grid.SetColumn(info, 0); Grid.SetColumn(buttons, 1);
+                row.Children.Add(info); row.Children.Add(buttons);
                 legacy.Children.Add(row);
             }
             page.Children.Add(Card(legacy));
@@ -1121,7 +1146,7 @@ namespace WpfShell
         private static System.Net.Http.HttpClient CreateNpmHttpClient()
         {
             var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.4.0"); } catch { }
+            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.3.3"); } catch { }
             return client;
         }
 

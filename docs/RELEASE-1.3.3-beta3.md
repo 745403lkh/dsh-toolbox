@@ -1,4 +1,4 @@
-## v1.4.0-beta3 — HUD 设置入口、实时预览与逐部件颜色、插件页布局
+## v1.3.3-beta3 — HUD 设置入口、实时预览与逐部件颜色、插件页布局
 
 ### 中文
 
@@ -16,7 +16,7 @@
 - 顶部工具栏只留搜索、刷新和更新相关按钮
 
 **说明**
-- 版本 `1.4.0-beta3`；桥接插件仅同步版本号
+- 版本 `1.3.3-beta3`；桥接插件仅同步版本号
 
 ### English
 
@@ -34,7 +34,7 @@
 - The top toolbar keeps search, refresh and the update actions only
 
 **Notes**
-- `1.4.0-beta3`; bridge only gets the version bump
+- `1.3.3-beta3`; bridge only gets the version bump
 
 ### 运行要求 / Requirements
 

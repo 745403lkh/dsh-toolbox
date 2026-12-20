@@ -403,7 +403,7 @@ namespace WpfShell
             StackPanel stack = new StackPanel();
             StackPanel header = new StackPanel { Orientation = Orientation.Horizontal };
             p.Title = new TextBlock { Text = "DSH 工具箱 · 悬浮窗", FontSize = 12, FontWeight = FontWeights.SemiBold };
-            p.Status = new TextBlock { Text = "已连接 · v1.4.0", FontSize = 11, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            p.Status = new TextBlock { Text = "已连接 · v1.3.3", FontSize = 11, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             header.Children.Add(p.Title);
             header.Children.Add(p.Status);
             stack.Children.Add(header);

@@ -1,4 +1,4 @@
-## v1.4.0-beta4 — 任务树/输入框快捷键，打开与切换会话不再卡
+## v1.3.3-beta4 — 任务树/输入框快捷键，打开与切换会话不再卡
 
 ### 中文
 
@@ -14,7 +14,7 @@
 - 标题读取加缓存（按文件大小 + 修改时间）
 
 **说明**
-- 版本 `1.4.0-beta4`；桥接插件仅同步版本号
+- 版本 `1.3.3-beta4`；桥接插件仅同步版本号
 
 ### English
 
@@ -30,7 +30,7 @@
 - Titles are cached by file length + mtime
 
 **Notes**
-- `1.4.0-beta4`; bridge only gets the version bump
+- `1.3.3-beta4`; bridge only gets the version bump
 
 ### 运行要求 / Requirements
 

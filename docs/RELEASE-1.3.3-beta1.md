@@ -1,4 +1,4 @@
-## v1.4.0-beta1 — 悬浮窗任务树与插件检查更新
+## v1.3.3-beta1 — 悬浮窗任务树与插件检查更新
 
 ### 中文
 
@@ -19,7 +19,7 @@
 - 悬浮窗打开后一直显示「连接中…」→ 构造时补一次状态刷新
 
 **说明**
-- 版本 `1.4.0-beta1`；桥接插件有改动（timeline 投影），需更新 store 并重启 DSH
+- 版本 `1.3.3-beta1`；桥接插件有改动（timeline 投影），需更新 store 并重启 DSH
 
 ### English
 
@@ -40,7 +40,7 @@
 - HUD stuck on "连接中…" right after opening; it now refreshes the status once in its constructor
 
 **Notes**
-- `1.4.0-beta1`; the bridge changed (timeline), update the store and restart DSH
+- `1.3.3-beta1`; the bridge changed (timeline), update the store and restart DSH
 
 ### 运行要求 / Requirements
 
