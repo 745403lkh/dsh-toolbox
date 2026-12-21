@@ -1,186 +1,66 @@
 # 更新日志 / Changelog
 
-## [1.3.3-beta7] - 2026-12-20
+## [1.3.3] - 2026-12-21
 
 ### 中文
 
-**修复：删除全量备份报 Access denied**
-- 备份里的附件继承了源文件的 ReadOnly 属性，`Directory.Delete(…, true)` 删到只读文件时失败（并且会先删掉 manifest.json 等部分文件）
-- 删除前递归清掉 ReadOnly（文件与目录）再删；旧 package.json 备份删除前也先清 ReadOnly
-- 清理：beta5 删除失败留下的两个缺 manifest 的全量备份目录（20261206-115245、20261212-114224）已删除
+**悬浮窗：任务树、进度条与外观**
+- 顶部新增进度条，下面显示当前任务树（来自 DSH 时间线插件）：按任务权重计算进度、按父子关系缩进，带状态与优先级
+- 进度条和任务树可在悬浮窗设置里分别开关；任务树可折叠为只显示正在做的那一步
+- 新增快捷键：折叠 / 展开任务树（默认 `Ctrl+Alt+K`）、聚焦悬浮窗输入框（默认 `Ctrl+Alt+I`，直接打字 + Enter 发送）
+- 悬浮窗标题栏新增「设置」按钮，点击打开悬浮窗设置页
+- 颜色：新增实时预览框，并拆成 11 个部件单独设置（标题文字 / 状态文字 / 会话名 / 底部提示 / 按钮文字 / 输入框背景 / 输入框文字 / 输入框边框 / 进度条 / 任务树文字 / 窗口边框）；可选预设、输入 `#RRGGBB`，点「自动」恢复默认
+- 打开悬浮窗、切换会话不再卡顿：会话标题后台加载、只读前 20 个的标题并缓存，切换对话框后台加载，最近消息读取也放后台
 
-### English
+**插件控制**
+- 新增「检查更新」（选中插件）、「一键检查更新」、「一键更新」
+- 「更新」列显示可更新 / 已是最新 / 可更新（更新后不匹配）
+- 兼容判断与 DSH 自己的规则一致：有 `engines.dsh` 只看它，否则 `@deepseek-ai/dsh*` 的 peerDependencies 都要匹配当前 DSH（含预发布版比较）
+- 一键更新只更新「可更新且与当前 DSH 匹配」的插件；不匹配的跳过并提示
+- 更新改用 DSH 插件管理器同款 pnpm（之前用 npm 遇到 profile 里的 `link:` 本地插件会报 EUNSUPPORTEDPROTOCOL，全部失败）
+- 插件控制页加进度条；「启用选中 / 禁用选中 / 详情 / 打开目录」移到底部操作条
 
-**Fixed: deleting a full backup could fail with Access denied**
-- Backup files kept the ReadOnly attribute from the source (attachments), so `Directory.Delete(…, true)` failed partway (after already removing manifest.json and some files)
-- Now clears ReadOnly recursively before deleting; the legacy package.json backup delete does the same
-- Cleanup: removed the two manifest-less full backup folders left by the failed beta5 delete (20261206-115245, 20261212-114224)
-
-## [1.3.3-beta6] - 2026-12-20
-
-### 中文
-
-**备份来源：改回「为什么产生这个备份」**
-- 创建旧 package.json 备份时记录原因（`backups/reasons.json`）：更新插件前：<插件名> / 一键更新插件前 / 启用插件：<名> / 禁用插件：<名> / 进入安全模式前 / 退出安全模式前 / 恢复旧备份前
-- 列表里每条显示「来源：<原因>」；之前创建的旧备份没有记录，显示「未记录（旧版本创建的备份）」
-- 目录路径改标为「目录：」，不再当来源显示
-
-**清理**
-- 上次被占用的 `releases/1.4.0-beta4/` 已改名为 `releases/1.3.3-beta4/`
-
-### English
-
-**Backup source = why the backup was made**
-- Legacy package.json backups now record their reason in `backups/reasons.json` (before plugin update: <name>, before update-all, enable/disable plugin: <name>, before entering/leaving safe mode, before restoring an old backup)
-- Each row shows 来源：<reason>; backups from older builds show "not recorded (backup made by an older version)"
-- The directory label is now 目录： and is no longer shown as the source
-
-**Cleanup**
-- The previously locked `releases/1.4.0-beta4/` is now `releases/1.3.3-beta4/`
-
-## [1.3.3-beta5] - 2026-12-20
-
-### 中文
-
-**备份管理**
-- 旧的 package.json 备份、全量备份都加了「删除」按钮（先确认再删；全量备份会删掉整个备份目录）
-- 旧的 package.json 备份显示来源：区块上方显示备份目录，每条下方显示完整文件路径
-
-### English
-
-**Backup management**
-- Legacy package.json backups and full backups now have a Delete button (confirm first; a full backup deletes its whole folder)
-- Legacy package.json backups show their source: the backup directory above the list and the full file path under each entry
-
-## [1.3.3-beta4] - 2026-12-20
-
-### 中文
-
-**新增快捷键**
-- 「折叠 / 展开任务树」默认 `Ctrl+Alt+K`（等同点「任务树 ▾」，折叠后只显示正在做的那一步）
-- 「聚焦悬浮窗输入框」默认 `Ctrl+Alt+I`：显示并激活悬浮窗，光标放进输入框，直接打字 + Enter 发送，不用鼠标
-- 两个都能在悬浮窗设置里改键
-
-**性能：打开悬浮窗 / 切换会话不再卡**
-- 打开悬浮窗：`LoadSessions()` 改后台执行；只读前 20 个会话的标题（之前一次读 318 个）
-- 切换会话对话框 `WorkspaceSessionPicker` 的工作区和会话加载放后台，加载时显示「正在加载会话…」
-- 最近消息读取也放后台；过期结果丢弃
-- 标题读取加缓存（按文件大小 + 修改时间）
-
-### English
-
-**New hotkeys**
-- Fold / unfold the task tree, default `Ctrl+Alt+K` (same as the 任务树 ▾ button)
-- Focus the HUD input, default `Ctrl+Alt+I`: shows and activates the HUD and puts the caret in the input box — type and press Enter without the mouse
-- Both are editable in the HUD settings
-
-**Performance: no more freeze when opening the HUD / switching sessions**
-- `LoadSessions()` now runs on a background thread and reads titles for only the 20 shown sessions (was all 318)
-- The workspace/session picker loads workspaces and sessions in the background, showing "正在加载会话…"
-- Recent-message reading is backgrounded; stale results are dropped
-- Titles are cached by file length + mtime
-
-## [1.3.3-beta3] - 2026-12-20
-
-### 中文
-
-**悬浮窗设置入口**
-- 悬浮窗标题栏新增「设置」按钮，点击打开主窗口的「悬浮窗 HUD」设置页
-- 没有主窗口（`--hud` 单独启动）时会新开一个 `--hud-settings` 实例直接进设置页
-
-**悬浮窗颜色：实时预览 + 逐部件自定义**
-- 设置页顶部新增实时预览框（标题、状态、会话名、进度条/任务树、正文、输入框、提示）
-- 颜色拆成逐部件（11 项）：标题文字 / 状态文字 / 会话名 / 底部提示 / 按钮文字 / 输入框背景 / 输入框文字 / 输入框边框 / 进度条 / 任务树文字 / 窗口边框；每项可选预设色、输入 `#RRGGBB`，点「自动」恢复默认推导色
-- 原有正文文字颜色、背景色、透明度、文字深浅保留
-
-**插件页布局**
-- 「启用选中 / 禁用选中 / 详情 / 打开目录」移到底部「对选中的插件：」操作条
-- 顶部工具栏只留搜索、刷新和更新相关按钮
-
-### English
-
-**HUD settings entry**
-- New 设置 button in the HUD header opens the main window's 悬浮窗 HUD settings page
-- When there is no main window (standalone `--hud`), a `--hud-settings` instance is started directly on that page
-
-**HUD colours: live preview + per-part customisation**
-- New live preview at the top of the settings page (title, status, session name, progress bar/task tree, body text, input, hint)
-- Colours split into 11 parts: title / status / session / hint / button / input background / input text / input border / progress bar / task tree text / window border; pick a preset or enter `#RRGGBB`, or press 自动 to return to the derived default
-- The old body text colour, background colour, opacity and text depth remain
-
-**Plugin page layout**
-- 启用选中 / 禁用选中 / 详情 / 打开目录 moved to a bottom "对选中的插件：" bar
-- The top toolbar keeps search, refresh and the update actions only
-
-## [1.3.3-beta2] - 2026-12-20
-
-### 中文
-
-**修复：插件更新用 pnpm**
-- 1.3.3-beta1 的「更新插件 / 一键更新」用 `npm install`，遇到 profile 里的 `link:` 本地插件就报 `EUNSUPPORTEDPROTOCOL`（5 个更新全部失败）
-- 改用 DSH 插件管理器同款的 pnpm（`.dsh\dsh-runtimes\*\dependencies\pnpm\bin\pnpm.cjs`，回退到全局 pnpm）：`pnpm add <name>@<version> --save`
-
-**插件更新：兼容判断对齐 DSH**
-- 复刻 DSH 的规则：有 `engines.dsh` 时只看它；否则 `@deepseek-ai/dsh*` 的 peerDependencies 都要满足当前 DSH 版本（含预发布版比较）
-
-**插件控制页进度条**
-- 一键检查更新 / 一键更新时显示进度条和「x / N」文字；单插件检查、更新时显示进行中
-
-### English
-
-**Fix: plugin updates use pnpm**
-- 1.3.3-beta1 updated through `npm install`, which fails with `EUNSUPPORTEDPROTOCOL` on the profile's `link:` local plugins (all 5 updates failed)
-- Now uses the pnpm DSH's plugin manager uses (`.dsh\dsh-runtimes\*\dependencies\pnpm\bin\pnpm.cjs`, falling back to a global pnpm): `pnpm add <name>@<version> --save`
-
-**Plugin compatibility matches DSH**
-- Same rule as DSH: `engines.dsh` decides alone, otherwise every `@deepseek-ai/dsh*` peerDependency must match the runtime (prereleases included)
-
-**Plugin page progress bar**
-- Shows a progress bar with "x / N" during check-all / update-all; busy state for single plugin check/update
-
-## [1.3.3-beta1] - 2026-12-20
-
-### 中文
-
-**悬浮窗：任务树与进度条**
-- 顶部新增进度条，下面显示当前任务树（来自 DSH 时间线插件），按任务权重计算进度
-- 进度条和任务树可分别开关（悬浮窗设置里两个复选框）
-- 任务树可折叠：折叠后只显示正在做的那一步（最深的进行中任务）
-- 桥接插件新增 `GET /timeline?sessionId=`，并在收到 `plugin:timeline/*` 会话事件时推送最新任务树快照
-
-**插件控制：检查更新**
-- 新增「检查更新」（选中插件）和「一键检查更新」（全部可从 npm 更新的插件）
-- 检查后「更新」列显示「可更新 <版本>」/「已是最新」/「可更新 <版本>（更新后不匹配）」
-- 新增「一键更新」：只更新「可更新且与当前 DSH 匹配」的插件，不匹配的跳过并提示
-- 是否匹配按 npm 包声明的 `engines.dsh` 范围判断
+**备份**
+- 旧的 package.json 备份和全量备份都加了「删除」按钮（先确认；全量备份删整个目录）
+- 删除前递归清掉 ReadOnly 属性，修复删除全量备份报 Access denied
+- 创建旧 package.json 备份时记录来源原因（更新插件前 / 启用禁用插件 / 进出安全模式 / 恢复旧备份前…），列表显示「来源：<原因>」；更早的备份没有记录，显示未记录
 
 **修复**
-- 桥接 README 首行带版本号，插件列表显示名成了「1.3.2」→ 改为「DSH 工具箱桥接」
+- 桥接 README 首行带版本号导致插件列表显示名成了「1.3.2」→ 改为「DSH 工具箱桥接」
 - 悬浮窗打开后一直显示「连接中…」→ 构造时补一次状态刷新
 
 **说明**
-- 工具箱与桥接插件版本 `1.3.3-beta1`；桥接有改动，需重启 DSH
+- 工具箱与桥接插件版本 `1.3.3`
 
 ### English
 
-**HUD: task tree and progress bar**
-- Progress bar at the top and the task tree right below it (from the DSH Timeline plugin), weighted progress
-- Progress bar and task tree can be switched on/off independently in the HUD settings
-- The tree collapses to the active step (deepest active task)
-- Bridge: `GET /timeline?sessionId=` plus a `timeline` event pushed on `plugin:timeline/*`
+**HUD: task tree, progress bar and appearance**
+- Progress bar at the top and the task tree below it (from the DSH Timeline plugin): weighted progress, parent/child indentation, status and priority
+- Progress bar and task tree can be switched on/off separately; the tree folds to the active step
+- New hotkeys: fold/unfold the task tree (`Ctrl+Alt+K`) and focus the HUD input (`Ctrl+Alt+I`, type and press Enter)
+- New 设置 button in the HUD header opens the HUD settings page
+- Colours: live preview plus 11 individually colourable parts (title / status / session name / hint / button text / input background / input text / input border / progress bar / task tree text / window border), presets or `#RRGGBB`, 自动 resets to the derived default
+- Opening the HUD and switching sessions no longer freezes: session titles load in the background (only the 20 shown, cached), the session picker loads in the background, recent messages are read in the background
 
-**Plugin control: update checks**
-- "Check update" (selected plugin) and "Check all updates"
-- The Update column shows "update <version>", "up to date" or "update <version> (incompatible after update)"
-- "Update all" only updates plugins that are both updatable and compatible with the current DSH; incompatible ones are skipped
-- Compatibility is judged from the npm package's `engines.dsh` range
+**Plugin control**
+- New "Check update" (selected), "Check all updates" and "Update all"
+- The Update column shows up to date / update available / update available (incompatible after update)
+- Compatibility follows DSH's own rule: `engines.dsh` decides alone, otherwise every `@deepseek-ai/dsh*` peerDependency must match the runtime (prereleases included)
+- Update all only updates plugins that are updatable and compatible with this DSH; incompatible ones are skipped
+- Updates now use the pnpm DSH's plugin manager uses (npm failed with EUNSUPPORTEDPROTOCOL on the profile's `link:` local plugins)
+- Progress bar on the plugin page; 启用选中 / 禁用选中 / 详情 / 打开目录 moved to a bottom bar
+
+**Backup**
+- Delete buttons for legacy package.json backups and full backups (confirm first; a full backup removes its whole folder)
+- ReadOnly attributes are cleared recursively before deleting — fixes Access denied when deleting a full backup
+- Legacy package.json backups record why they were made (before plugin update / enable-disable plugin / enter-leave safe mode / before restore …) and show 来源：<reason>; older backups show "not recorded"
 
 **Fixes**
-- Bridge README heading made the plugin list show "1.3.2" as the name; now "DSH 工具箱桥接"
-- HUD stuck on "连接中…" right after opening; it now refreshes the status once in its constructor
+- Bridge README heading made the plugin list show "1.3.2" as the name → now "DSH 工具箱桥接"
+- The HUD stuck on "连接中…" after opening → status is refreshed once in its constructor
 
 **Notes**
-- `1.3.3-beta1`; the bridge changed (timeline), restart DSH
+- Toolbox and bridge plugin version `1.3.3`
 
 ## [1.3.2] - 2026-12-19
 

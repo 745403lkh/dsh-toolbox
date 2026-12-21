@@ -19,13 +19,7 @@ Old packages removed from the workspace are listed below with their hashes, so a
 | 1.3.0 | `dsh-toolbox-1.3.0.exe` | 147,410,524 | `C396D11504E6BD75D8177DB0A2F230041401FBE861499A5D2D636219D138AAD9` | 保留在 `releases/1.3.0/`（正式版，含 `dsh-toolbox-bridge-1.3.0.tgz`） |
 | 1.3.1 | `dsh-toolbox-1.3.1.exe` | 172,802,855 | `A94E7A49C9787F3E07BA978EE884744820E461D12A359255BFE0345168D56572` | 保留在 `releases/1.3.1/`（正式版，含 `dsh-toolbox-bridge-1.3.1.tgz`） |
 | 1.3.2 | `dsh-toolbox-1.3.2.exe` | 75,297,055 | `A100313DD5643E409EF66C329CFF2D85D44DD7BD4FDCA50D23A2E6E1363F1DF6` | 保留在 `releases/1.3.2/`（正式版，含 `dsh-toolbox-bridge-1.3.2.tgz`） |
-| 1.3.3-beta1 | `dsh-toolbox-1.3.3-beta1.exe` | 75,256,963 | `8DA62A2A4C96F53E54CFEC25A2C54D4E6A1138D729FA89C252A4E2F9F03A7307` | 保留在 `releases/1.3.3-beta1/`（在测，HUD 任务树/进度条、插件检查更新） |
-| 1.3.3-beta2 | `dsh-toolbox-1.3.3-beta2.exe` | 75,257,987 | `E1D9C746D94E16C9086DCE16992402CA3AD14896822FC6941B35304D9399A004` | 保留在 `releases/1.3.3-beta2/`（在测，pnpm 更新器 + DSH 兼容规则 + 插件页进度条） |
-| 1.3.3-beta3 | `dsh-toolbox-1.3.3-beta3.exe` | 75,264,643 | `259A2A6545A7FD470786A3621C52DC9D9746C393F17C273E937C9722FD51841A` | 保留在 `releases/1.3.3-beta3/`（在测，HUD 设置入口 / 逐部件颜色预览 / 插件页底部操作条） |
-| 1.3.3-beta4 | `dsh-toolbox-1.3.3-beta4.exe` | 75,268,227 | `E0C9F56F5292067D061B7FC64CBFCBE6F13A009E8ED8CF5FC5C356F995496509` | 保留在 `releases/1.3.3-beta4/`（在测，任务树/输入框快捷键 + 后台加载去卡顿） |
-| 1.3.3-beta5 | `dsh-toolbox-1.3.3-beta5.exe` | 75,269,251 | `30343763AF5CFF23D17707D962D8B5B678C05E6FAAC3455BE59521C867B666B2` | 保留在 `releases/1.3.3-beta5/`（在测，备份删除 + 来源显示） |
-| 1.3.3-beta6 | `dsh-toolbox-1.3.3-beta6.exe` | 75,270,275 | `818EAD0CFE748DF7262B1592B79FD031F78F387108A531F5E3E6079B850032A4` | 保留在 `releases/1.3.3-beta6/`（在测，备份来源=产生原因） |
-| 1.3.3-beta7 | `dsh-toolbox-1.3.3-beta7.exe` | 75,270,787 | `AD5355F98D61C56CC82B8D7C4DDFAE9EA79FF6499CD54B5B808124B72058FF6C` | 保留在 `releases/1.3.3-beta7/`（在测，修删除备份 ReadOnly 报错） |
+| 1.3.3 | `dsh-toolbox-1.3.3.exe` | 75,270,263 | `C8484567CE92A8C0D92D165966E659016931412FB2DB6CECC81A71A865C27844` | 保留在 `releases/1.3.3/`（正式版，含 `dsh-toolbox-bridge-1.3.3.tgz`） |
 
 约定 / Rules：
 

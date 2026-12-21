@@ -1,12 +1,12 @@
 # DSH Toolbox
 
-[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.3.2/dsh-toolbox-1.3.2.exe) · [1.3.2 release notes](docs/RELEASE-1.3.2.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.3.3/dsh-toolbox-1.3.3.exe) · [1.3.3 release notes](docs/RELEASE-1.3.3.md) · [Changelog](CHANGELOG.md)
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
 ## Quick start
 
-1. Download and run `dsh-toolbox-1.3.2.exe`. The dashboard shows the DSH process count, configuration backup count and safe mode status.
+1. Download and run `dsh-toolbox-1.3.3.exe`. The dashboard shows the DSH process count, configuration backup count and safe mode status.
 2. Open **Quick Diagnosis** to review errors, warnings and suggested fixes.
 3. If DSH fails to start, try **Safe Mode**. If that works, re-enable plugins one at a time in **Plugin Control**.
 4. Use **Backup & Restore** to choose a backup scope, estimate its size and create a snapshot. Close DSH before restoring backups or repairing sessions.
@@ -48,13 +48,13 @@ Windows notifications cover all sessions while the toolbox is running, including
 
 ### Install the bridge
 
-Use the [matching 1.3.2 bridge package](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.3.2/dsh-toolbox-bridge-1.3.2.tgz) for the HUD and notifications. To install from the matching source tree, run this command from the repository root.
+Use the [matching 1.3.3 bridge package](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.3.3/dsh-toolbox-bridge-1.3.3.tgz) for the HUD and notifications. To install from the matching source tree, run this command from the repository root.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.3.2.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
+The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.3.3.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
 
 ## Why it exists
 
@@ -276,7 +276,7 @@ dsh-toolbox/
 
 - GitHub: https://github.com/745403lkh/dsh-toolbox
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Release notes: [docs/RELEASE-1.3.2.md](docs/RELEASE-1.3.2.md)
+- Release notes: [docs/RELEASE-1.3.3.md](docs/RELEASE-1.3.3.md)
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## License
