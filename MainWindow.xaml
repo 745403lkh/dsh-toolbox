@@ -64,6 +64,9 @@
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="repair" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.repair}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavRepair}" /></StackPanel>
                 </Button>
+                <Button Style="{DynamicResource NavButtonStyle}" Tag="sessionedit" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.sessionedit}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavSessionEdit}" /></StackPanel>
+                </Button>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="install" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.install}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavInstall}" /></StackPanel>
                 </Button>

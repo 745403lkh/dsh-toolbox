@@ -11,16 +11,16 @@ namespace WpfShell
         internal static void AddTo(ResourceDictionary palette, ThemeKind selected)
         {
             foreach (string key in new[] { "overview", "plugin", "safety", "backup", "web", "diagnose",
-                "log", "repair", "install", "hud", "about", "settings", "exit" })
+                "log", "repair", "sessionedit", "install", "hud", "about", "settings", "exit" })
             {
-                if (selected == ThemeKind.MC)
+                if (selected == ThemeKind.MC && key != "sessionedit")
                 {
                     var sprite = new BitmapImage(new Uri("pack://application:,,,/icons/mc-" + key + ".png"));
                     sprite.Freeze();
                     palette["Icon." + key] = palette["TitleIcon." + key] = sprite;
                     continue;
                 }
-                ImageSource icon = selected == ThemeKind.Classic && key != "about" && key != "settings" && key != "exit"
+                ImageSource icon = selected == ThemeKind.Classic && key != "about" && key != "settings" && key != "exit" && key != "sessionedit"
                     ? new BitmapImage(new Uri("pack://application:,,,/icons/" + key + ".png"))
                     : Draw(key, whale: selected == ThemeKind.Whale);
                 icon.Freeze();
@@ -110,6 +110,12 @@ namespace WpfShell
                     Shape("M5 4L10 6 11 10 26 25 23 28 8 13 5 12 3 7Z",white);
                     Shape("M17 19L9 28Q6 31 3 27Q2 25 5 22L14 14Q12 3 23 3L18 9 23 14 29 8Q30 19 17 19Z",blue);
                     Dot(7,25,1.5,white);
+                    break;
+                case "sessionedit":
+                    Shape("M5 4H19L27 12V28H5Z", white);
+                    Shape("M19 4V12H27Z", blue, 1.5);
+                    Shape("M10 17H19 M10 21H19 M10 25H16");
+                    Shape("M23 18L29 24 23 30 17 24Z", gold, 1.5);
                     break;
                 case "install":
                     Shape("M3 19H29V28H3Z",white);

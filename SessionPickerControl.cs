@@ -198,7 +198,7 @@ namespace WpfShell
             {
                 currentSessions = new List<SessionConversationInfo>();
                 sessions.ItemsSource = null;
-                workspaceInfo.Text = workspace.Name + "  ·  正在加载会话…";
+                workspaceInfo.Text = workspace.Label + "  ·  正在加载会话…";
                 empty.Text = "";
                 System.Threading.Tasks.Task.Run(delegate
                 {
@@ -216,12 +216,12 @@ namespace WpfShell
                             {
                                 currentSessions = new List<SessionConversationInfo>();
                                 sessions.ItemsSource = null;
-                                workspaceInfo.Text = current.Name;
+                                workspaceInfo.Text = current.Label;
                                 empty.Text = error;
                                 return;
                             }
                             currentSessions = loaded;
-                            workspaceInfo.Text = current.Name + "  ·  " + currentSessions.Count + " 个会话";
+                            workspaceInfo.Text = current.Label + "  ·  " + currentSessions.Count + " 个会话";
                             ApplyFilter();
                         }));
                     }

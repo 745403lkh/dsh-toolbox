@@ -17,15 +17,27 @@ namespace WpfShell
     {
         public string Id;
         public string Name;
+        public string WorkspaceTitle;
         public string Path;
         public int SessionCount;
         public long Bytes;
+
+        public string Label
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(WorkspaceTitle) &&
+                    !string.Equals(WorkspaceTitle, Name, StringComparison.CurrentCultureIgnoreCase))
+                    return WorkspaceTitle + "  ·  " + Name;
+                return Name;
+            }
+        }
 
         public string Display
         {
             get
             {
-                string name = string.IsNullOrEmpty(Name) ? Id : Name;
+                string name = string.IsNullOrEmpty(Label) ? Id : Label;
                 return name + "  (" + SessionCount.ToString(CultureInfo.InvariantCulture) + ")";
             }
         }
@@ -110,14 +122,19 @@ namespace WpfShell
             List<SessionWorkspaceInfo> result = new List<SessionWorkspaceInfo>();
             if (!Directory.Exists(SessionsRoot)) return result;
 
+            Dictionary<string, string> titles = LoadWorkspaceTitles();
             foreach (string dir in Directory.GetDirectories(SessionsRoot))
             {
                 List<SessionConversationInfo> sessions = ListSessions(Path.GetFileName(dir), false);
                 if (sessions.Count == 0) continue;
+                string decoded = DecodeWorkspaceName(Path.GetFileName(dir));
+                string title;
+                titles.TryGetValue(decoded.TrimEnd('\\', '/'), out title);
                 SessionWorkspaceInfo workspace = new SessionWorkspaceInfo
                 {
                     Id = Path.GetFileName(dir),
-                    Name = DecodeWorkspaceName(Path.GetFileName(dir)),
+                    Name = decoded,
+                    WorkspaceTitle = title,
                     Path = dir,
                     SessionCount = sessions.Count,
                     Bytes = sessions.Sum(s => s.Bytes)
@@ -126,6 +143,41 @@ namespace WpfShell
             }
             result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase));
             return result;
+        }
+
+        /// <summary>Workspace titles from DSH's storages/workspace.json, keyed by workspace path.</summary>
+        private Dictionary<string, string> LoadWorkspaceTitles()
+        {
+            Dictionary<string, string> titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                string file = Path.Combine(dshHome, "storages", "workspace.json");
+                if (!File.Exists(file)) return titles;
+                JsonObject root = JsonNode.Parse(File.ReadAllText(file, Encoding.UTF8)) as JsonObject;
+                JsonObject tables = root == null ? null : root["tables"] as JsonObject;
+                JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
+                if (workspaces == null) return titles;
+                foreach (KeyValuePair<string, JsonNode> pair in workspaces)
+                {
+                    JsonObject item = pair.Value as JsonObject;
+                    if (item == null) continue;
+                    string path = ReadJsonString(item, "path");
+                    string title = ReadJsonString(item, "title");
+                    if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(title)) continue;
+                    titles[path.TrimEnd('\\', '/')] = title.Trim();
+                }
+            }
+            catch { }
+            return titles;
+        }
+
+        private static string ReadJsonString(JsonObject item, string name)
+        {
+            if (item == null) return null;
+            JsonValue value = item[name] as JsonValue;
+            string text;
+            if (value != null && value.TryGetValue(out text)) return text;
+            return null;
         }
 
         public List<SessionConversationInfo> ListSessions(string workspaceId, bool withTitles = false)
@@ -879,6 +931,18 @@ namespace WpfShell
             }
 
             return new SessionLogData { Frames = frames.Count, Checksummed = checksummed, Events = events };
+        }
+
+        /// <summary>Events of a session log, for the session editor to rewrite the header.</summary>
+        internal static List<JsonObject> ReadEventsForEdit(string path)
+        {
+            return Load(path).Events;
+        }
+
+        /// <summary>Writes events as one checksummed zstd frame per line (same shape the repair does).</summary>
+        internal static void WriteEventsForEdit(string path, List<JsonObject> events)
+        {
+            WriteFrames(path, events);
         }
 
         private static List<SessionIssue> FindIssues(List<JsonObject> events)

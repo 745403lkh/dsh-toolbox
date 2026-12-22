@@ -20,6 +20,7 @@ Old packages removed from the workspace are listed below with their hashes, so a
 | 1.3.1 | `dsh-toolbox-1.3.1.exe` | 172,802,855 | `A94E7A49C9787F3E07BA978EE884744820E461D12A359255BFE0345168D56572` | 保留在 `releases/1.3.1/`（正式版，含 `dsh-toolbox-bridge-1.3.1.tgz`） |
 | 1.3.2 | `dsh-toolbox-1.3.2.exe` | 75,297,055 | `A100313DD5643E409EF66C329CFF2D85D44DD7BD4FDCA50D23A2E6E1363F1DF6` | 保留在 `releases/1.3.2/`（正式版，含 `dsh-toolbox-bridge-1.3.2.tgz`） |
 | 1.3.3 | `dsh-toolbox-1.3.3.exe` | 75,270,263 | `C8484567CE92A8C0D92D165966E659016931412FB2DB6CECC81A71A865C27844` | 保留在 `releases/1.3.3/`（正式版，含 `dsh-toolbox-bridge-1.3.3.tgz`） |
+| 1.4.0-beta1 | `dsh-toolbox-1.4.0-beta1.exe` | 75,292,803 | `6E8A10A3B0D1523A4F58DDCD0864369CBD697E63EBB5F27648D952FC15063A05` | 保留在 `releases/1.4.0-beta1/`（在测，会话编辑：复制/移动/删除会话 + 复制整个工作区，工作区名显示） |
 
 约定 / Rules：
 
