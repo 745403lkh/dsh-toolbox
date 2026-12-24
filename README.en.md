@@ -107,7 +107,7 @@ Choose the system default, Simplified Chinese or English in **Settings → Langu
 
 ### DSH version validation
 
-- On startup, reads the file version of `DeepSeek Harness.exe` and compares it with the verified series `0.3.0`; a newer series runs as "newer, unverified".
+- On startup, reads the file version of `DeepSeek Harness.exe` and compares it with the verified series `0.4.0`; a newer series runs as "newer, unverified".
 - Version mismatch: show a startup dialog and **disable the reinstall entry**; the web launcher may still be attempted.
 - DSH not found: show a startup dialog; **reinstall remains available** (useful for installing DSH); the web launcher is unavailable.
 - DSH paths are resolved from `DSH_NODE_EXECUTABLE`, the uninstall registry `InstallLocation`, and common install directories. Launching the standalone EXE from Explorer does not depend on the current shell environment.

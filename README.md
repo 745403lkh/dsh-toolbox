@@ -119,7 +119,7 @@ powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 
 ### DSH 版本校验
 
-- 启动时读取 `DeepSeek Harness.exe` 的文件版本，与工具验证的系列 `0.3.0` 比较；更新的系列会以“版本较新（未验证）”放行。
+- 启动时读取 `DeepSeek Harness.exe` 的文件版本，与工具验证的系列 `0.4.0` 比较；更新的系列会以“版本较新（未验证）”放行。
 - 版本不匹配：启动弹窗提示，**重装入口禁用**；Web 端仍可尝试启动。
 - 未找到 DSH：启动弹窗提示；**重装仍可用**（正好用来安装），Web 端不可用。
 - DSH 路径依次从 `DSH_NODE_EXECUTABLE`、卸载注册表的 `InstallLocation`、常见安装目录查找；独立 EXE 从资源管理器启动也不依赖当前 shell 环境。

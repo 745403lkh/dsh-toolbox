@@ -202,7 +202,7 @@
                             </Border>
                             <TextBlock Margin="16,3,22,3" Text="{DynamicResource Tools}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource HeadingBrush}" /></Grid>
                         <TextBlock Visibility="{DynamicResource StandardVisibility}" Text="{DynamicResource ToolsHint}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" />
-                        <UniformGrid Columns="3" Rows="3">
+                        <UniformGrid Columns="3" Rows="4">
                             <Button Style="{DynamicResource CardButtonStyle}" Tag="plugin" Click="Module_Click" AutomationProperties.Name="{DynamicResource CardPluginTitle}">
                                 <DockPanel>
                                     <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
@@ -292,6 +292,19 @@
                                         <TextBlock Text="{DynamicResource CardRepairTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
                                     </StackPanel>
                                     <TextBlock Text="{DynamicResource CardRepairDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
+                                </DockPanel>
+                            </Button>
+                            <Button Style="{DynamicResource CardButtonStyle}" Tag="sessionedit" Click="Module_Click">
+                                <DockPanel>
+                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <Image Source="{DynamicResource Icon.sessionedit}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{DynamicResource Icon.sessionedit}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{DynamicResource CardSessionEditTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <TextBlock Text="{DynamicResource CardSessionEditDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
                                 </DockPanel>
                             </Button>
                             <Button Style="{DynamicResource CardButtonStyle}" Tag="install" Click="Module_Click">

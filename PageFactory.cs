@@ -25,6 +25,11 @@ namespace WpfShell
         private static readonly Brush Danger = new SolidColorBrush(Color.FromRgb(180, 35, 24));
         private static readonly Brush Success = new SolidColorBrush(Color.FromRgb(22, 128, 60));
 
+        private static int sessionEditTab;
+        private static string sessionEditSourceId;
+        private static string sessionEditTargetId;
+        private static HashSet<string> sessionEditSelected = new HashSet<string>();
+
         public static FrameworkElement Create(string id, MainForm controller, Action refresh, out string title, out string description)
         {
             switch (id)
@@ -36,7 +41,7 @@ namespace WpfShell
                 case "diagnose": title = T("一键诊断", "Quick Diagnosis"); description = T("检查配置、依赖、日志和进程。", "Check configuration, dependencies, logs and processes."); return DiagnosePage(controller, refresh);
                 case "log": title = T("日志分析", "Log Analysis"); description = T("查看日志，自动分析常见错误。", "Read logs and detect common errors."); return LogPage(controller, refresh);
                 case "repair": title = T("修复工具", "Repair Tools"); description = T("按需选择修复项；工作区和会话单独选择。", "Choose a repair item; pick its workspace and conversation separately."); return RepairPage(controller, refresh);
-                case "sessionedit": title = T("会话编辑", "Session Editor"); description = T("复制、移动、删除会话，或把整个工作区的会话复制到另一个工作区。", "Copy, move or delete sessions, or copy a whole workspace's sessions to another workspace."); return SessionEditPage(controller, refresh);
+                case "sessionedit": title = T("会话编辑", "Session Editor"); description = T("复制、移动、删除会话；合并、复制、删除工作区。", "Copy, move or delete sessions; merge, copy or delete workspaces."); return SessionEditPage(controller, refresh);
                 case "install": title = T("重装 DSH", "Reinstall DSH"); description = T("打开安装包覆盖安装，不自动卸载。", "Open the installer to reinstall without uninstalling."); return ReinstallPage(controller, refresh);
                 case "hud": title = T("悬浮窗 HUD", "Floating HUD"); description = T("打开悬浮窗，设置内容详细度、外观和快捷键。", "Open the HUD; adjust detail, appearance and hotkeys."); return HudPage.Create(controller, refresh);
                 case "about": title = T("关于", "About"); description = T("便携版说明、路径与许可。", "Portable notes, paths and licenses."); return AboutPage();
@@ -1054,6 +1059,14 @@ namespace WpfShell
             window.ShowDialog();
         }
 
+        private static SessionEditWorkspace PickSessionEditWorkspace(List<SessionEditWorkspace> workspaces, string id)
+        {
+            if (!string.IsNullOrEmpty(id))
+                foreach (SessionEditWorkspace ws in workspaces)
+                    if (ws.Id == id) return ws;
+            return null;
+        }
+
         private static FrameworkElement SessionEditPage(MainForm controller, Action refresh)
         {
             StackPanel page = Page();
@@ -1064,8 +1077,7 @@ namespace WpfShell
             SessionEditorService service = new SessionEditorService(dshHome);
 
             StackPanel intro = new StackPanel();
-            intro.Children.Add(Heading(T("会话编辑", "Session editor"), 14));
-            intro.Children.Add(Hint(T("把会话复制或移动到别的工作区，也可以把整个工作区的会话复制到目标工作区。操作前自动备份 workspace.json；删除的会话会移入备份目录（可以找回）。操作前请先完全退出 DSH。", "Copy or move a session to another workspace, or copy every session of a workspace to a target workspace. workspace.json is backed up before each change; deleted sessions are moved to a backup folder. Close DSH first.")));
+            intro.Children.Add(Hint(T("把会话复制、移动到别的工作区，或编辑工作区。操作前自动备份 workspace.json；删除的会话会移入备份目录（可以找回）。操作前请先完全退出 DSH。", "Copy or move sessions to another workspace, or edit workspaces. workspace.json is backed up before each change; deleted sessions are moved to a backup folder. Close DSH first.")));
             intro.Children.Add(Hint(T("DSH 数据目录：", "DSH home: ") + dshHome + "   ·   " + T("备份：", "Backups: ") + service.BackupRoot));
             page.Children.Add(Card(intro));
 
@@ -1086,39 +1098,126 @@ namespace WpfShell
                 return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             }
 
-            StackPanel body = new StackPanel();
-            body.Children.Add(Heading(T("工作区", "Workspaces"), 14));
-            body.Children.Add(new TextBlock { Text = T("源工作区", "Source workspace"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
-            ComboBox source = new ComboBox { Height = 30, DisplayMemberPath = "Display", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
-            source.ItemsSource = workspaces;
-            body.Children.Add(source);
-            body.Children.Add(new TextBlock { Text = T("目标工作区", "Target workspace"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
-            ComboBox target = new ComboBox { Height = 30, DisplayMemberPath = "Display", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
-            target.ItemsSource = workspaces;
-            body.Children.Add(target);
-
-            body.Children.Add(new TextBlock { Text = T("会话", "Sessions"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
-            ListBox sessions = new ListBox { MinHeight = 180, MaxHeight = 280, DisplayMemberPath = "Display", BorderBrush = Line, BorderThickness = new Thickness(1) };
-            body.Children.Add(sessions);
-            TextBlock status = new TextBlock { Text = "", FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 4, 0, 6), TextWrapping = TextWrapping.Wrap };
-            body.Children.Add(status);
-
-            WrapPanel actions = new WrapPanel { Orientation = Orientation.Horizontal };
-            Button copyOne = Btn(T("复制会话", "Copy session"), delegate { }, true);
-            Button moveOne = Btn(T("移动会话", "Move session"), delegate { });
-            Button deleteOne = Btn(T("删除会话", "Delete session"), delegate { });
-            Button copyAll = Btn(T("复制整个工作区", "Copy whole workspace"), delegate { });
-            actions.Children.Add(copyOne);
-            actions.Children.Add(moveOne);
-            actions.Children.Add(deleteOne);
-            actions.Children.Add(copyAll);
-            body.Children.Add(actions);
-            page.Children.Add(Card(body));
-
-            Button[] actionButtons = new Button[] { copyOne, moveOne, deleteOne, copyAll };
-            Action<bool> setBusy = delegate(bool busy)
+            Button tabSessions = new Button
             {
-                foreach (Button button in actionButtons) button.IsEnabled = !busy;
+                Content = T("会话编辑", "Session editor"),
+                Height = 32, MinWidth = 110, Padding = new Thickness(16, 0, 16, 0),
+                Margin = new Thickness(0, 0, 6, 0), FontWeight = FontWeights.SemiBold
+            };
+            Button tabWorkspaces = new Button
+            {
+                Content = T("工作区编辑", "Workspace editor"),
+                Height = 32, MinWidth = 110, Padding = new Thickness(16, 0, 16, 0),
+                FontWeight = FontWeights.SemiBold
+            };
+            Action styleTabs = delegate
+            {
+                foreach (Button b in new Button[] { tabSessions, tabWorkspaces })
+                {
+                    if ((b == tabSessions ? 0 : 1) == sessionEditTab)
+                    {
+                        b.SetResourceReference(Control.BackgroundProperty, "AccentBrush");
+                        b.SetResourceReference(Control.ForegroundProperty, "PrimaryTextBrush");
+                        b.SetResourceReference(Control.BorderBrushProperty, "AccentInkBrush");
+                    }
+                    else
+                    {
+                        b.Background = Brushes.White;
+                        b.SetResourceReference(Control.ForegroundProperty, "InkBrush");
+                        b.SetResourceReference(Control.BorderBrushProperty, "LineBrush");
+                    }
+                }
+            };
+            tabSessions.Click += delegate { sessionEditTab = 0; refresh(); };
+            tabWorkspaces.Click += delegate { sessionEditTab = 1; refresh(); };
+            styleTabs();
+            StackPanel dock = new StackPanel { Orientation = Orientation.Horizontal };
+            dock.Children.Add(tabSessions);
+            dock.Children.Add(tabWorkspaces);
+            page.Children.Add(new Border { Child = dock, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 8), Margin = new Thickness(0, 0, 0, 10) });
+
+            page.Children.Add(sessionEditTab == 1
+                ? BuildWorkspaceEditTab(controller, refresh, service, workspaces)
+                : BuildSessionEditTab(controller, refresh, service, workspaces));
+            return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+
+        private static FrameworkElement BuildSessionEditTab(MainForm controller, Action refresh, SessionEditorService service, List<SessionEditWorkspace> workspaces)
+        {
+            SessionEditWorkspace initSource = PickSessionEditWorkspace(workspaces, sessionEditSourceId) ?? workspaces[0];
+            if (sessionEditSourceId != initSource.Id) sessionEditSelected.Clear();
+            sessionEditSourceId = initSource.Id;
+            SessionEditWorkspace initTarget = PickSessionEditWorkspace(workspaces, sessionEditTargetId);
+            if (initTarget == null || initTarget.Id == initSource.Id)
+                initTarget = workspaces.FirstOrDefault(w => w.Id != initSource.Id) ?? initSource;
+            sessionEditTargetId = initTarget.Id;
+
+            StackPanel body = new StackPanel();
+            Grid panes = new Grid();
+            panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(16) });
+            panes.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+            StackPanel left = new StackPanel();
+            left.Children.Add(new TextBlock { Text = T("源工作区", "Source workspace"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
+            ComboBox source = new ComboBox { Height = 30, DisplayMemberPath = "Display", VerticalContentAlignment = VerticalAlignment.Center };
+            source.ItemsSource = workspaces;
+            source.SelectedItem = initSource;
+            left.Children.Add(source);
+            left.Children.Add(new TextBlock { Text = T("会话（可多选）", "Sessions (multi-select)"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 8, 0, 2) });
+            ListBox sessions = new ListBox
+            {
+                MinHeight = 240, MaxHeight = 320, DisplayMemberPath = "Display",
+                BorderBrush = Line, BorderThickness = new Thickness(1), SelectionMode = SelectionMode.Multiple
+            };
+            left.Children.Add(sessions);
+            WrapPanel selectors = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            Button selectAll = Btn(T("全选", "Select all"), delegate { }, false);
+            Button clearAll = Btn(T("清空选择", "Clear"), delegate { }, false);
+            selectors.Children.Add(selectAll);
+            selectors.Children.Add(clearAll);
+            left.Children.Add(selectors);
+            TextBlock status = new TextBlock { Text = "", FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            left.Children.Add(status);
+            Grid.SetColumn(left, 0);
+            panes.Children.Add(left);
+
+            StackPanel right = new StackPanel();
+            right.Children.Add(new TextBlock { Text = T("目标工作区", "Target workspace"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
+            ComboBox target = new ComboBox { Height = 30, DisplayMemberPath = "Display", VerticalContentAlignment = VerticalAlignment.Center };
+            target.ItemsSource = workspaces;
+            target.SelectedItem = initTarget;
+            right.Children.Add(target);
+            right.Children.Add(new TextBlock { Text = T("目标工作区里的会话", "Sessions in the target workspace"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 8, 0, 2) });
+            ListBox targetSessions = new ListBox
+            {
+                MinHeight = 240, MaxHeight = 320, DisplayMemberPath = "Display",
+                BorderBrush = Line, BorderThickness = new Thickness(1), IsHitTestVisible = false
+            };
+            right.Children.Add(targetSessions);
+            TextBlock targetStatus = new TextBlock { Text = "", FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            right.Children.Add(targetStatus);
+            Grid.SetColumn(right, 2);
+            panes.Children.Add(right);
+            body.Children.Add(panes);
+
+            TextBlock hint = new TextBlock { Text = T("左侧列表里可多选（点一条加选一条），再用下面的按钮批量操作。", "Multi-select in the left list (click to toggle), then use the buttons below for the whole selection."), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap };
+            body.Children.Add(hint);
+            WrapPanel actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+            Button copy = Btn(T("复制选中 → 目标", "Copy selected → target"), delegate { }, true);
+            Button move = Btn(T("移动选中 → 目标", "Move selected → target"), delegate { });
+            Button delete = Btn(T("删除选中", "Delete selected"), delegate { });
+            actions.Children.Add(copy);
+            actions.Children.Add(move);
+            actions.Children.Add(delete);
+            body.Children.Add(actions);
+
+            Button[] actionButtons = new Button[] { copy, move, delete, selectAll, clearAll };
+            Action<bool> setBusy = delegate(bool busy) { foreach (Button b in actionButtons) b.IsEnabled = !busy; };
+            Func<SessionEditWorkspace, string> wsName = delegate(SessionEditWorkspace ws)
+            {
+                if (ws == null) return "";
+                return string.IsNullOrEmpty(ws.Title) ? ws.Path : ws.Title;
             };
 
             Action loadSessions = delegate
@@ -1138,112 +1237,289 @@ namespace WpfShell
                         if (source.SelectedItem != ws) return;
                         if (error != null) { status.Text = T("加载会话失败：", "Failed to load sessions: ") + error; return; }
                         sessions.ItemsSource = loaded;
-                        status.Text = loaded.Count == 0
-                            ? T("这个工作区还没有会话。", "This workspace has no sessions.")
-                            : T("共 ", "Total ") + loaded.Count + T(" 个会话", " sessions");
+                        if (sessionEditSourceId == ws.Id && sessionEditSelected.Count > 0)
+                        {
+                            foreach (SessionConversationInfo item in loaded)
+                                if (sessionEditSelected.Contains(item.Id)) sessions.SelectedItems.Add(item);
+                        }
+                        status.Text = T("共 ", "Total ") + loaded.Count + T(" 个会话", " sessions");
                     }));
                 });
             };
-            source.SelectionChanged += delegate { loadSessions(); };
-            source.SelectedIndex = 0;
-            target.SelectedIndex = workspaces.Count > 1 ? 1 : 0;
-            loadSessions();
+            Action loadTarget = delegate
+            {
+                SessionEditWorkspace ws = target.SelectedItem as SessionEditWorkspace;
+                targetSessions.ItemsSource = null;
+                if (ws == null) return;
+                targetStatus.Text = T("正在加载会话…", "Loading sessions…");
+                System.Threading.Tasks.Task.Run(delegate
+                {
+                    List<SessionConversationInfo> loaded = null;
+                    string error = null;
+                    try { loaded = service.ListSessions(ws); }
+                    catch (Exception ex) { error = ex.Message; }
+                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (target.SelectedItem != ws) return;
+                        if (error != null) { targetStatus.Text = T("加载会话失败：", "Failed to load sessions: ") + error; return; }
+                        targetSessions.ItemsSource = loaded;
+                        targetStatus.Text = T("共 ", "Total ") + loaded.Count + T(" 个会话", " sessions");
+                    }));
+                });
+            };
 
+            source.SelectionChanged += delegate
+            {
+                SessionEditWorkspace now = source.SelectedItem as SessionEditWorkspace;
+                if (now == null) return;
+                if (now.Id != sessionEditSourceId) { sessionEditSourceId = now.Id; sessionEditSelected.Clear(); }
+                loadSessions();
+            };
+            target.SelectionChanged += delegate
+            {
+                SessionEditWorkspace now = target.SelectedItem as SessionEditWorkspace;
+                if (now == null) return;
+                sessionEditTargetId = now.Id;
+                loadTarget();
+            };
+            selectAll.Click += delegate { if (sessions.SelectedItems != null) foreach (object item in sessions.Items) sessions.SelectedItems.Add(item); };
+            clearAll.Click += delegate { sessions.UnselectAll(); };
+
+            Action<string, bool> finishSelection = delegate(string sourceId, bool keepSelection)
+            {
+                sessionEditSourceId = sourceId;
+                if (!keepSelection) sessionEditSelected = new HashSet<string>();
+                refresh();
+            };
+
+            List<SessionConversationInfo> Chosen()
+            {
+                List<SessionConversationInfo> chosen = new List<SessionConversationInfo>();
+                foreach (object o in sessions.SelectedItems) { SessionConversationInfo ci = o as SessionConversationInfo; if (ci != null) chosen.Add(ci); }
+                return chosen;
+            }
+
+            copy.Click += delegate
+            {
+                SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
+                SessionEditWorkspace to = target.SelectedItem as SessionEditWorkspace;
+                List<SessionConversationInfo> chosen = Chosen();
+                if (from == null || to == null || chosen.Count == 0) { MessageBox.Show(T("请先选择源/目标工作区，并多选至少一个会话。", "Choose a source workspace, a target workspace and at least one session.")); return; }
+                if (from.Id == to.Id) { MessageBox.Show(T("目标工作区不能和源工作区相同。", "The target workspace must differ from the source.")); return; }
+                if (!controller.AllowWrite()) return;
+                if (MessageBox.Show(T("把选中的 " + chosen.Count + " 个会话复制到工作区「" + wsName(to) + "」？\n每个会话生成新 id，原会话保留。", "Copy " + chosen.Count + " selected session(s) to \"" + wsName(to) + "\"?\nEach gets a new id; the originals are kept."), T("复制会话", "Copy sessions"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                setBusy(true);
+                status.Text = T("正在复制 ", "Copying ") + "0 / " + chosen.Count + "…";
+                System.Threading.Tasks.Task.Run(delegate
+                {
+                    int ok = 0;
+                    string error = null;
+                    foreach (SessionConversationInfo item in chosen)
+                    {
+                        try { service.CopySession(from.Id, to.Id, item.Id); ok++; }
+                        catch (Exception ex) { error = ex.Message; }
+                        int progress = ok;
+                        string err = error;
+                        Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            status.Text = T("正在复制 ", "Copying ") + progress + " / " + chosen.Count + "…" + (err == null ? "" : "  " + err);
+                        }));
+                    }
+                    string lastError = error;
+                    int copied = ok;
+                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        setBusy(false);
+                        if (lastError != null) MessageBox.Show(T("部分或全部复制失败：", "Some copies failed: ") + lastError, T("复制失败", "Copy failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        else MessageBox.Show(T("已复制 " + copied + " 个会话。", "Copied " + copied + " sessions."), T("复制完成", "Copy complete"));
+                        sessionEditSelected = new HashSet<string>();
+                        if (lastError == null) foreach (SessionConversationInfo item in chosen) sessionEditSelected.Add(item.Id);
+                        finishSelection(from.Id, true);
+                    }));
+                });
+            };
+
+            move.Click += delegate
+            {
+                SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
+                SessionEditWorkspace to = target.SelectedItem as SessionEditWorkspace;
+                List<SessionConversationInfo> chosen = Chosen();
+                if (from == null || to == null || chosen.Count == 0) { MessageBox.Show(T("请先选择源/目标工作区，并多选至少一个会话。", "Choose a source workspace, a target workspace and at least one session.")); return; }
+                if (from.Id == to.Id) { MessageBox.Show(T("目标工作区不能和源工作区相同。", "The target workspace must differ from the source.")); return; }
+                if (!controller.AllowWrite()) return;
+                if (MessageBox.Show(T("把选中的 " + chosen.Count + " 个会话移动到工作区「" + wsName(to) + "」？\n源工作区里将不再有这些会话。", "Move " + chosen.Count + " selected session(s) to \"" + wsName(to) + "\"?\nThey will no longer be in the source workspace."), T("移动会话", "Move sessions"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                setBusy(true);
+                status.Text = T("正在移动 ", "Moving ") + "0 / " + chosen.Count + "…";
+                System.Threading.Tasks.Task.Run(delegate
+                {
+                    int ok = 0;
+                    string error = null;
+                    foreach (SessionConversationInfo item in chosen)
+                    {
+                        try { service.MoveSession(from.Id, to.Id, item.Id); ok++; }
+                        catch (Exception ex) { error = ex.Message; }
+                        int progress = ok;
+                        string err = error;
+                        Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            status.Text = T("正在移动 ", "Moving ") + progress + " / " + chosen.Count + "…" + (err == null ? "" : "  " + err);
+                        }));
+                    }
+                    string lastError = error;
+                    int movedCount = ok;
+                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        setBusy(false);
+                        if (lastError != null) MessageBox.Show(T("部分或全部移动失败：", "Some moves failed: ") + lastError, T("移动失败", "Move failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        else MessageBox.Show(T("已移动 " + movedCount + " 个会话。", "Moved " + movedCount + " sessions."), T("移动完成", "Move complete"));
+                        sessionEditSelected = new HashSet<string>();
+                        finishSelection(from.Id, true);
+                    }));
+                });
+            };
+
+            delete.Click += delegate
+            {
+                SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
+                List<SessionConversationInfo> chosen = Chosen();
+                if (from == null || chosen.Count == 0) { MessageBox.Show(T("请先选择源工作区，并多选至少一个会话。", "Choose a source workspace and at least one session.")); return; }
+                if (!controller.AllowWrite()) return;
+                if (MessageBox.Show(T("删除选中的 " + chosen.Count + " 个会话？\n\n它们会从 DSH 的会话列表里消失；目录会移入备份目录（可以找回）：\n" + service.BackupRoot, "Delete " + chosen.Count + " selected session(s)?\n\nThey disappear from DSH; their folders move to the backup folder:\n" + service.BackupRoot), T("删除会话", "Delete sessions"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                setBusy(true);
+                status.Text = T("正在删除 ", "Deleting ") + "0 / " + chosen.Count + "…";
+                System.Threading.Tasks.Task.Run(delegate
+                {
+                    int ok = 0;
+                    string error = null;
+                    foreach (SessionConversationInfo item in chosen)
+                    {
+                        try { service.DeleteSession(from.Id, item.Id); ok++; }
+                        catch (Exception ex) { error = ex.Message; }
+                        int progress = ok;
+                        string err = error;
+                        Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                        {
+                            status.Text = T("正在删除 ", "Deleting ") + progress + " / " + chosen.Count + "…" + (err == null ? "" : "  " + err);
+                        }));
+                    }
+                    string lastError = error;
+                    int deleted = ok;
+                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        setBusy(false);
+                        if (lastError != null) MessageBox.Show(T("部分或全部删除失败：", "Some deletes failed: ") + lastError, T("删除失败", "Delete failed"), MessageBoxButton.OK, MessageBoxImage.Error);
+                        else MessageBox.Show(T("已删除 " + deleted + " 个会话（移入备份目录）。", "Deleted " + deleted + " session(s) (moved to the backup folder)."), T("删除完成", "Delete complete"));
+                        sessionEditSelected = new HashSet<string>();
+                        finishSelection(from.Id, true);
+                    }));
+                });
+            };
+
+            loadSessions();
+            loadTarget();
+            return Card(body);
+        }
+
+        private static FrameworkElement BuildWorkspaceEditTab(MainForm controller, Action refresh, SessionEditorService service, List<SessionEditWorkspace> workspaces)
+        {
+            SessionEditWorkspace initSource = PickSessionEditWorkspace(workspaces, sessionEditSourceId) ?? workspaces[0];
+            sessionEditSourceId = initSource.Id;
+            SessionEditWorkspace initTarget = PickSessionEditWorkspace(workspaces, sessionEditTargetId);
+            if (initTarget == null || initTarget.Id == initSource.Id)
+                initTarget = workspaces.FirstOrDefault(w => w.Id != initSource.Id) ?? initSource;
+            sessionEditTargetId = initTarget.Id;
+
+            StackPanel body = new StackPanel();
+            body.Children.Add(Heading(T("工作区编辑", "Workspace editor"), 14));
+            body.Children.Add(Hint(T("合并：把源工作区的全部会话移到目标工作区，然后删掉源工作区。\n复制工作区：把源工作区的全部会话复制一份到目标工作区（新会话 id，原会话保留）。\n删除工作区：删除选中的源工作区及其全部会话（会话会先移入备份目录）。", "Merge: move every session of the source workspace into the target, then remove the source workspace.\nCopy workspace: copy every session of the source workspace into the target (new session ids; originals kept).\nDelete workspace: delete the source workspace and all its sessions (sessions are moved to the backup folder first).")));
+
+            body.Children.Add(new TextBlock { Text = T("源工作区（被编辑的那个）", "Source workspace (the one being edited)"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
+            ComboBox source = new ComboBox { Height = 30, DisplayMemberPath = "Display", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+            source.ItemsSource = workspaces;
+            source.SelectedItem = initSource;
+            body.Children.Add(source);
+            body.Children.Add(new TextBlock { Text = T("目标工作区（合并 / 复制到这里）", "Target workspace (merge / copy into)"), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 0, 0, 2) });
+            ComboBox target = new ComboBox { Height = 30, DisplayMemberPath = "Display", VerticalContentAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+            target.ItemsSource = workspaces;
+            target.SelectedItem = initTarget;
+            body.Children.Add(target);
+
+            WrapPanel actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0) };
+            Button merge = Btn(T("合并源工作区 → 目标", "Merge source → target"), delegate { }, true);
+            Button copyWs = Btn(T("复制源工作区 → 目标", "Copy source workspace → target"), delegate { });
+            Button deleteWs = Btn(T("删除源工作区", "Delete source workspace"), delegate { });
+            actions.Children.Add(merge);
+            actions.Children.Add(copyWs);
+            actions.Children.Add(deleteWs);
+            body.Children.Add(actions);
+            TextBlock status = new TextBlock { Text = "", FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
+            body.Children.Add(status);
+            TextBlock note = new TextBlock { Text = T("工作区变成 / 删除后，需要重启 DSH 才能看到变化。", "Restart DSH after workspace changes to see them."), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            body.Children.Add(note);
+
+            Button[] actionButtons = new Button[] { merge, copyWs, deleteWs };
+            Action<bool> setBusy = delegate(bool busy) { foreach (Button b in actionButtons) b.IsEnabled = !busy; };
             Func<SessionEditWorkspace, string> wsName = delegate(SessionEditWorkspace ws)
             {
                 if (ws == null) return "";
                 return string.IsNullOrEmpty(ws.Title) ? ws.Path : ws.Title;
             };
 
-            copyOne.Click += delegate
+            source.SelectionChanged += delegate
+            {
+                SessionEditWorkspace now = source.SelectedItem as SessionEditWorkspace;
+                if (now != null) { sessionEditSourceId = now.Id; sessionEditSelected.Clear(); }
+            };
+            target.SelectionChanged += delegate
+            {
+                SessionEditWorkspace now = target.SelectedItem as SessionEditWorkspace;
+                if (now != null) sessionEditTargetId = now.Id;
+            };
+
+            merge.Click += delegate
             {
                 SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
                 SessionEditWorkspace to = target.SelectedItem as SessionEditWorkspace;
-                SessionConversationInfo chosen = sessions.SelectedItem as SessionConversationInfo;
-                if (from == null || to == null || chosen == null) { MessageBox.Show(T("请先选择源工作区、会话和目标工作区。", "Choose a source workspace, a session and a target workspace.")); return; }
+                if (from == null || to == null) return;
                 if (from.Id == to.Id) { MessageBox.Show(T("目标工作区不能和源工作区相同。", "The target workspace must differ from the source.")); return; }
                 if (!controller.AllowWrite()) return;
-                if (MessageBox.Show(T("把会话「" + chosen.TitleDisplay + "」复制到工作区「" + wsName(to) + "」？\n会生成一个新的会话 id，原会话保留。", "Copy session \"" + chosen.TitleDisplay + "\" to workspace \"" + wsName(to) + "\"?\nA new session id is created; the original is kept."), T("复制会话", "Copy session"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (MessageBox.Show(T("合并工作区「" + wsName(from) + "」到「" + wsName(to) + "」？\n\n源工作区的 " + from.SessionCount + " 个会话会全部移到目标工作区，然后删除源工作区（源工作区记录会被删掉）。", "Merge workspace \"" + wsName(from) + "\" into \"" + wsName(to) + "\"?\n\nAll " + from.SessionCount + " sessions move to the target, then the source workspace record is removed."), T("合并工作区", "Merge workspace"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                 setBusy(true);
-                status.Text = T("正在复制会话…", "Copying session…");
+                status.Text = T("正在合并工作区…", "Merging workspace…");
                 System.Threading.Tasks.Task.Run(delegate
                 {
-                    SessionEditResult result = null;
+                    int count = 0;
                     string error = null;
-                    try { result = service.CopySession(from.Id, to.Id, chosen.Id); }
+                    try
+                    {
+                        count = service.MergeWorkspace(from.Id, to.Id, delegate(int done, int total)
+                        {
+                            Application.Current.Dispatcher.BeginInvoke(new Action(delegate { status.Text = T("正在合并 ", "Merging ") + done + " / " + total + "…"; }));
+                        });
+                    }
                     catch (Exception ex) { error = ex.Message; }
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                     {
                         setBusy(false);
-                        if (error != null) { status.Text = T("复制失败。", "Copy failed."); MessageBox.Show(error, T("复制失败", "Copy failed"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
-                        MessageBox.Show(T("已复制会话到「" + wsName(to) + "」。\n备份：", "Copied the session to \"" + wsName(to) + "\".\nBackup: ") + result.BackupDir, T("复制完成", "Copy complete"));
+                        if (error != null) { MessageBox.Show(error, T("合并失败", "Merge failed"), MessageBoxButton.OK, MessageBoxImage.Error); status.Text = T("合并失败。", "Merge failed."); return; }
+                        MessageBox.Show(T("已合并 " + count + " 个会话，「" + wsName(from) + "」已删除。", "Merged " + count + " sessions; \"" + wsName(from) + "\" removed."), T("合并完成", "Merge complete"));
+                        sessionEditSourceId = to.Id;
+                        sessionEditSelected = new HashSet<string>();
                         refresh();
                     }));
                 });
             };
 
-            moveOne.Click += delegate
+            copyWs.Click += delegate
             {
                 SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
                 SessionEditWorkspace to = target.SelectedItem as SessionEditWorkspace;
-                SessionConversationInfo chosen = sessions.SelectedItem as SessionConversationInfo;
-                if (from == null || to == null || chosen == null) { MessageBox.Show(T("请先选择源工作区、会话和目标工作区。", "Choose a source workspace, a session and a target workspace.")); return; }
+                if (from == null || to == null) return;
                 if (from.Id == to.Id) { MessageBox.Show(T("目标工作区不能和源工作区相同。", "The target workspace must differ from the source.")); return; }
                 if (!controller.AllowWrite()) return;
-                if (MessageBox.Show(T("把会话「" + chosen.TitleDisplay + "」移动到工作区「" + wsName(to) + "」？\n源工作区里将不再有这个会话。", "Move session \"" + chosen.TitleDisplay + "\" to workspace \"" + wsName(to) + "\"?\nIt will no longer be in the source workspace."), T("移动会话", "Move session"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+                if (MessageBox.Show(T("把工作区「" + wsName(from) + "」的全部 " + from.SessionCount + " 个会话复制到「" + wsName(to) + "」？\n每个会话生成新的 id，源工作区保留。", "Copy all " + from.SessionCount + " sessions of \"" + wsName(from) + "\" into \"" + wsName(to) + "\"?\nEach gets a new id; the source workspace is kept."), T("复制工作区", "Copy workspace"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
                 setBusy(true);
-                status.Text = T("正在移动会话…", "Moving session…");
-                System.Threading.Tasks.Task.Run(delegate
-                {
-                    SessionEditResult result = null;
-                    string error = null;
-                    try { result = service.MoveSession(from.Id, to.Id, chosen.Id); }
-                    catch (Exception ex) { error = ex.Message; }
-                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
-                    {
-                        setBusy(false);
-                        if (error != null) { status.Text = T("移动失败。", "Move failed."); MessageBox.Show(error, T("移动失败", "Move failed"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
-                        MessageBox.Show(T("已移动会话到「" + wsName(to) + "」。\n备份：", "Moved the session to \"" + wsName(to) + "\".\nBackup: ") + result.BackupDir, T("移动完成", "Move complete"));
-                        refresh();
-                    }));
-                });
-            };
-
-            deleteOne.Click += delegate
-            {
-                SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
-                SessionConversationInfo chosen = sessions.SelectedItem as SessionConversationInfo;
-                if (from == null || chosen == null) { MessageBox.Show(T("请先选择源工作区和会话。", "Choose a source workspace and a session.")); return; }
-                if (!controller.AllowWrite()) return;
-                if (MessageBox.Show(T("删除会话「" + chosen.TitleDisplay + "」？\n\n它会从 DSH 的会话列表里消失；目录会移入备份目录（可以找回）：\n" + service.BackupRoot, "Delete session \"" + chosen.TitleDisplay + "\"?\n\nIt disappears from DSH; its folder is moved to the backup folder:\n" + service.BackupRoot), T("删除会话", "Delete session"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-                setBusy(true);
-                status.Text = T("正在删除会话…", "Deleting session…");
-                System.Threading.Tasks.Task.Run(delegate
-                {
-                    SessionEditResult result = null;
-                    string error = null;
-                    try { result = service.DeleteSession(from.Id, chosen.Id); }
-                    catch (Exception ex) { error = ex.Message; }
-                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
-                    {
-                        setBusy(false);
-                        if (error != null) { status.Text = T("删除失败。", "Delete failed."); MessageBox.Show(error, T("删除失败", "Delete failed"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
-                        MessageBox.Show(T("已删除会话，移入备份目录：", "Deleted the session; moved to the backup folder: ") + "\n" + result.BackupDir, T("删除完成", "Delete complete"));
-                        refresh();
-                    }));
-                });
-            };
-
-            copyAll.Click += delegate
-            {
-                SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
-                SessionEditWorkspace to = target.SelectedItem as SessionEditWorkspace;
-                if (from == null || to == null) { MessageBox.Show(T("请先选择源工作区和目标工作区。", "Choose a source workspace and a target workspace.")); return; }
-                if (from.Id == to.Id) { MessageBox.Show(T("目标工作区不能和源工作区相同。", "The target workspace must differ from the source.")); return; }
-                if (!controller.AllowWrite()) return;
-                if (MessageBox.Show(T("把工作区「" + wsName(from) + "」的全部 " + from.SessionCount + " 个会话复制到工作区「" + wsName(to) + "」？\n每个会话都会生成新的 id，原工作区的会话保留。", "Copy all " + from.SessionCount + " sessions of workspace \"" + wsName(from) + "\" to workspace \"" + wsName(to) + "\"?\nEach gets a new session id; the source workspace is kept."), T("复制整个工作区", "Copy whole workspace"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
-                setBusy(true);
-                status.Text = T("正在复制整个工作区…", "Copying the whole workspace…");
+                status.Text = T("正在复制工作区…", "Copying workspace…");
                 System.Threading.Tasks.Task.Run(delegate
                 {
                     int count = 0;
@@ -1259,16 +1535,48 @@ namespace WpfShell
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                     {
                         setBusy(false);
-                        if (error != null) { status.Text = T("复制整个工作区失败。", "Copy workspace failed."); MessageBox.Show(error, T("复制失败", "Copy failed"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
+                        if (error != null) { MessageBox.Show(error, T("复制失败", "Copy failed"), MessageBoxButton.OK, MessageBoxImage.Error); status.Text = T("复制工作区失败。", "Copy workspace failed."); return; }
                         MessageBox.Show(T("已复制 " + count + " 个会话到「" + wsName(to) + "」。", "Copied " + count + " sessions to \"" + wsName(to) + "\"."), T("复制完成", "Copy complete"));
+                        sessionEditSourceId = from.Id;
+                        sessionEditTargetId = to.Id;
                         refresh();
                     }));
                 });
             };
 
-            TextBlock note = new TextBlock { Text = T("提示：复制出来的会话带新 id；移动保留原 id。历史消息里的旧路径不会改写（只有会话头部的 cwd 会改）。", "Note: a copied session gets a new id; a moved one keeps its id. Old paths in message text are not rewritten (only the session header cwd is)."), FontSize = 11, Foreground = Muted, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) };
-            body.Children.Add(note);
-            return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            deleteWs.Click += delegate
+            {
+                SessionEditWorkspace from = source.SelectedItem as SessionEditWorkspace;
+                if (from == null) return;
+                if (!controller.AllowWrite()) return;
+                if (MessageBox.Show(T("删除工作区「" + wsName(from) + "」及它的 " + from.SessionCount + " 个会话？\n\n会话目录会移入备份目录（可以找回），工作区记录和它的会话列表会被删掉。", "Delete workspace \"" + wsName(from) + "\" and its " + from.SessionCount + " sessions?\n\nSession folders move to the backup folder (recoverable); the workspace record and its session list are removed."), T("删除工作区", "Delete workspace"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                setBusy(true);
+                status.Text = T("正在删除工作区…", "Deleting workspace…");
+                System.Threading.Tasks.Task.Run(delegate
+                {
+                    int count = 0;
+                    string error = null;
+                    try
+                    {
+                        count = service.DeleteWorkspace(from.Id, delegate(int done, int total)
+                        {
+                            Application.Current.Dispatcher.BeginInvoke(new Action(delegate { status.Text = T("正在删除 ", "Deleting ") + done + " / " + total + "…"; }));
+                        });
+                    }
+                    catch (Exception ex) { error = ex.Message; }
+                    Application.Current.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        setBusy(false);
+                        if (error != null) { MessageBox.Show(error, T("删除工作区失败", "Delete workspace failed"), MessageBoxButton.OK, MessageBoxImage.Error); status.Text = T("删除工作区失败。", "Delete workspace failed."); return; }
+                        MessageBox.Show(T("工作区已删除，连同 " + count + " 个会话（会话已移入备份）。", "Workspace deleted with " + count + " sessions (moved to the backup folder)."), T("删除完成", "Delete complete"));
+                        sessionEditSourceId = null;
+                        sessionEditSelected = new HashSet<string>();
+                        refresh();
+                    }));
+                });
+            };
+
+            return Card(body);
         }
 
         private static FrameworkElement ReinstallPage(MainForm controller, Action refresh)

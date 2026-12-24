@@ -162,6 +162,29 @@ namespace WpfShell
                     JsonObject item = pair.Value as JsonObject;
                     if (item == null) continue;
                     string path = ReadJsonString(item, "path");
+                    if (string.IsNullOrWhiteSpace(path))
+                    {
+                        // DSH 0.4 workspace v3: path lives in tables.environments[defaultEnvironmentId].resources
+                        string envId = ReadJsonString(item, "defaultEnvironmentId");
+                        JsonObject environments = tables["environments"] as JsonObject;
+                        JsonObject environment = environments == null || string.IsNullOrEmpty(envId) ? null : environments[envId] as JsonObject;
+                        JsonArray resources = environment == null ? null : environment["resources"] as JsonArray;
+                        if (resources != null)
+                        {
+                            foreach (JsonNode resourceNode in resources)
+                            {
+                                JsonObject resource = resourceNode as JsonObject;
+                                if (resource == null) continue;
+                                string kind = ReadJsonString(resource, "kind");
+                                string resourcePath = ReadJsonString(resource, "path");
+                                if (!string.IsNullOrEmpty(resourcePath) && (kind == "dir" || string.IsNullOrEmpty(kind)))
+                                {
+                                    path = resourcePath;
+                                    break;
+                                }
+                            }
+                        }
+                    }
                     string title = ReadJsonString(item, "title");
                     if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(title)) continue;
                     titles[path.TrimEnd('\\', '/')] = title.Trim();

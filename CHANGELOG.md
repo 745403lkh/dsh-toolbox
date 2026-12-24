@@ -1,5 +1,45 @@
 # 更新日志 / Changelog
 
+## [1.4.0-beta2] - 2026-12-24
+
+### 中文
+
+**修复**
+- 会话复制后 DSH 报 `SessionFormatError: current-generation delivery marker names the wrong Session`：复制时把 delivery-accepted 的 sessionId 以及其它引用旧会话 id 的字段一并改成新 id；写后校验，不通过则删掉副本并回滚
+- 已修复此前复制损坏的两个副本（7f218dbb…、8d9bc73e…）的 delivery 标记，原会话未受影响
+- 操作后不再重置：保留当前页签、源 / 目标工作区和已选会话
+
+**会话编辑改版**
+- 顶部 dock 页签：「会话编辑」｜「工作区编辑」
+- 会话编辑：MT 管理器式左右双栏（左源右目标）；会话列表可多选 / 全选，批量复制、移动、删除；右侧显示目标工作区的会话
+- 工作区编辑：合并到目标工作区、复制工作区（会话复制到目标）、删除工作区（连同会话，先移入备份）
+- 去掉会话区原来的「复制整个工作区」按钮（归到工作区编辑）
+- 首页「工具」补上「会话编辑」卡片（和侧栏入口一致）
+
+**DSH 0.4.0 适配**
+- 验证版本更新为 0.4.0-alpha.1（0.4.0 系列）
+- workspace.json v3：工作区路径改从 `tables.environments[defaultEnvironmentId].resources` 读取，旧的 `path` 字段回退兼容；工作区名字显示同样适配
+- 会话日志仍为 v4 格式
+
+### English
+
+**Fixes**
+- After copying a session DSH failed with `SessionFormatError: current-generation delivery marker names the wrong Session`: a copy now rewrites the delivery-accepted sessionId and every other reference to the old session id, then validates the result; on failure the copy is removed and the index rolled back
+- Repaired the two copies damaged earlier (7f218dbb…, 8d9bc73e…); the originals were untouched
+- No more reset after an edit: the active tab, source / target workspace and selected sessions are kept
+
+**Session editor redesign**
+- Top dock tabs: 会话编辑 | 工作区编辑
+- Session editor: MT Manager style dual panes (source left, target right); the session list is multi-select / select-all with batch copy, move and delete; the right pane lists the target workspace's sessions
+- Workspace editor: merge into target, copy workspace (sessions copied to target), delete workspace (its sessions go to the backup first)
+- Removed the old "copy whole workspace" button from the session area (now under workspace editor)
+- Added the Session Editor card to the home 工具 grid as well (matching the sidebar entry)
+
+**DSH 0.4.0 support**
+- Verified version is now 0.4.0-alpha.1 (0.4.0 series)
+- workspace.json v3: workspace paths are read from `tables.environments[defaultEnvironmentId].resources`, with fallback to the old `path` field; workspace titles follow the same source
+- Session logs stay at v4
+
 ## [1.4.0-beta1] - 2026-12-22
 
 ### 中文

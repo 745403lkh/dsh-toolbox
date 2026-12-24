@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
-    <sys:String x:Key="AppTitle">DSH Toolbox 1.4.0 beta1</sys:String>
+    <sys:String x:Key="AppTitle">DSH Toolbox 1.4.0 beta2</sys:String>
     <sys:String x:Key="BrandTitle">Toolbox</sys:String>
     <sys:String x:Key="BrandSubtitle">DSH rescue console</sys:String>
     <sys:String x:Key="NavHome">Overview</sys:String>
@@ -17,7 +17,7 @@
     <sys:String x:Key="NavHud">Floating HUD</sys:String>
     <sys:String x:Key="SettingsLabel">Settings</sys:String>
     <sys:String x:Key="ExitLabel">Exit</sys:String>
-    <sys:String x:Key="FooterVersion">WPF · 1.4.0 beta1</sys:String>
+    <sys:String x:Key="FooterVersion">WPF · 1.4.0 beta2</sys:String>
     <sys:String x:Key="HeaderTitle">Toolbox</sys:String>
     <sys:String x:Key="HeaderSubtitle">DSH rescue console · portable EXE · does not load DSH</sys:String>
     <sys:String x:Key="About">About</sys:String>
@@ -44,6 +44,8 @@
     <sys:String x:Key="CardLogDesc">Open logs and detect common errors automatically.</sys:String>
     <sys:String x:Key="CardRepairTitle">Repair Tools</sys:String>
     <sys:String x:Key="CardRepairDesc">Fix dependencies, open folders and switch profiles.</sys:String>
+    <sys:String x:Key="CardSessionEditTitle">Session Editor</sys:String>
+    <sys:String x:Key="CardSessionEditDesc">Copy, move or delete sessions; merge, copy or delete workspaces.</sys:String>
     <sys:String x:Key="CardInstallTitle">Reinstall DSH</sys:String>
     <sys:String x:Key="CardInstallDesc">Open the installer to reinstall over the current copy.</sys:String>
     <sys:String x:Key="CardHudTitle">Floating HUD</sys:String>
@@ -63,7 +65,7 @@
     <sys:String x:Key="StatusTooltip">Only shows whether the DSH Toolbox plugin is in the current profile start list; the standalone EXE works regardless.</sys:String>
     <sys:String x:Key="AboutTitle">About</sys:String>
     <sys:String x:Key="AboutSubtitle">Portable notes, links and licenses.</sys:String>
-    <sys:String x:Key="AboutVersion">1.4.0 beta1 · WPF edition</sys:String>
+    <sys:String x:Key="AboutVersion">1.4.0 beta2 · WPF edition</sys:String>
     <sys:String x:Key="AboutIntro">Native WPF interface; existing tools are preserved, with full backup and restore added.</sys:String>
     <sys:String x:Key="AboutLinks">Links</sys:String>
     <sys:String x:Key="ProjectLabel">Project: </sys:String>

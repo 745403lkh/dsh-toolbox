@@ -19,8 +19,8 @@ namespace DshExternalTools
     /// </summary>
     public static class DshEnvironment
     {
-        public const string SupportedSeries = "0.3.0";
-        public const string SupportedLabel = "0.3.0-rc.4";
+        public const string SupportedSeries = "0.4.0";
+        public const string SupportedLabel = "0.4.0-alpha.1";
 
         public static string Executable { get; private set; }
         public static string InstallDir { get; private set; }

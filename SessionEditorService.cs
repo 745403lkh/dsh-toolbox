@@ -105,7 +105,7 @@ namespace WpfShell
                 result.Add(new SessionEditWorkspace
                 {
                     Id = pair.Key,
-                    Path = ReadString(item, "path"),
+                    Path = WorkspacePath(root, item),
                     Title = ReadString(item, "title"),
                     SessionCount = ReadStringList(item["sessionIds"]).Count
                 });
@@ -131,8 +131,8 @@ namespace WpfShell
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
             JsonObject targetWs = RequireWorkspace(workspaces, targetWorkspaceId);
-            string sourcePath = ReadString(sourceWs, "path");
-            string targetPath = ReadString(targetWs, "path");
+            string sourcePath = WorkspacePath(root, sourceWs);
+            string targetPath = WorkspacePath(root, targetWs);
             string sourceDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath)), sessionId);
             string sourceLog = Path.Combine(sourceDir, "session.v4.jsonl.zstd");
             if (!File.Exists(sourceLog)) throw new InvalidOperationException("找不到会话日志：" + sourceLog);
@@ -170,8 +170,8 @@ namespace WpfShell
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
             JsonObject targetWs = RequireWorkspace(workspaces, targetWorkspaceId);
-            string sourcePath = ReadString(sourceWs, "path");
-            string targetPath = ReadString(targetWs, "path");
+            string sourcePath = WorkspacePath(root, sourceWs);
+            string targetPath = WorkspacePath(root, targetWs);
             string sourceDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath)), sessionId);
             string sourceLog = Path.Combine(sourceDir, "session.v4.jsonl.zstd");
             if (!File.Exists(sourceLog)) throw new InvalidOperationException("找不到会话日志：" + sourceLog);
@@ -216,7 +216,7 @@ namespace WpfShell
             JsonObject root = LoadIndex();
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject ws = RequireWorkspace(workspaces, workspaceId);
-            string dir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(ReadString(ws, "path"))), sessionId);
+            string dir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, ws))), sessionId);
             if (!Directory.Exists(dir)) throw new InvalidOperationException("找不到会话目录：" + dir);
 
             string backupDir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-delete-" + sessionId);
@@ -254,7 +254,7 @@ namespace WpfShell
             JsonObject root = LoadIndex();
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
-            string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(ReadString(sourceWs, "path")));
+            string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, sourceWs)));
             List<string> ids = new List<string>();
             foreach (string id in ReadStringList(sourceWs["sessionIds"]))
             {
@@ -268,6 +268,74 @@ namespace WpfShell
                 if (progress != null) progress(done, ids.Count);
             }
             return done;
+        }
+
+        /// <summary>Moves every session of the source workspace into the target, then removes the source workspace record.</summary>
+        public int MergeWorkspace(string sourceWorkspaceId, string targetWorkspaceId, Action<int, int> progress)
+        {
+            if (sourceWorkspaceId == targetWorkspaceId)
+                throw new InvalidOperationException("目标工作区不能和源工作区相同。");
+            JsonObject root = LoadIndex();
+            JsonObject workspaces = GetWorkspacesTable(root);
+            JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
+            string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, sourceWs)));
+            List<string> ids = new List<string>();
+            foreach (string id in ReadStringList(sourceWs["sessionIds"]))
+            {
+                if (File.Exists(Path.Combine(Path.Combine(sourceFold, id), "session.v4.jsonl.zstd"))) ids.Add(id);
+            }
+            int done = 0;
+            foreach (string id in ids)
+            {
+                MoveSession(sourceWorkspaceId, targetWorkspaceId, id);
+                done++;
+                if (progress != null) progress(done, ids.Count);
+            }
+            JsonObject after = LoadIndex();
+            RemoveWorkspaceRecord(after, sourceWorkspaceId);
+            SaveIndex(after);
+            return done;
+        }
+
+        /// <summary>Deletes every session of a workspace (moved to the backup folder), then removes its workspace record.</summary>
+        public int DeleteWorkspace(string workspaceId, Action<int, int> progress)
+        {
+            JsonObject root = LoadIndex();
+            JsonObject workspaces = GetWorkspacesTable(root);
+            JsonObject ws = RequireWorkspace(workspaces, workspaceId);
+            string fold = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, ws)));
+            List<string> ids = new List<string>();
+            foreach (string id in ReadStringList(ws["sessionIds"]))
+            {
+                if (Directory.Exists(Path.Combine(fold, id))) ids.Add(id);
+            }
+            int done = 0;
+            foreach (string id in ids)
+            {
+                DeleteSession(workspaceId, id);
+                done++;
+                if (progress != null) progress(done, ids.Count + 1);
+            }
+            JsonObject after = LoadIndex();
+            RemoveWorkspaceRecord(after, workspaceId);
+            SaveIndex(after);
+            if (progress != null) progress(ids.Count + 1, ids.Count + 1);
+            return done;
+        }
+
+        private static void RemoveWorkspaceRecord(JsonObject root, string workspaceId)
+        {
+            JsonObject tables = root["tables"] as JsonObject;
+            JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
+            if (workspaces == null) throw new InvalidDataException("workspace.json 里没有 tables.workspaces。");
+            if (workspaces[workspaceId] == null) throw new InvalidOperationException("找不到工作区：" + workspaceId);
+            workspaces.Remove(workspaceId);
+            JsonObject global = root["global"] as JsonObject;
+            if (global != null)
+            {
+                List<string> ids = ReadStringList(global["workspaceIds"]);
+                if (ids.Remove(workspaceId)) global["workspaceIds"] = ToStringArray(ids);
+            }
         }
 
         private JsonObject LoadIndex()
@@ -291,6 +359,35 @@ namespace WpfShell
             JsonObject ws = workspaces[id] as JsonObject;
             if (ws == null) throw new InvalidOperationException("找不到工作区：" + id);
             return ws;
+        }
+
+        /// <summary>
+        /// DSH 0.4 workspace v3 keeps the path in tables.environments via defaultEnvironmentId;
+        /// older stores had a path field right on the workspace record.
+        /// </summary>
+        private static string WorkspacePath(JsonObject root, JsonObject ws)
+        {
+            string direct = ReadString(ws, "path");
+            if (!string.IsNullOrEmpty(direct)) return direct;
+            string envId = ReadString(ws, "defaultEnvironmentId");
+            if (string.IsNullOrEmpty(envId)) return "";
+            JsonObject tables = root["tables"] as JsonObject;
+            JsonObject envs = tables == null ? null : tables["environments"] as JsonObject;
+            JsonObject env = envs == null ? null : envs[envId] as JsonObject;
+            if (env == null) return "";
+            JsonArray resources = env["resources"] as JsonArray;
+            if (resources != null)
+            {
+                foreach (JsonNode node in resources)
+                {
+                    JsonObject res = node as JsonObject;
+                    if (res == null) continue;
+                    string kind = ReadString(res, "kind");
+                    string path = ReadString(res, "path");
+                    if (!string.IsNullOrEmpty(path) && (kind == "dir" || kind == "")) return path;
+                }
+            }
+            return "";
         }
 
         private string BackupIndex(string label)
@@ -324,9 +421,72 @@ namespace WpfShell
             if (events.Count == 0 || ReadString(events[0], "type") != "session")
                 throw new InvalidDataException("会话日志第一条不是会话头（session）。");
             JsonObject header = events[0];
+            string oldId = ReadString(header, "id");
             if (!string.IsNullOrEmpty(newId)) header["id"] = newId;
             header["cwd"] = newCwd;
+            if (!string.IsNullOrEmpty(newId))
+            {
+                // DSH validates that delivery markers belong to the session header id, and other
+                // events (job owners, timeline) also name the session. Rewrite them all on copy.
+                foreach (JsonObject evt in events)
+                {
+                    if (ReadString(evt, "type") == "session-log-deepseek/delivery-accepted")
+                    {
+                        JsonObject data = evt["data"] as JsonObject;
+                        if (data != null) data["sessionId"] = newId;
+                    }
+                    if (!string.IsNullOrEmpty(oldId)) RewriteSessionId(evt, oldId, newId);
+                }
+            }
             SessionRepairService.WriteEventsForEdit(destLog, events);
+            if (!string.IsNullOrEmpty(newId)) VerifyCopiedSession(destLog, newId);
+        }
+
+        private static void VerifyCopiedSession(string path, string expectedId)
+        {
+            List<JsonObject> events = SessionRepairService.ReadEventsForEdit(path);
+            if (events.Count == 0 || ReadString(events[0], "id") != expectedId)
+                throw new InvalidDataException("复制后的会话头校验失败。");
+            foreach (JsonObject evt in events)
+            {
+                if (ReadString(evt, "type") != "session-log-deepseek/delivery-accepted") continue;
+                JsonObject data = evt["data"] as JsonObject;
+                if (data != null && ReadString(data, "sessionId") != expectedId)
+                    throw new InvalidDataException("复制后的 delivery 标记仍指向别的会话。");
+            }
+        }
+
+        private static void RewriteSessionId(JsonNode node, string oldId, string newId)
+        {
+            JsonObject obj = node as JsonObject;
+            if (obj != null)
+            {
+                List<string> keys = new List<string>();
+                foreach (KeyValuePair<string, JsonNode> pair in obj) keys.Add(pair.Key);
+                foreach (string key in keys)
+                {
+                    JsonValue value = obj[key] as JsonValue;
+                    string text;
+                    if (value != null && value.TryGetValue(out text) && string.Equals(text, oldId, StringComparison.Ordinal))
+                        obj[key] = newId;
+                    else
+                        RewriteSessionId(obj[key], oldId, newId);
+                }
+                return;
+            }
+            JsonArray array = node as JsonArray;
+            if (array != null)
+            {
+                for (int i = 0; i < array.Count; i++)
+                {
+                    JsonValue value = array[i] as JsonValue;
+                    string text;
+                    if (value != null && value.TryGetValue(out text) && string.Equals(text, oldId, StringComparison.Ordinal))
+                        array[i] = newId;
+                    else
+                        RewriteSessionId(array[i], oldId, newId);
+                }
+            }
         }
 
         private static void CopyOtherFiles(string sourceDir, string targetDir)
