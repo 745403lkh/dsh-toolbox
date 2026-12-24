@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
-    <sys:String x:Key="AppTitle">DSH 工具箱 1.4.0 beta2</sys:String>
+    <sys:String x:Key="AppTitle">DSH 工具箱 1.4.0 beta3</sys:String>
     <sys:String x:Key="BrandTitle">工具箱</sys:String>
     <sys:String x:Key="BrandSubtitle">DSH rescue console</sys:String>
     <sys:String x:Key="NavHome">总览</sys:String>
@@ -17,7 +17,7 @@
     <sys:String x:Key="NavHud">悬浮窗 HUD</sys:String>
     <sys:String x:Key="SettingsLabel">设置</sys:String>
     <sys:String x:Key="ExitLabel">退出</sys:String>
-    <sys:String x:Key="FooterVersion">WPF · 1.4.0 beta2</sys:String>
+    <sys:String x:Key="FooterVersion">WPF · 1.4.0 beta3</sys:String>
     <sys:String x:Key="HeaderTitle">工具箱</sys:String>
     <sys:String x:Key="HeaderSubtitle">DSH 急救与调试台 · 便携 EXE · 不加载 DSH</sys:String>
     <sys:String x:Key="About">关于</sys:String>
@@ -65,7 +65,7 @@
     <sys:String x:Key="StatusTooltip">只表示“DSH 工具箱”插件是否加入当前 profile 的启动列表；独立 EXE 的功能不受影响。</sys:String>
     <sys:String x:Key="AboutTitle">关于</sys:String>
     <sys:String x:Key="AboutSubtitle">便携版说明、链接与许可。</sys:String>
-    <sys:String x:Key="AboutVersion">1.4.0 beta2 · WPF 功能版</sys:String>
+    <sys:String x:Key="AboutVersion">1.4.0 beta3 · WPF 功能版</sys:String>
     <sys:String x:Key="AboutIntro">WPF 原生界面；保留现有工具，并新增全量备份与恢复。</sys:String>
     <sys:String x:Key="AboutLinks">链接</sys:String>
     <sys:String x:Key="ProjectLabel">项目：</sys:String>

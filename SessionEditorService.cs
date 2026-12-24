@@ -33,6 +33,7 @@ namespace WpfShell
     {
         public int Count;
         public string BackupDir;
+        public string NewWorkspaceId;
     }
 
     /// <summary>
@@ -336,6 +337,138 @@ namespace WpfShell
                 List<string> ids = ReadStringList(global["workspaceIds"]);
                 if (ids.Remove(workspaceId)) global["workspaceIds"] = ToStringArray(ids);
             }
+        }
+
+        /// <summary>
+        /// Full workspace copy: copies the workspace directory to newDir, creates a new
+        /// environment + workspace record pointing there, and copies every session with a
+        /// new id (cwd = newDir). The original workspace / directory is untouched.
+        /// </summary>
+        public SessionEditResult DuplicateWorkspace(string sourceWorkspaceId, string newTitle, string newDir, Action<int, int> progress)
+        {
+            JsonObject root = LoadIndex();
+            JsonObject workspaces = GetWorkspacesTable(root);
+            JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
+            string sourcePath = WorkspacePath(root, sourceWs);
+            if (string.IsNullOrEmpty(sourcePath) || !Directory.Exists(sourcePath))
+                throw new InvalidOperationException("找不到工作区目录：" + sourcePath);
+
+            string fullNew = Path.GetFullPath(newDir.Trim());
+            string fullSource = Path.GetFullPath(sourcePath).TrimEnd('\\', '/');
+            string cmpNew = fullNew.TrimEnd('\\', '/');
+            if (string.Equals(cmpNew, fullSource, StringComparison.OrdinalIgnoreCase) ||
+                cmpNew.StartsWith(fullSource + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+                fullSource.StartsWith(cmpNew + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("新目录不能和原目录相同，也不能互相包含。");
+            if (Directory.Exists(fullNew) && Directory.GetFileSystemEntries(fullNew).Length > 0)
+                throw new InvalidOperationException("目标目录已存在且不是空的：" + fullNew);
+
+            string title = string.IsNullOrWhiteSpace(newTitle)
+                ? (ReadString(sourceWs, "title") + " 副本")
+                : newTitle.Trim();
+            List<string> sourceIds = ReadStringList(sourceWs["sessionIds"]);
+            string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath));
+
+            BackupIndex("copy-workspace");
+            int totalFiles = 0;
+            try { totalFiles = Directory.GetFiles(sourcePath, "*", SearchOption.AllDirectories).Length; } catch { }
+            CopyTree(sourcePath, fullNew, totalFiles, progress);
+
+            string newWsId = Guid.NewGuid().ToString();
+            string newEnvId = Guid.NewGuid().ToString();
+            string now = Now();
+            try
+            {
+                JsonObject root2 = LoadIndex();
+                JsonObject w2 = GetWorkspacesTable(root2);
+                JsonObject tables2 = root2["tables"] as JsonObject;
+                JsonObject envs = tables2 == null ? null : tables2["environments"] as JsonObject;
+                if (envs == null) throw new InvalidDataException("workspace.json 里没有 tables.environments。");
+                envs[newEnvId] = new JsonObject
+                {
+                    ["resources"] = new JsonArray(new JsonObject { ["kind"] = "dir", ["path"] = fullNew }),
+                    ["createdAt"] = now,
+                    ["updatedAt"] = now
+                };
+                w2[newWsId] = new JsonObject
+                {
+                    ["title"] = title,
+                    ["defaultEnvironmentId"] = newEnvId,
+                    ["sessionIds"] = new JsonArray(),
+                    ["createdAt"] = now,
+                    ["updatedAt"] = now
+                };
+                JsonObject global = root2["global"] as JsonObject;
+                if (global != null)
+                {
+                    List<string> wids = ReadStringList(global["workspaceIds"]);
+                    wids.Add(newWsId);
+                    global["workspaceIds"] = ToStringArray(wids);
+                }
+                SaveIndex(root2);
+
+                int copied = 0;
+                foreach (string id in sourceIds)
+                {
+                    if (!File.Exists(Path.Combine(Path.Combine(sourceFold, id), "session.v4.jsonl.zstd"))) continue;
+                    CopySession(sourceWorkspaceId, newWsId, id);
+                    copied++;
+                    if (progress != null) progress(copied, sourceIds.Count);
+                }
+                JsonObject root3 = LoadIndex();
+                JsonObject ws3 = GetWorkspacesTable(root3)[newWsId] as JsonObject;
+                if (ws3 != null) { ws3["updatedAt"] = Now(); SaveIndex(root3); }
+                return new SessionEditResult { Count = copied, NewWorkspaceId = newWsId, BackupDir = BackupRoot };
+            }
+            catch
+            {
+                try
+                {
+                    JsonObject undo = LoadIndex();
+                    JsonObject uw = GetWorkspacesTable(undo);
+                    if (uw[newWsId] != null)
+                    {
+                        RemoveWorkspaceRecord(undo, newWsId);
+                        JsonObject te = undo["tables"] as JsonObject;
+                        JsonObject ee = te == null ? null : te["environments"] as JsonObject;
+                        if (ee != null) ee.Remove(newEnvId);
+                        SaveIndex(undo);
+                    }
+                }
+                catch { }
+                try { DeleteTree(Path.Combine(sessionsRoot, EncodeWorkspacePath(fullNew))); } catch { }
+                try { DeleteTree(fullNew); } catch { }
+                throw;
+            }
+        }
+
+        private static void CopyTree(string source, string target, int totalFiles, Action<int, int> progress)
+        {
+            Directory.CreateDirectory(target);
+            Stack<string> pending = new Stack<string>();
+            pending.Push(source);
+            int done = 0;
+            while (pending.Count > 0)
+            {
+                string dir = pending.Pop();
+                string rel = Path.GetRelativePath(source, dir);
+                string outDir = rel == "." ? target : Path.Combine(target, rel);
+                Directory.CreateDirectory(outDir);
+                foreach (string file in Directory.GetFiles(dir))
+                {
+                    File.Copy(file, Path.Combine(outDir, Path.GetFileName(file)), true);
+                    done++;
+                    if (progress != null && (done % 20 == 0 || done == totalFiles))
+                        progress(done, Math.Max(totalFiles, 1));
+                }
+                foreach (string sub in Directory.GetDirectories(dir))
+                {
+                    // Do not follow junctions / symlinks (node_modules often has them).
+                    if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+                    pending.Push(sub);
+                }
+            }
+            if (progress != null) progress(Math.Max(totalFiles, 1), Math.Max(totalFiles, 1));
         }
 
         private JsonObject LoadIndex()
