@@ -31,9 +31,32 @@ EB0B834B2FAEAA5E140CB528F45D7AF5B28AFF16009A0393D4CE4FE5FB812E5E.
 - The optional D-to-C cross-volume fixture could not create its child directory
   on C: (UnauthorizedAccessException, including a second isolated destination).
   The remaining Review checks passed without that optional case.
-- WPF manual interaction, native notification delivery, real DSH plugin activation
-  and a DSH restart with a migrated session have not been tested against a real
-  isolated DSH profile. No existing user profile or data was modified to force
-  those tests, and no running DSH was terminated.
+- WPF manual interaction and native toast delivery remain outstanding. A DSH restart
+  with an actual migrated conversation and a real model-backed prompt/approval
+  roundtrip remain unverified. No existing user profile or data was modified,
+  and no user's running DSH was terminated.
 - See docs/RELEASING.md for the remaining live checklist. Candidate artifacts are
   local; nothing was pushed or published and stable release 1.5.2 was not replaced.
+
+## Real DSH bridge integration (2026-12-27)
+
+Windows-installed DSH CLI @deepseek-ai/dsh 0.1.5-rc.2, Node 24.20.0.
+A fresh Web profile was initialized from the shipped template under a disposable
+DSH_HOME; bridge state also used a disposable LOCALAPPDATA. No model API
+credentials were supplied and no request was sent to a paid model.
+
+- Actual compiled BridgeInstaller installed the embedded 1.5.2 bundle; integrity
+  and package version passed, and Windows reported a real Junction.
+- Actual DSH host: health identity and version, unauthenticated event rejection,
+  authenticated event polling, settings list, empty prompt validation,
+  notification toggle, configuration event and stale approval rejection passed.
+- The actual .NET BridgeClient connected to this DSH instance.
+- Stopping the disposable host did not result in a false connection. Restarting
+  DSH published a new process identity and token, the same .NET client connected
+  again, the old token was rejected, and the client disconnected on host exit.
+- Actual BridgeInstaller.Uninstall succeeded after the test host exited and
+  preserved the original DSH base and Web application bundles.
+
+This verifies real host activation, the bridge protocol, Windows junction
+installation/uninstallation, and restart/reconnection; it is distinct from
+running a real model-backed conversation or migrating DSH's actual session data.
