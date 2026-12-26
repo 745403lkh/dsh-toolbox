@@ -23,6 +23,7 @@ bool Rejected(Action action)
 
 try
 {
+    ScheduleChecks.Run(Dir("schedule"), Check);
     string home = Dir("dsh"), profile = Dir("dsh/profiles/demo"), output = Dir("snapshots");
     var service = new FullBackupService(profile, home, output);
     var index = Put("dsh/storages/workspace.json", "{}");
@@ -98,9 +99,14 @@ sealed class CancelAtEnd(CancellationTokenSource source) : IProgress<BackupProgr
     }
 }
 
-// Only the version labels normally supplied by the Windows executable are stubbed.
+// Keep all schedule state in the fixture, with a controllable DSH process count.
+namespace WpfShell
+{
+    static class BridgeClient { public static string StateDirectory; }
+}
 namespace DshExternalTools
 {
+    static class ManifestStore { public static int Running; public static int DshProcessCount() => Running; }
     static class Program { public const string DisplayVersion = "test"; }
     static class DshEnvironment { public const string InstalledVersion = "test"; }
 }

@@ -1,13 +1,16 @@
 using System;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+#if WPF_SHELL
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+#endif
 using DshExternalTools;
 
 namespace WpfShell
@@ -31,14 +34,20 @@ namespace WpfShell
 
         public IEnumerable<BackupManifest> Expired(IEnumerable<BackupManifest> history, DateTimeOffset now)
         {
-            long total = 0;
+            // Older manifests may have a date only. Never let an unreadable date displace a good snapshot.
+            static DateTimeOffset? Parse(string value) =>
+                DateTimeOffset.TryParseExact(value, new[] { "yyyy-MM-dd", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFK" },
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out var date) ? date : null;
+            decimal total = 0;
             int count = 0;
-            foreach (var entry in history.Where(x => Automatic.Contains(x.BackupFolder)).OrderByDescending(x => x.CreatedAt))
+            foreach (var (entry, date) in history.Where(x => Automatic.Contains(x.BackupFolder) && x.TotalBytes >= 0)
+                .Select(x => (Entry: x, Date: Parse(x.CreatedAt))).Where(x => x.Date.HasValue)
+                .OrderByDescending(x => x.Date))
             {
                 total += entry.TotalBytes;
                 if (++count == 1) continue;
                 if (count > Math.Max(1, Keep) || (LimitMB > 0 && total > (long)LimitMB * 1024 * 1024) ||
-                    (Days > 0 && DateTimeOffset.TryParse(entry.CreatedAt, out var date) && (now - date).TotalDays > Days))
+                    (Days > 0 && (now - date.Value).TotalDays > Days))
                     yield return entry;
             }
         }
@@ -57,7 +66,7 @@ namespace WpfShell
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
-        private static void Tick()
+        internal static void Tick()
         {
             if (!Monitor.TryEnter(Gate)) return;
             try
@@ -73,7 +82,17 @@ namespace WpfShell
                 schedule.Save();
                 LastError = null;
                 if (result.Warnings.Count != 0) return;
-                foreach (var old in schedule.Expired(FullBackupService.ListBackups(profile, schedule.Folder), schedule.Last).ToList())
+                // An incomplete or unrestorable snapshot must never evict the last good one.
+                var preview = service.PreviewRestore(result.Manifest, result.Path, CancellationToken.None);
+                if (!result.Manifest.Items.Any(item => item.Category == "config" && item.RelativeTarget == "package.json") ||
+                    preview.Unchanged != result.Manifest.FileCount)
+                    throw new IOException("新快照与当前配置不一致，已保留历史备份。");
+                var history = FullBackupService.ListBackups(profile, schedule.Folder);
+                var expired = schedule.Expired(history, schedule.Last).ToList();
+                if (!history.Any(x => x.BackupFolder == result.Path && x.ManifestHash == result.Manifest.ManifestHash) ||
+                    expired.Any(x => x.BackupFolder == result.Path))
+                    throw new IOException("无法确认新快照或创建时间，已保留历史备份。");
+                foreach (var old in expired)
                 {
                     service.RemoveSnapshot(old);
                     schedule.Automatic.Remove(old.BackupFolder);
@@ -84,6 +103,7 @@ namespace WpfShell
             finally { Monitor.Exit(Gate); }
         }
 
+#if WPF_SHELL
         internal static void Start(Window owner)
         {
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
@@ -148,5 +168,6 @@ namespace WpfShell
             panel.Children.Add(save);
             if (dialog.ShowDialog() == true) _ = Task.Run(Tick);
         }
+#endif
     }
 }
