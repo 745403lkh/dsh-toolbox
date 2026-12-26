@@ -87,6 +87,33 @@ Check(duplicateResult.Count==1 && File.ReadAllText(Path.Combine(duplicateProject
 Reject(()=>editor.DuplicateWorkspace("a","copy",duplicateProject,null),"refuse existing destination");
 editor.DeleteWorkspace(duplicateResult.NewWorkspaceId,null);
 Check(editor.ListWorkspaces().Single().Title=="After deletion" && editor.ListWorkspaces().Single().SessionCount==1,"restore keeps newer workspace edits");
+var toMove = editor.ListWorkspaces().Single();
+string parentDir = Dir("move-here");
+Reject(()=>editor.MigrateWorkspace(toMove,newProject,default),"block recursive migration");
+Reject(()=>editor.MigrateWorkspace(toMove,parentDir,new CancellationToken(true)),"cancel before migration");
+string movedDir = Path.Combine(parentDir,"newProject");
+string occupied = Dir(Path.Combine("editor","sessions",SessionEditorService.EncodeWorkspacePath(movedDir)));
+Reject(()=>editor.MigrateWorkspace(toMove,parentDir,default),"rollback when session destination occupied");
+Check(Directory.Exists(newProject) && !Directory.Exists(movedDir),"rollback restores source folder");
+Directory.Delete(occupied);
+var migrated = editor.MigrateWorkspace(toMove,parentDir,default);
+Check(migrated.Archive==null && !Directory.Exists(newProject) && File.ReadAllText(Path.Combine(movedDir,"project.txt"))=="project" &&
+    editor.ListWorkspaces().Single().Path==movedDir && editor.ListWorkspaces().Single().SessionCount==1,"same volume move preserves project and session");
+string secondVolume = Environment.GetEnvironmentVariable("DSH_TEST_SECOND_VOLUME");
+if (!string.IsNullOrEmpty(secondVolume) && Path.GetPathRoot(secondVolume) != Path.GetPathRoot(root))
+{
+    var remoteParent = Directory.CreateTempSubdirectory("dsh-move-");
+    try
+    {
+        Check(Path.GetPathRoot(remoteParent.FullName)==Path.GetPathRoot(secondVolume),"test folder is on second drive");
+        var cross = editor.MigrateWorkspace(editor.ListWorkspaces().Single(),remoteParent.FullName,default);
+        string remotePath = Path.Combine(remoteParent.FullName,"newProject");
+        Check(Directory.Exists(cross.Archive) && File.ReadAllText(Path.Combine(cross.Archive,"project.txt"))=="project"
+            && File.ReadAllText(Path.Combine(remotePath,"project.txt"))=="project"
+            && editor.ListWorkspaces().Single().Path==remotePath && !Directory.Exists(movedDir),"cross drive move verifies data and preserves archive");
+    }
+    finally { remoteParent.Delete(true); }
+}
 string profile = Dir("profiles/a"), other = Dir("profiles/b"), backup = Dir("backups");
 string first = Dir("A/demo"), second = Dir("B/demo");
 string a = Path.Combine(first,"file.txt"), b = Path.Combine(second,"file.txt");

@@ -2092,6 +2092,36 @@ namespace WpfShell
                     finally { cards.IsEnabled = true; setBusy(false); status.Text = ""; }
                 };
                 menu.Items.Add(relink);
+                var migrate = new MenuItem { Header = T("迁移项目文件与会话…", "Move project and sessions…") };
+                migrate.Click += async delegate
+                {
+                    if (!Directory.Exists(cardWs.Path)) { MessageBox.Show(T("目录不可访问，请用重新关联。", "Folder unavailable. Use Relink instead.")); return; }
+                    var picker = new Microsoft.Win32.OpenFolderDialog { Title = T("选择新的父目录", "Choose a new parent folder") };
+                    if (picker.ShowDialog() != true) return;
+                    string parent = picker.FolderName;
+                    string target = Path.Combine(parent, Path.GetFileName(Path.TrimEndingDirectorySeparator(cardWs.Path)));
+                    if (MessageBox.Show(cardWs.Path + "\n→ " + target + "\n\n" + cardWs.SessionCount +
+                        T(" 个会话。请先关闭项目和 DSH。原目录将移到新位置，跨盘时保留原文件副本。继续？",
+                        " sessions. Close the project and DSH first. The project folder will move. Cross-drive moves retain a copy. Continue?"),
+                        migrate.Header.ToString(), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    using var cancelMove = new CancellationTokenSource();
+                    var stop = Btn(T("取消复制", "Cancel copy"), cancelMove.Cancel);
+                    actions.Children.Add(stop);
+                    cards.IsEnabled = false;
+                    setBusy(true);
+                    status.Text = T("迁移并校验中…", "Moving and verifying…");
+                    try
+                    {
+                        var result = await Task.Run(() => service.MigrateWorkspace(cardWs, parent, cancelMove.Token));
+                        MessageBox.Show(T("迁移完成。索引备份位于\n", "Moved. Index backup at\n") + result.Backup +
+                            (result.Archive == null ? "" : T("\n原项目副本\n", "\nOriginal project copy\n") + result.Archive));
+                        refresh();
+                    }
+                    catch (OperationCanceledException) { MessageBox.Show(T("已取消迁移。", "Move cancelled.")); }
+                    catch (Exception ex) { MessageBox.Show(ex.Message, migrate.Header.ToString()); }
+                    finally { actions.Children.Remove(stop); cards.IsEnabled = true; setBusy(false); status.Text = ""; }
+                };
+                menu.Items.Add(migrate);
                 menu.Items.Add(miSource);
                 menu.Items.Add(miTarget);
                 menu.Items.Add(new Separator());
