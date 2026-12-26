@@ -197,6 +197,14 @@
 
                 <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
+                        <Button x:Name="HealthAction" Tag="diagnose" Click="Module_Click" Margin="0,2,8,10"
+                                HorizontalContentAlignment="Stretch" Padding="12,6" MinHeight="36">
+                            <DockPanel>
+                                <TextBlock DockPanel.Dock="Right" Text="→" FontSize="16" VerticalAlignment="Center"/>
+                                <Ellipse x:Name="HealthDot" Width="9" Height="9" Margin="0,0,10,0" Fill="#8292A9"/>
+                                <TextBlock x:Name="HealthText" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                            </DockPanel>
+                        </Button>
                         <TextBlock Visibility="{DynamicResource WideVisibility}" Text="{DynamicResource MCTools}" FontSize="19" FontWeight="Bold" Margin="0,4,0,12"/>
                         <Grid Visibility="{DynamicResource StandardVisibility}" HorizontalAlignment="Left">
                             <Border Visibility="{DynamicResource BAVisibility}" Background="#203956" CornerRadius="3" Margin="4,0" BorderThickness="5,0,0,0" BorderBrush="#72DAFF">

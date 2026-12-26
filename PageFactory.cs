@@ -910,9 +910,26 @@ namespace WpfShell
             async Task RunDiagnosis()
             {
                 toolbar.IsEnabled = false;
+                while (toolbar.Children.Count > 3) toolbar.Children.RemoveAt(3);
                 report.Text = T("正在检查配置和依赖…", "Checking profile and dependencies…");
                 ManifestStore store = controller.Store;
-                try { report.Text = await Task.Run(() => BuildDiagnosis(store)); }
+                try
+                {
+                    var items = await Task.Run(() => store?.Diagnose() ?? new List<DiagItem>());
+                    report.Text = await Task.Run(() => BuildDiagnosis(store, items));
+                    foreach (string id in new DiagnosisSummary(items).Routes)
+                    {
+                        string title = id switch
+                        {
+                            "backup" => T("备份恢复", "Backups"),
+                            "plugin" => T("插件控制", "Plugins"),
+                            "safety" => T("安全模式与配置", "Safe mode & config"),
+                            "log" => T("日志分析", "Logs"),
+                            _ => T("修复工具", "Repair")
+                        };
+                        toolbar.Children.Add(Btn(title + " →", () => (Window.GetWindow(page) as MainWindow)?.NavigateToTool(id)));
+                    }
+                }
                 catch (Exception ex) { report.Text = ex.Message; }
                 finally { toolbar.IsEnabled = true; }
             }
@@ -938,7 +955,7 @@ namespace WpfShell
             return page;
         }
 
-        private static string BuildDiagnosis(ManifestStore store)
+        private static string BuildDiagnosis(ManifestStore store, List<DiagItem> items)
         {
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("DSH 工具箱 " + Program.DisplayVersion);
@@ -951,7 +968,6 @@ namespace WpfShell
                 builder.AppendLine(T("还没有找到 profile。请在“修复工具”中选择包含 package.json 的目录。", "No profile found. Select a folder containing package.json in Repair tools."));
                 return builder.ToString();
             }
-            List<DiagItem> items = store.Diagnose();
             int errors = 0, warnings = 0;
             builder.AppendLine();
             foreach (DiagItem item in items.OrderBy(i => i.Level == "ERROR" ? 0 : i.Level == "WARN" ? 1 : 2))

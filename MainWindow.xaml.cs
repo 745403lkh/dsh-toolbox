@@ -70,6 +70,9 @@ namespace WpfShell
 
         private void RefreshHome()
         {
+            int request = ++healthRequest;
+            HealthDot.Fill = Brushes.SlateGray;
+            HealthText.Text = L.IsEnglish ? "Profile unavailable · Open diagnostics" : "配置不可用 · 打开诊断";
             try
             {
                 controller.RefreshState();
@@ -87,6 +90,7 @@ namespace WpfShell
                 StatSafetyValue.Text = snapshot.SafeMode ? S("StatSafeOn") : S("StatNormal");
                 FooterProfile.Text = "profile: " + (controller.Store == null ? "—" : controller.Store.ProfileDir);
                 FooterDsh.Text = "DSH: " + (DshEnvironment.InstalledVersion ?? "—");
+                if (controller.Store != null) _ = CheckHealth(controller.Store, request);
             }
             catch
             {
@@ -95,6 +99,27 @@ namespace WpfShell
                 StatSafetyValue.Text = "—";
             }
         }
+
+        private int healthRequest;
+        private async Task CheckHealth(ManifestStore store, int request)
+        {
+            HealthText.Text = L.IsEnglish ? "Checking DSH…" : "正在检查 DSH…";
+            try
+            {
+                var summary = await Task.Run(() => new DiagnosisSummary(store.Diagnose()));
+                if (request != healthRequest) return;
+                HealthDot.Fill = summary.Errors > 0 ? Brushes.Crimson : summary.Warnings > 0 ? Brushes.DarkOrange : Brushes.SeaGreen;
+                HealthText.Text = L.IsEnglish
+                    ? $"{summary.Errors} errors · {summary.Warnings} warnings    View diagnostics"
+                    : $"{summary.Errors} 个错误 · {summary.Warnings} 个警告    查看诊断";
+            }
+            catch
+            {
+                if (request == healthRequest) HealthText.Text = L.IsEnglish ? "Check failed · Retry in diagnostics" : "检查未完成 · 打开诊断重试";
+            }
+        }
+
+        internal void NavigateToTool(string id) => OpenModule(id);
 
         private void SetActive(string id)
         {

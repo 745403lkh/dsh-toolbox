@@ -22,6 +22,13 @@ static void Reject(Action action, string name)
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
 string largeLog = Path.Combine(root, "large.log");
+var health = new DiagnosisSummary(new[] {
+    new DiagItem { Level = "WARN", Title = "安全模式" },
+    new DiagItem { Level = "ERROR", Title = "缺失插件" },
+    new DiagItem { Level = "WARN", Title = "重复 bundle" },
+    new DiagItem { Level = "OK", Title = "日志" }
+});
+Check(health.Errors==1 && health.Warnings==2 && health.Routes.SequenceEqual(new[]{"plugin","safety"}),"diagnostic actions deduplicate and prioritize errors");
 var maskedReport = DiagnosticPrivacy.Redact("Authorization: Bearer hidden\nhttps://user:hidden@example.com/?api_key=hidden\n{\"access_token\":\"hidden\"}\nOK");
 Check(!maskedReport.Contains("hidden") && maskedReport.EndsWith("OK"), "mask diagnostic credentials without losing following lines");
 File.WriteAllText(largeLog, new string('x', 3 * 1024 * 1024) + "\n一\n二\n三");
