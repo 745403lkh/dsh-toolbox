@@ -80,8 +80,7 @@ namespace WpfShell
             bool mc = selected == ThemeKind.MC;
             bool whale = selected == ThemeKind.Whale;
             palette["WideVisibility"] = mc || whale ? Visibility.Visible : Visibility.Collapsed;
-            palette["BridgeMargin"] = new Thickness(0, 14, whale ? 155 : 24, 0);
-            palette["HeaderMargin"] = new Thickness(104, 0, whale ? 350 : 0, 0);
+            palette["HeaderMargin"] = new Thickness(104, 0, whale ? 150 : 0, 0);
             palette["CardSymbolSize"] = whale ? 28d : 36d;
             palette["CardSymbolBox"] = whale ? new Thickness(8) : new Thickness(0,0,9,0);
             palette["CardSymbolFill"] = whale ? new SolidColorBrush(Color.FromRgb(231,241,255)) : Brushes.Transparent;

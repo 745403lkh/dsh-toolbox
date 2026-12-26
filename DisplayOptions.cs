@@ -25,7 +25,7 @@ namespace WpfShell
             double factor = Math.Min(Factors[Index], Math.Min(area.Width / 1000, area.Height / 620));
             window.MinWidth = 1000 * factor;
             window.MinHeight = 620 * factor;
-            ((FrameworkElement)window.Content).LayoutTransform = new ScaleTransform(factor, factor);
+            if (window is MainWindow shell) shell.WorkspaceSurface.LayoutTransform = new ScaleTransform(factor, factor);
         }
 
         internal static void Restore(Window window)

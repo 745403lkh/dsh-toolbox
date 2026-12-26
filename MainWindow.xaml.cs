@@ -20,7 +20,9 @@ namespace WpfShell
         public MainWindow()
         {
             InitializeComponent();
+            StateChanged += delegate { UpdateFrame(); };
             DisplayOptions.Restore(this);
+            UpdateFrame();
             if (DisplayOptions.CompactRail) ToggleRail(null, null);
             RecentTools.AddHandler(Button.ClickEvent, new RoutedEventHandler((_, e) =>
             {
@@ -38,7 +40,7 @@ namespace WpfShell
                 if (!e.IsRepeat) ShowCommands();
             };
             ApplyTheme();
-            ((FrameworkElement)Content).SizeChanged += (sender, e) =>
+            WorkspaceSurface.SizeChanged += (sender, e) =>
             {
                 double rowHeight = Math.Clamp(Math.Floor((e.NewSize.Height - 265) / 11), 29, 36);
                 foreach (UIElement element in Navigation.Children)
@@ -63,6 +65,32 @@ namespace WpfShell
                 BackupSchedule.Start(this);
             };
         }
+
+        private void UpdateFrame()
+        {
+            bool full = WindowState == WindowState.Maximized;
+            WindowFrame.Margin = full ? SystemParameters.WindowResizeBorderThickness : new Thickness(0);
+            MaximizeWindow.Content = full ? "\uE923" : "\uE922";
+            MaximizeWindow.SetResourceReference(ToolTipProperty, full ? "RestoreLabel" : "MaximizeLabel");
+        }
+
+        private void Pin_Click(object sender, RoutedEventArgs e)
+        {
+            Topmost = !Topmost;
+            PinWindow.Content = Topmost ? "\uE77A" : "\uE718";
+            PinWindow.SetResourceReference(ToolTipProperty, Topmost ? "UnpinWindowLabel" : "PinWindowLabel");
+            PinWindow.SetResourceReference(Control.ForegroundProperty, Topmost ? "AccentInkBrush" : "InkBrush");
+            if (Topmost) PinWindow.SetResourceReference(Control.BackgroundProperty, "RowSelection");
+            else PinWindow.ClearValue(Control.BackgroundProperty);
+        }
+
+        private void Minimize_Click(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+        private void Maximize_Click(object sender, RoutedEventArgs e)
+        {
+            if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this);
+            else SystemCommands.MaximizeWindow(this);
+        }
+        private void Hide_Click(object sender, RoutedEventArgs e) => Close();
 
         private void ApplyTheme()
         {
@@ -370,35 +398,20 @@ namespace WpfShell
                 if (state == BridgeState.Running)
                 {
                     BridgeDot.Fill = new SolidColorBrush(Color.FromRgb(34, 197, 94));
-                    BridgePill.Background = new SolidColorBrush(Color.FromRgb(230, 244, 234));
-                    BridgePill.BorderBrush = new SolidColorBrush(Color.FromRgb(191, 227, 203));
-                    BridgePillText.Foreground = new SolidColorBrush(Color.FromRgb(22, 101, 52));
                     BridgePillText.Text = L.IsEnglish ? "Bridge: online" : "桥接插件：运行中";
                 }
                 else if (state == BridgeState.Stopped)
                 {
                     BridgeDot.Fill = new SolidColorBrush(Color.FromRgb(239, 68, 68));
-                    BridgePill.Background = new SolidColorBrush(Color.FromRgb(254, 226, 226));
-                    BridgePill.BorderBrush = new SolidColorBrush(Color.FromRgb(254, 202, 202));
-                    BridgePillText.Foreground = new SolidColorBrush(Color.FromRgb(153, 27, 27));
                     BridgePillText.Text = L.IsEnglish ? "Bridge: offline" : "桥接插件：未运行";
                 }
                 else
                 {
                     BridgeDot.Fill = new SolidColorBrush(Color.FromRgb(156, 163, 175));
-                    BridgePill.Background = new SolidColorBrush(Color.FromRgb(243, 244, 246));
-                    BridgePill.BorderBrush = new SolidColorBrush(Color.FromRgb(209, 213, 219));
-                    BridgePillText.Foreground = new SolidColorBrush(Color.FromRgb(55, 65, 81));
                     BridgePillText.Text = L.IsEnglish ? "Bridge: not installed" : "桥接插件：未安装";
                 }
-                if (Theme.Current == ThemeKind.MC)
-                {
-                    BridgePill.SetResourceReference(Border.BackgroundProperty, "BridgeSurface");
-                    BridgePill.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-                    BridgePillText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-                    if (state == BridgeState.Running)
-                        BridgeDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "AccentBrush");
-                }
+                BridgePill.SetResourceReference(Border.BackgroundProperty, "RowSelection");
+                BridgePillText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
                 BridgeHint.Text = L.IsEnglish ? "Install dsh-toolbox-bridge in DSH" : "在 DSH 插件安装中搜索 dsh-toolbox-bridge";
                 BridgeHint.Visibility = state == BridgeState.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
             }

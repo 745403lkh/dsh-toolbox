@@ -88,4 +88,10 @@
     <sys:String x:Key="ProfileLabel">当前配置</sys:String>
     <sys:String x:Key="CollapseRail">收起导航</sys:String>
     <sys:String x:Key="ExpandRail">展开导航</sys:String>
+    <sys:String x:Key="PinWindowLabel">窗口置顶</sys:String>
+    <sys:String x:Key="UnpinWindowLabel">取消置顶</sys:String>
+    <sys:String x:Key="MinimizeLabel">最小化</sys:String>
+    <sys:String x:Key="MaximizeLabel">最大化</sys:String>
+    <sys:String x:Key="RestoreLabel">还原窗口</sys:String>
+    <sys:String x:Key="TrayLabel">隐藏到托盘</sys:String>
 </ResourceDictionary>

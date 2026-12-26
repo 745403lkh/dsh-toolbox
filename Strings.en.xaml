@@ -88,4 +88,10 @@
     <sys:String x:Key="ProfileLabel">Profile</sys:String>
     <sys:String x:Key="CollapseRail">Collapse navigation</sys:String>
     <sys:String x:Key="ExpandRail">Expand navigation</sys:String>
+    <sys:String x:Key="PinWindowLabel">Keep on top</sys:String>
+    <sys:String x:Key="UnpinWindowLabel">Unpin window</sys:String>
+    <sys:String x:Key="MinimizeLabel">Minimize</sys:String>
+    <sys:String x:Key="MaximizeLabel">Maximize</sys:String>
+    <sys:String x:Key="RestoreLabel">Restore window</sys:String>
+    <sys:String x:Key="TrayLabel">Hide to tray</sys:String>
 </ResourceDictionary>
