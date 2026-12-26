@@ -102,6 +102,18 @@ namespace WpfShell
                 if (Application.Current.MainWindow is MainWindow window && scale.SelectedIndex >= 0)
                     DisplayOptions.Apply(window, scale.SelectedIndex);
             };
+            var motion = new CheckBox
+            {
+                Content = L.IsEnglish ? "Interface animations" : "界面动效",
+                ToolTip = L.IsEnglish ? "Respects Windows animation and contrast settings." : "跟随 Windows 动画与高对比度设置。",
+                IsChecked = DisplayOptions.Animate, Margin = new Thickness(0,4,0,12)
+            };
+            motion.Click += delegate
+            {
+                DisplayOptions.Animate = motion.IsChecked == true;
+                ThemeChanged?.Invoke();
+            };
+            root.Children.Add(motion);
             int hostStart = root.Children.Count;
             var live = new Button { Content = L.IsEnglish ? "DSH live settings · Models, permissions, MCP" : "DSH 在线设置 · 模型、权限与 MCP", Height = 34, Margin = new Thickness(0,0,0,12) };
             live.Click += delegate { new LiveSettingsWindow { Owner = this }.ShowDialog(); };
@@ -221,6 +233,7 @@ namespace WpfShell
                 for (int i = 2; i < root.Children.Count; i++)
                     root.Children[i].Visibility = i >= starts[index] && i < starts[index + 1] ? Visibility.Visible : Visibility.Collapsed;
                 scroll.ScrollToTop();
+                Motion.Enter(body);
             };
             categories.SelectedIndex = 0;
             Content = shell;

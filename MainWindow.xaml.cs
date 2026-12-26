@@ -40,6 +40,8 @@ namespace WpfShell
                 if (!e.IsRepeat) ShowCommands();
             };
             ApplyTheme();
+            foreach (Button card in HomeTools.Children) Motion.Attach(card, true);
+            Motion.Attach(HealthAction);
             WorkspaceSurface.SizeChanged += (sender, e) =>
             {
                 double rowHeight = Math.Clamp(Math.Floor((e.NewSize.Height - 265) / 11), 29, 36);
@@ -97,7 +99,7 @@ namespace WpfShell
             Resources[typeof(Button)] = FindResource("ActionStyle");
             LightA.BeginAnimation(OpacityProperty, null);
             LightB.BeginAnimation(OpacityProperty, null);
-            if (Theme.Current == ThemeKind.BA && SystemParameters.ClientAreaAnimation)
+            if (Theme.Current == ThemeKind.BA && Motion.Enabled)
             {
                 void Pulse(UIElement layer, double from, double to)
                 {
@@ -183,6 +185,7 @@ namespace WpfShell
             FullRail.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             NarrowRail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             RailWidth.Width = new GridLength(compact ? 64 : 220);
+            Motion.Enter(compact ? NarrowRail : FullRail, 3);
             SetActive(activeId);
         }
 
@@ -254,6 +257,7 @@ namespace WpfShell
             ModuleView.Visibility = Visibility.Collapsed;
             HomeView.Visibility = Visibility.Visible;
             RenderRecent();
+            Motion.Enter(HomeTools);
             HomeToolsScroll.ScrollToTop();
             controller.ShowHome();
             SetActive("home");
@@ -267,14 +271,12 @@ namespace WpfShell
                 string title;
                 string description;
                 PageHost.Content = PageFactory.Create(id, controller, delegate { if (activeId == id) OpenModule(id); }, out title, out description);
-                if (SystemParameters.ClientAreaAnimation && PageHost.IsLoaded)
-                    PageHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(.78, 1, TimeSpan.FromMilliseconds(130))
-                        { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
                 ModuleIcon.SetResourceReference(Image.SourceProperty, "TitleIcon." + id);
                 ModuleTitle.Text = title;
                 ModuleDescription.Text = description;
                 HomeView.Visibility = Visibility.Collapsed;
                 ModuleView.Visibility = Visibility.Visible;
+                Motion.Enter(PageHost);
                 recent.Remove(id);
                 recent.Insert(0, id);
                 if (recent.Count > 2) recent.RemoveAt(2);
@@ -348,6 +350,7 @@ namespace WpfShell
             if (Application.Current.MainWindow is not MainWindow window) return;
             window.NoticeText.Text = text;
             window.Notice.Visibility = Visibility.Visible;
+            Motion.Enter(window.Notice, 10);
             if (window.noticeTimer == null)
             {
                 window.noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };

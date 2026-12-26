@@ -95,6 +95,7 @@ namespace WpfShell
                 button.SetResourceReference(Control.ForegroundProperty, "PrimaryTextBrush");
                 button.SetResourceReference(Control.BorderBrushProperty, "AccentInkBrush");
             }
+            Motion.Attach(button);
             button.Click += delegate { click(); };
             return button;
         }
@@ -1107,6 +1108,7 @@ namespace WpfShell
                 backupMode.Visibility = backupInfo.Visibility = chosen == createTab ? Visibility.Visible : Visibility.Collapsed;
                 timeline.Visibility = chosen == historyTab ? Visibility.Visible : Visibility.Collapsed;
                 snapshots.Visibility = chosen == configTab ? Visibility.Visible : Visibility.Collapsed;
+                Motion.Enter(chosen == createTab ? backupMode : chosen == historyTab ? timeline : snapshots);
                 start.Visibility = estimate.Visibility = chosen == createTab ? Visibility.Visible : Visibility.Collapsed;
                 status.Text = chosen == createTab ? T("先估算容量，再开始备份。","Estimate size before backing up.") :
                     chosen == historyTab ? T("选择备份，核对文件差异后恢复。","Review file differences before restoring.") :
@@ -1180,6 +1182,7 @@ namespace WpfShell
                         if (index == 0 ? type == 3 : type != index) continue;
                         rows.Children.Add(FindingCard(item, page));
                     }
+                    Motion.Enter(rows);
                     if (rows.Children.Count == 0)
                         rows.Children.Add(DiagnosticCard(Heading(T("未发现错误或警告", "No errors or warnings"))));
                 }
@@ -1205,7 +1208,7 @@ namespace WpfShell
                 issues.Children.Clear();
                 var loading = Page();
                 loading.Children.Add(Heading(T("正在检查配置和依赖…", "Checking configuration…"), 14));
-                var progress = new ProgressBar { Height = 4, IsIndeterminate = SystemParameters.ClientAreaAnimation, Value = 50 };
+                var progress = new ProgressBar { Height = 4, IsIndeterminate = Motion.Enabled, Value = 50 };
                 progress.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
                 loading.Children.Add(progress);
                 issues.Children.Add(DiagnosticCard(loading));
@@ -1239,6 +1242,7 @@ namespace WpfShell
                         catch (Exception error) { report.Text += Environment.NewLine + error.Message; }
                     }
                     DisplayFindings(items);
+                    Motion.Enter(issues);
                 }
                 catch (Exception ex)
                 {
@@ -2121,6 +2125,7 @@ namespace WpfShell
             };
             void SetMode()
             {
+                Motion.Enter(panes);
                 mode.Content = browseSessions ? T("双栏整理", "Organize") : T("阅读模式", "Read");
                 right.Visibility = copy.Visibility = move.Visibility = browseSessions ? Visibility.Collapsed : Visibility.Visible;
                 reader.Visibility = browseSessions ? Visibility.Visible : Visibility.Collapsed;

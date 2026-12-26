@@ -11,12 +11,13 @@ namespace WpfShell
         private static readonly double[] Factors = { .9, 1, 1.1, 1.25 };
         private static string Location => Path.Combine(BridgeClient.StateDirectory, "window.json");
         internal static int Index { get; private set; } = 1;
+        internal static bool Animate { get; set; } = true;
         internal static bool CompactRail { get; set; }
         internal static bool Reading { get; set; } = true;
         internal static double LeftShare { get; set; } = .5;
         internal static double[] ColumnWidths { get; set; } = Array.Empty<double>();
         private record Bounds(int Scale, double Left, double Top, double Width, double Height, bool Maximized,
-            bool CompactRail = false, bool Reading = true, double LeftShare = .5, double[] ColumnWidths = null);
+            bool CompactRail = false, bool Reading = true, double LeftShare = .5, double[] ColumnWidths = null, bool Animate = true);
 
         internal static void Apply(Window window, int index)
         {
@@ -38,6 +39,7 @@ namespace WpfShell
             window.Width = Math.Clamp(saved?.Width ?? window.Width, window.MinWidth, Math.Max(area.Width, window.MinWidth));
             window.Height = Math.Clamp(saved?.Height ?? window.Height, window.MinHeight, Math.Max(area.Height, window.MinHeight));
             if (saved == null) return;
+            Animate = saved.Animate;
             CompactRail = saved.CompactRail;
             Reading = saved.Reading;
             LeftShare = saved.LeftShare is >= .32 and <= .68 ? saved.LeftShare : .5;
@@ -56,7 +58,7 @@ namespace WpfShell
             {
                 Directory.CreateDirectory(BridgeClient.StateDirectory);
                 File.WriteAllText(Location, JsonSerializer.Serialize(new Bounds(Index, r.Left, r.Top, r.Width, r.Height,
-                    window.WindowState == WindowState.Maximized, CompactRail, Reading, LeftShare, ColumnWidths)));
+                    window.WindowState == WindowState.Maximized, CompactRail, Reading, LeftShare, ColumnWidths, Animate)));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
