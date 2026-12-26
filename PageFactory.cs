@@ -412,7 +412,7 @@ namespace WpfShell
             StackPanel page = Page();
             StackPanel safeCard = new StackPanel();
             safeCard.Children.Add(Heading(T("安全模式", "Safe mode")));
-            safeCard.Children.Add(Hint(T("只保留 dsh-base / dsh-web-app，其余 bundle 临时移出启动列表；写入前自动备份。", "Keep only dsh-base / dsh-web-app; other bundles are removed from the start list after a backup.")));
+            safeCard.Children.Add(Hint(T("保留当前配置中受保护的组件，暂时停用其他插件。无法识别核心组件时停止写入。", "Keep protected components in this profile and temporarily disable other bundles. Unknown profiles are left unchanged.")));
             safeCard.Children.Add(new TextBlock { Text = safe ? T("安全模式已开启", "Safe mode is on") : T("正常", "Normal"), FontWeight = FontWeights.SemiBold, Foreground = safe ? Danger : Success, Margin = new Thickness(0, 0, 0, 8) });
             safeCard.Children.Add(Btn(safe ? T("退出安全模式", "Exit safe mode") : T("进入安全模式", "Enter safe mode"), delegate { try { controller.ToggleSafeMode(false); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }, true));
             safeCard.Children.Add(Btn(safe ? T("退出并启动", "Exit and start") : T("安全模式并启动", "Enter and start"), delegate { try { controller.ToggleSafeMode(true); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }));

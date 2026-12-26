@@ -1136,17 +1136,20 @@ namespace DshExternalTools
 
         public string EnterSafeMode(bool force)
         {
+            if (File.Exists(SafeModePath)) throw new InvalidOperationException("已有安全模式恢复记录，请先退出安全模式。");
             Dictionary<string, object> doc = ReadDoc();
             List<string> selected = GetBundles(doc);
             List<string> keep = new List<string>();
+            bool recognized = false;
             foreach (string name in selected)
             {
-                if (string.Equals(name, "@deepseek-ai/dsh-base", StringComparison.Ordinal) ||
-                    string.Equals(name, "@deepseek-ai/dsh-web-app", StringComparison.Ordinal))
+                if (IsProtected(name))
                 {
                     keep.Add(name);
+                    if (name != "@deepseek-ai/dsh-plugin-manager") recognized = true;
                 }
             }
+            if (!recognized) throw new InvalidOperationException("无法识别当前配置的核心组件，未修改启动列表。");
             List<string> removed = new List<string>();
             foreach (string name in selected)
             {

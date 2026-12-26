@@ -119,6 +119,14 @@ Reject(()=>store.RestoreBackup(invalid,true),"invalid profile");
 store.EnterSafeMode(true);
 store.ExitSafeMode(true);
 Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"safe mode order");
+File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["custom","@deepseek-ai/dsh-sdk-app"]}}}""");
+store.EnterSafeMode(true);
+Check(store.GetBundles(store.ReadDoc()).Single()=="@deepseek-ai/dsh-sdk-app","retain SDK profile");
+Reject(()=>store.EnterSafeMode(true),"preserve pending recovery");
+store.ExitSafeMode(true);
+File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["unknown"]}}}""");
+Reject(()=>store.EnterSafeMode(true),"refuse unknown profile");
+Check(!File.Exists(store.SafeModePath) && store.GetBundles(store.ReadDoc()).Single()=="unknown","unknown profile untouched");
 
 string log=Path.Combine(root,"session.v4.jsonl.zstd");
 using (var encoder = new Compressor(3))

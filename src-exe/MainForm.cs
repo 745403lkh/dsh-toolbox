@@ -731,9 +731,11 @@ namespace DshExternalTools
                 return;
             }
 
-            if (MessageBox.Show(this,
-                "进入安全模式？\n\n只保留 dsh-base / dsh-web-app，其余 bundle 临时移出启动列表。\n写入前会备份，之后可以一键恢复。",
-                "进入安全模式", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+            var selectedBundles = store.GetBundles(store.ReadDoc());
+            string impact = (L.IsEnglish ? "Keep: " : "保留：") + string.Join(", ", selectedBundles.FindAll(store.IsProtected).ToArray())
+                + "\n\n" + (L.IsEnglish ? "Temporarily disable: " : "临时停用：") + string.Join(", ", selectedBundles.FindAll(name => !store.IsProtected(name)).ToArray());
+            if (MessageBox.Show(this, impact + (L.IsEnglish ? "\n\nBack up and continue?" : "\n\n备份后继续？"),
+                L.T("进入安全模式"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 return;
             }
