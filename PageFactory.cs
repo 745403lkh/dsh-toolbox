@@ -807,18 +807,34 @@ namespace WpfShell
             actionCard.Children.Add(status);
             page.Children.Add(Card(actionCard));
 
+            StackPanel history = new StackPanel();
+            StackPanel legacy = new StackPanel();
+            CancellationTokenSource cts = null;
             Action<BackupProgress> onProgress = delegate (BackupProgress p)
             {
-                if (p == null) return;
+                if (p == null || cts == null || cts.IsCancellationRequested) return;
+                if (p.Phase == "restore")
+                {
+                    bar.IsIndeterminate = false;
+                    bar.Value = 100.0 * p.FilesDone / Math.Max(1, p.FilesTotal);
+                    status.Text = T("正在恢复：", "Restoring: ") + p.FilesDone + " / " + p.FilesTotal + "  " + p.Current;
+                    return;
+                }
                 bar.IsIndeterminate = p.Phase == "estimate";
                 if (p.BytesTotal > 0) bar.Value = Math.Min(100, (double)p.BytesDone * 100 / p.BytesTotal);
                 status.Text = (p.Phase == "estimate" ? T("估算中：", "Estimating: ") : T("备份中：", "Backing up: ")) + (p.Current ?? "") + "  " + FormatBytes(p.BytesDone) + (p.BytesTotal > 0 ? " / " + FormatBytes(p.BytesTotal) : "");
             };
             Progress<BackupProgress> progress = new Progress<BackupProgress>(onProgress);
-            CancellationTokenSource cts = null;
 
             Action<bool> setBusy = delegate (bool busy)
             {
+                if (!busy)
+                {
+                    cts?.Dispose();
+                    cts = null;
+                    status.Text = "";
+                }
+                history.IsEnabled = legacy.IsEnabled = refreshList.IsEnabled = backupInfo.IsEnabled = !busy;
                 estimate.IsEnabled = !busy;
                 start.IsEnabled = !busy;
                 cancel.IsEnabled = busy;
@@ -909,15 +925,14 @@ namespace WpfShell
                         BackupPlan plan = service.BuildPlan(options, cts.Token, progress);
                         Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                         {
-                            cts = null;
                             setBusy(false);
                             long free = GetFreeSpace(service.BackupRoot);
                             status.Text = T("预计：", "Estimated: ") + FormatBytes(plan.TotalBytes) + " · " + plan.FileCount + T(" 个文件", " files") + T("；可用空间 ", "; free ") + FormatBytes(free) + (plan.TotalBytes > free ? T("（空间不足）", " (not enough space)") : "");
                             if (plan.Warnings.Count > 0) status.Text += " · " + plan.Warnings.Count + T(" 条警告", " warnings");
                         }));
                     }
-                    catch (OperationCanceledException) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); status.Text = T("已取消估算。", "Estimate cancelled."); })); }
-                    catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); MessageBox.Show(error.Message); })); }
+                    catch (OperationCanceledException) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { setBusy(false); status.Text = T("已取消估算。", "Estimate cancelled."); })); }
+                    catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { setBusy(false); MessageBox.Show(error.Message); })); }
                 });
             };
 
@@ -943,7 +958,6 @@ namespace WpfShell
                         BackupResult result = service.CreateBackup(options, cts.Token, progress);
                         Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                         {
-                            cts = null;
                             setBusy(false);
                             bool partial = result.Warnings.Count > 0;
                             string message = (partial ? T("备份有警告：", "Backup with warnings: ") : T("备份完成：", "Backup complete: ")) + result.Path + "\n" + FormatBytes(result.Manifest.TotalBytes) + " · " + result.Manifest.FileCount + T(" 个文件", " files");
@@ -952,14 +966,13 @@ namespace WpfShell
                             refresh();
                         }));
                     }
-                    catch (OperationCanceledException) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); status.Text = T("已取消备份。", "Backup cancelled."); })); }
-                    catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); MessageBox.Show(error.Message, T("备份失败", "Backup failed"), MessageBoxButton.OK, MessageBoxImage.Error); })); }
+                    catch (OperationCanceledException) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { setBusy(false); status.Text = T("已取消备份。", "Backup cancelled."); })); }
+                    catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { setBusy(false); MessageBox.Show(error.Message, T("备份失败", "Backup failed"), MessageBoxButton.OK, MessageBoxImage.Error); })); }
                 });
             };
 
             cancel.Click += delegate { if (cts != null) { cts.Cancel(); status.Text = T("正在取消…", "Cancelling…"); } };
 
-            StackPanel history = new StackPanel();
             history.Children.Add(Heading(T("备份时间线", "Backup history")));
             var manifests = new List<BackupManifest>();
             foreach (string location in schedule.Locations.Append(service.BackupRoot).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -995,7 +1008,7 @@ namespace WpfShell
                     try { preview = await Task.Run(() => restoreService.PreviewRestore(manifest, backupPath, cts.Token)); }
                     catch (OperationCanceledException) { return; }
                     catch (Exception error) { MessageBox.Show(error.Message); return; }
-                    finally { cts.Dispose(); cts = null; setBusy(false); status.Text = ""; }
+                    finally { setBusy(false); }
                     if (!page.IsLoaded) return;
                     var changeList = preview.Changed.Select(path => "~ " + path).Concat(preview.Added.Select(path => "+ " + path)).ToArray();
                     if (changeList.Length == 0) { MessageBox.Show(T("文件已一致，无需恢复。", "Files already match.")); return; }
@@ -1022,14 +1035,13 @@ namespace WpfShell
                             RestoreResult result = restoreService.Restore(manifest, backupPath, cts.Token, progress, preview);
                             Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                             {
-                                cts = null;
                                 setBusy(false);
                                 MessageBox.Show(T("恢复完成：", "Restore complete: ") + result.Files + T(" 个文件", " files") + (result.Warnings.Count > 0 ? "\n" + result.Warnings.Count + T(" 条警告", " warnings") : "") + "\n" + T("恢复前安全副本：", "Safety copy: ") + result.SafetyPath, T("恢复完成", "Restore complete"));
                                 refresh();
                             }));
                         }
-                        catch (OperationCanceledException) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); status.Text = T("已取消恢复。", "Restore cancelled."); })); }
-                        catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { cts = null; setBusy(false); MessageBox.Show(error.Message, T("恢复失败", "Restore failed"), MessageBoxButton.OK, MessageBoxImage.Error); })); }
+                        catch (OperationCanceledException) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { setBusy(false); status.Text = T("已取消恢复。", "Restore cancelled."); })); }
+                        catch (Exception error) { Application.Current.Dispatcher.BeginInvoke(new Action(delegate { setBusy(false); MessageBox.Show(error.Message, T("恢复失败", "Restore failed"), MessageBoxButton.OK, MessageBoxImage.Error); })); }
                     });
                 }, true));
                 buttons.Children.Add(Btn(T("删除", "Delete"), delegate
@@ -1049,7 +1061,6 @@ namespace WpfShell
             var timeline = Card(history);
             page.Children.Add(timeline);
 
-            StackPanel legacy = new StackPanel();
             legacy.Children.Add(Heading(T("启动配置历史 · package.json", "Startup profile history · package.json"), 13));
             legacy.Children.Add(Hint(T("目录：", "Folder: ") + controller.Store.BackupDir));
             List<BackupInfo> backups = controller.Store.ListBackups();

@@ -68,6 +68,7 @@ namespace WpfShell
 
     public class BackupManifest
     {
+        internal string ManifestHash;
         public int SchemaVersion = 1;
         public string CreatedAt;
         public string AppVersion;
@@ -168,6 +169,9 @@ namespace WpfShell
             return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(input));
         }
 
+        private static string ManifestHash(string text) =>
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+
         public static string DefaultBackupRoot
         {
             get
@@ -241,16 +245,21 @@ namespace WpfShell
             List<BackupManifest> result = new List<BackupManifest>();
             string root = string.IsNullOrEmpty(backupRoot) ? DefaultBackupRoot : backupRoot;
             if (!Directory.Exists(root)) return result;
+            CheckPath(root);
             foreach (string dir in Directory.GetDirectories(root))
             {
                 string manifest = Path.Combine(dir, "manifest.json");
-                if (!File.Exists(manifest)) continue;
                 try
                 {
-                    BackupManifest value = JsonSerializer.Deserialize<BackupManifest>(File.ReadAllText(manifest, Encoding.UTF8), JsonOptions);
+                    CheckPath(dir);
+                    if (!File.Exists(manifest)) continue;
+                    CheckPath(manifest);
+                    string text = File.ReadAllText(manifest, Encoding.UTF8);
+                    BackupManifest value = JsonSerializer.Deserialize<BackupManifest>(text, JsonOptions);
                     if (value != null && value.Items != null && value.Items.All(i => i != null) && !dir.EndsWith(".partial", StringComparison.OrdinalIgnoreCase) && Same(value.ProfileDir, profileDir))
                     {
-                        value.BackupFolder = dir;
+                        value.BackupFolder = Full(dir);
+                        value.ManifestHash = ManifestHash(text);
                         result.Add(value);
                     }
                 }
@@ -471,7 +480,7 @@ namespace WpfShell
             BackupItem item = new BackupItem { Id = id, Name = name, Category = category, Kind = "dir", SourcePath = source, TargetRoot = targetRoot, RelativeTarget = relativeTarget };
             long bytes = 0;
             int files = 0;
-            foreach (string file in EnumerateFiles(source, source, options, category, allowWorkspaceSkip, token))
+            foreach (string file in EnumerateFiles(source, source, options, category, allowWorkspaceSkip, token, id == "plugin-storages"))
             {
                 item.PlannedFiles.Add(file);
                 bytes += new FileInfo(file).Length;
@@ -483,7 +492,7 @@ namespace WpfShell
             plan.Items.Add(item);
         }
 
-        private IEnumerable<string> EnumerateFiles(string root, string current, BackupOptions options, string category, bool allowWorkspaceSkip, CancellationToken token)
+        private IEnumerable<string> EnumerateFiles(string root, string current, BackupOptions options, string category, bool allowWorkspaceSkip, CancellationToken token, bool storages)
         {
             token.ThrowIfCancellationRequested();
             string[] entries = Directory.GetFileSystemEntries(current);
@@ -491,14 +500,16 @@ namespace WpfShell
             {
                 token.ThrowIfCancellationRequested();
                 string relative = Path.GetRelativePath(root, entry).Replace('\\', '/');
+                // The engine has its own item. The root workspace index has an independent checkbox.
+                if (storages && (relative.Equals("dsh-ai-browser/engine", StringComparison.OrdinalIgnoreCase) ||
+                    (!options.IncludeWorkspaceIndex && relative.Equals("workspace.json", StringComparison.OrdinalIgnoreCase)))) continue;
                 if (ShouldSkip(relative, category, options, allowWorkspaceSkip)) continue;
                 FileAttributes attributes = File.GetAttributes(entry);
                 if ((attributes & FileAttributes.ReparsePoint) != 0 ||
                     Path.GetFileName(entry).Equals(".credentials.yaml", StringComparison.OrdinalIgnoreCase)) continue;
                 if ((attributes & FileAttributes.Directory) != 0)
                 {
-                    if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    foreach (string nested in EnumerateFiles(root, entry, options, category, allowWorkspaceSkip, token)) yield return nested;
+                    foreach (string nested in EnumerateFiles(root, entry, options, category, allowWorkspaceSkip, token, storages)) yield return nested;
                 }
                 else yield return entry;
             }
@@ -507,7 +518,6 @@ namespace WpfShell
         private bool ShouldSkip(string relative, string category, BackupOptions options, bool allowWorkspaceSkip)
         {
             if (string.IsNullOrEmpty(relative)) return false;
-            if (category == "plugin-data" && relative.StartsWith("dsh-ai-browser/engine", StringComparison.OrdinalIgnoreCase) && !options.IncludeBrowserEngine) return true;
             if (allowWorkspaceSkip && (category == "workspace" || category == "linked-source") && !options.IncludeNodeModules)
             {
                 foreach (string segment in relative.Split('/')) if (WorkspaceSkip.Contains(segment, StringComparer.OrdinalIgnoreCase)) return true;
@@ -584,8 +594,11 @@ namespace WpfShell
                     Items = plan.Items,
                     Warnings = warnings
                 };
-                File.WriteAllText(Path.Combine(staging, "manifest.json"), JsonSerializer.Serialize(manifest, JsonOptions), new UTF8Encoding(false));
+                string text = JsonSerializer.Serialize(manifest, JsonOptions);
+                File.WriteAllText(Path.Combine(staging, "manifest.json"), text, new UTF8Encoding(false));
+                manifest.ManifestHash = ManifestHash(text);
                 Directory.Move(staging, final);
+                manifest.BackupFolder = final;
                 return new BackupResult { Path = final, Manifest = manifest, Warnings = warnings };
             }
             catch
@@ -616,21 +629,24 @@ namespace WpfShell
                 !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), @"^\d{8}-\d{6}-[a-f0-9]{32}$"))
                 throw new IOException("不是本配置创建的快照目录。");
             CheckPath(folder);
+            string manifestFile = Path.Combine(folder, "manifest.json");
+            CheckPath(manifestFile);
+            if (manifest.SchemaVersion != 2 || manifest.ManifestHash != ManifestHash(File.ReadAllText(manifestFile, Encoding.UTF8)))
+                throw new IOException("快照清单已变化或不支持安全清理，请检查备份目录。");
             var files = Inventory(folder, CancellationToken.None).ToArray();
-            if (manifest.SchemaVersion == 2)
+            var recorded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in manifest.Items)
             {
-                var recorded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var item in manifest.Items)
-                {
-                    if (item.Hashes == null) throw new IOException("缺少文件校验记录。");
-                    foreach (var pair in item.Hashes)
-                        recorded.Add(Path.Combine(folder, "items", item.Id, "files", pair.Key), pair.Value);
-                }
-                foreach (string file in files)
-                    if (!Same(file, Path.Combine(folder, "manifest.json")) &&
-                        (!recorded.TryGetValue(file, out string expected) || Hash(file) != expected))
-                        throw new IOException("快照中存在新增或已修改的文件，已停止清理。");
+                if (item.Hashes == null || item.Hashes.Count != item.FileCount) throw new IOException("文件校验记录不完整。");
+                foreach (var pair in item.Hashes)
+                    recorded.Add(Path.Combine(folder, "items", item.Id, "files", pair.Key), pair.Value);
             }
+            foreach (string file in files)
+                if (!Same(file, manifestFile) &&
+                    (!recorded.Remove(file, out string expected) || Hash(file) != expected))
+                    throw new IOException("快照中存在新增或已修改的文件，已停止清理。");
+            if (recorded.Count != 0 || files.Length - 1 != manifest.FileCount)
+                throw new IOException("快照中缺少文件，已停止清理。");
             if (!files.Contains(Path.Combine(folder, "manifest.json")) || files.Any(path =>
                 !Same(path, Path.Combine(folder, "manifest.json")) && !ContainsPath(Path.Combine(folder, "items"), path)))
                 throw new IOException("目录中包含其他文件，已停止清理。");
@@ -638,7 +654,7 @@ namespace WpfShell
             Directory.Delete(folder, true);
         }
 
-        private static void Install(string source, string target, string expected)
+        private static void Install(string source, string target, string expected, string previous = null)
         {
             CheckPath(target);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -647,7 +663,11 @@ namespace WpfShell
             {
                 File.Copy(source, temp, false);
                 if (Hash(temp) != expected) throw new IOException("复制校验失败: " + source);
-                File.Move(temp, target, true);
+                // Copying large files takes time. Recheck the destination immediately before replacing it.
+                CheckPath(target);
+                if (previous != null && Hash(target) != previous)
+                    throw new IOException("目标在复制时发生变化: " + target);
+                File.Move(temp, target, previous != null);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
@@ -769,11 +789,11 @@ namespace WpfShell
                 {
                     token.ThrowIfCancellationRequested();
                     CheckPath(target);
-                    if (originals.TryGetValue(target, out var hash) ? Hash(target) != hash : File.Exists(target))
-                        throw new IOException("目标在还原时发生变化: " + target);
-                    Install(job.source, target, job.hash);
+                    originals.TryGetValue(target, out var hash);
+                    Install(job.source, target, job.hash, hash);
                     written.Push(target);
                     progress?.Report(new BackupProgress { Phase = "restore", Current = target, FilesDone = written.Count, FilesTotal = jobs.Count });
+                    token.ThrowIfCancellationRequested();
                 }
             }
             catch (Exception error)
@@ -785,7 +805,7 @@ namespace WpfShell
                     {
                         CheckPath(target);
                         if (Hash(target) != jobs[target].hash) throw new IOException("文件已变化");
-                        if (originals.TryGetValue(target, out var original)) Install(jobs[target].copy, target, original);
+                        if (originals.TryGetValue(target, out var original)) Install(jobs[target].copy, target, original, jobs[target].hash);
                         else File.Delete(target);
                     }
                     catch (Exception ex) { failed.Add(target + ": " + ex.Message); }

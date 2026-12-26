@@ -1,0 +1,106 @@
+using WpfShell;
+
+var root = Directory.CreateTempSubdirectory("dsh-storage-").FullName;
+string Dir(string relative) => Directory.CreateDirectory(Path.Combine(root, relative)).FullName;
+string Put(string relative, string text)
+{
+    var path = Path.Combine(root, relative);
+    Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+    File.WriteAllText(path, text);
+    return path;
+}
+int failures = 0;
+void Check(bool ok, string name)
+{
+    Console.WriteLine((ok ? "PASS " : "FAIL ") + name);
+    if (!ok) failures++;
+}
+bool Rejected(Action action)
+{
+    try { action(); return false; }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or OperationCanceledException) { return true; }
+}
+
+try
+{
+    string home = Dir("dsh"), profile = Dir("dsh/profiles/demo"), output = Dir("snapshots");
+    var service = new FullBackupService(profile, home, output);
+    var index = Put("dsh/storages/workspace.json", "{}");
+    var plugin = Put("dsh/storages/demo/data.json", "data");
+    var engine = Put("dsh/storages/dsh-ai-browser/engine/browser", "large");
+    var sibling = Put("dsh/storages/dsh-ai-browser/engine-settings.json", "{}");
+    var otherIndex = Put("dsh/storages/demo/workspace.json", "plugin-owned");
+    var secret = Put("dsh/storages/demo/.credentials.yaml", "excluded");
+    var custom = new BackupOptions { Mode = BackupMode.Custom, IncludeSettings = false, IncludeConfig = false,
+        IncludeWorkspaceIndex = false, IncludePluginData = true };
+    var plan = service.BuildPlan(custom, default);
+    var files = plan.Items.SelectMany(i => i.PlannedFiles).ToList();
+    Check(!files.Contains(index) && files.Contains(otherIndex), "workspace index opt-out is scoped to the root index");
+    Check(files.Contains(plugin) && files.Contains(sibling) && !files.Contains(engine) && !files.Contains(secret),
+        "skip browser engine directory only, preserve adjacent settings");
+    custom.IncludeBrowserEngine = true;
+    custom.IncludeWorkspaceIndex = true;
+    var saved = service.CreateBackup(custom, default, null);
+    Check(saved.Manifest.FileCount == 5 && saved.Manifest.Items.Sum(i => i.PlannedFiles.Count(f => f == engine)) == 1,
+        "engine and workspace index backed up once");
+    Check(service.PreviewRestore(saved.Manifest, saved.Path, default).Unchanged == 5, "full custom selection roundtrip");
+    File.WriteAllText(plugin, "newer");
+    var preview = service.PreviewRestore(saved.Manifest, saved.Path, default);
+    using var cancel = new CancellationTokenSource();
+    Check(Rejected(() => service.Restore(saved.Manifest, saved.Path, cancel.Token, new CancelAtEnd(cancel), preview))
+        && File.ReadAllText(plugin) == "newer", "cancel on final file rolls back replacement");
+    File.Delete(plugin);
+    preview = service.PreviewRestore(saved.Manifest, saved.Path, default);
+    using var cancelAdd = new CancellationTokenSource();
+    Check(Rejected(() => service.Restore(saved.Manifest, saved.Path, cancelAdd.Token, new CancelAtEnd(cancelAdd), preview))
+        && !File.Exists(plugin), "cancel on final file rolls back addition");
+    service.Restore(saved.Manifest, saved.Path, default, null);
+    Check(File.ReadAllText(plugin) == "data", "retry succeeds after rollback");
+
+    if (!OperatingSystem.IsWindows())
+    {
+        var alias = Path.Combine(output, "link");
+        Directory.CreateSymbolicLink(alias, saved.Path);
+        Check(FullBackupService.ListBackups(profile, output).Count == 1, "history ignores linked snapshot folders");
+        Directory.Delete(alias);
+        var storage = Path.GetDirectoryName(plugin)!;
+        Directory.Move(storage, storage + "-old");
+        Directory.CreateSymbolicLink(storage, storage + "-old");
+        Check(Rejected(() => service.PreviewRestore(saved.Manifest, saved.Path, default)),
+            "reject restore through a linked target directory");
+        Directory.Delete(storage);
+        Directory.Move(storage + "-old", storage);
+    }
+    var snapshot = FullBackupService.ListBackups(profile, output).Single();
+    string manifestPath = Path.Combine(saved.Path, "manifest.json");
+    string original = File.ReadAllText(manifestPath);
+    File.WriteAllText(manifestPath, "changed after opening history");
+    Check(Rejected(() => service.RemoveSnapshot(snapshot)) && File.Exists(manifestPath), "keep snapshot if manifest changed");
+    if (Directory.Exists(saved.Path))
+    {
+        File.WriteAllText(manifestPath, original);
+        service.RemoveSnapshot(snapshot);
+        Check(!Directory.Exists(saved.Path), "delete matching snapshot only");
+    }
+    var broken = service.CreateBackup(custom, default, null);
+    snapshot = FullBackupService.ListBackups(profile, output).Single();
+    File.Delete(Directory.EnumerateFiles(Path.Combine(broken.Path, "items"), "data.json", SearchOption.AllDirectories).Single());
+    Check(Rejected(() => service.RemoveSnapshot(snapshot)) && Directory.Exists(broken.Path), "preserve incomplete snapshot");
+}
+finally { Directory.Delete(root, true); }
+return failures == 0 ? 0 : 1;
+
+sealed class CancelAtEnd(CancellationTokenSource source) : IProgress<BackupProgress>
+{
+    public void Report(BackupProgress value)
+    {
+        if (value.FilesDone == value.FilesTotal) source.Cancel();
+    }
+}
+
+// Only the version labels normally supplied by the Windows executable are stubbed.
+namespace DshExternalTools
+{
+    static class Program { public const string DisplayVersion = "test"; }
+    static class DshEnvironment { public const string InstalledVersion = "test"; }
+}
