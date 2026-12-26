@@ -87,6 +87,8 @@ namespace WpfShell
                 Margin = new Thickness(0, 0, 8, 8),
                 HorizontalAlignment = HorizontalAlignment.Left
             };
+            button.SetResourceReference(FrameworkElement.StyleProperty, "ActionStyle");
+            if (primary) button.FontWeight = FontWeights.SemiBold;
             if (primary)
             {
                 button.SetResourceReference(Control.BackgroundProperty, "AccentBrush");
@@ -208,6 +210,7 @@ namespace WpfShell
                 CanUserResizeRows = false
             };
             grid.SetResourceReference(FrameworkElement.StyleProperty, "PluginGridStyle");
+            grid.SetResourceReference(DataGrid.ColumnHeaderStyleProperty, "TableHeader");
             grid.Columns.Add(TextColumn(T("状态", "Status"), "Status", 78, "Status"));
             var nameColumn = TextColumn(T("插件", "Plugin"), "Name", new DataGridLength(1, DataGridLengthUnitType.Star), "PackageName");
             nameColumn.MinWidth = 240;

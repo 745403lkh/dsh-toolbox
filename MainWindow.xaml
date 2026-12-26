@@ -334,8 +334,12 @@
                         <TextBlock x:Name="ModuleDescription" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="{DynamicResource ModuleSubtitleInset}"/>
                     </StackPanel>
                 </Grid>
-                <Border Grid.Row="1" Background="{DynamicResource ModuleSurface}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="{DynamicResource ModuleRadius}" Padding="12">
-                    <ContentControl x:Name="PageHost" />
+                <Border Grid.Row="1" Background="Transparent" Padding="0">
+                    <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                        <ContentControl.Resources>
+                            <ResourceDictionary Source="WorkspaceControls.xaml"/>
+                        </ContentControl.Resources>
+                    </ContentControl>
                 </Border>
             </Grid>
 
