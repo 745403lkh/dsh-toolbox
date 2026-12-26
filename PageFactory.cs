@@ -16,7 +16,7 @@ using DshExternalTools;
 
 namespace WpfShell
 {
-    internal static class PageFactory
+    internal static partial class PageFactory
     {
         private static Brush Ink => (Brush)Application.Current.FindResource("InkBrush");
         private static Brush Muted => (Brush)Application.Current.FindResource("MutedBrush");
@@ -1692,6 +1692,8 @@ namespace WpfShell
                 });
             };
 
+            WireSessionDrag(leftList, rightList, move, copy);
+            WireSessionDrag(rightList, leftList, move, copy);
             delete.Click += delegate
             {
                 SessionEditWorkspace from = fromWorkspace();
@@ -1742,7 +1744,7 @@ namespace WpfShell
             if (PickSessionEditWorkspace(workspaces, sessionEditWsTargetId) == null) sessionEditWsTargetId = null;
 
             StackPanel body = new StackPanel();
-            body.Children.Add(Hint(T("点卡片选源；把一个卡片拖到另一个卡片上 = 选源+目标；右键卡片可设为源 / 目标、复制工作区、删除。", "Click a card to pick the source; drag a card onto another to pick source + target; right-click a card to set source / target, copy the workspace or delete it.")));
+            body.Children.Add(Hint(T("单击选择，双击重命名，拖到另一张卡片选择目标。右键可收藏、迁移或重新关联目录。", "Select a card, double-click to rename, or drag to choose a target. Right-click to star, move or relink.")));
 
             WrapPanel cards = new WrapPanel { Orientation = Orientation.Horizontal };
             body.Children.Add(cards);
@@ -1946,6 +1948,7 @@ namespace WpfShell
             duplicate.Click += delegate { startDuplicate(find(sessionEditWsSourceId)); };
 
             Action updateCards = updateSelectedText;
+            var browser = new WorkspaceBrowser(body, cards, service);
             foreach (SessionEditWorkspace ws in workspaces)
             {
                 SessionEditWorkspace cardWs = ws;
@@ -1954,7 +1957,7 @@ namespace WpfShell
                 Border card = new Border
                 {
                     Width = 230,
-                    Height = 72,
+                    Height = 94,
                     Margin = new Thickness(0, 0, 10, 10),
                     Padding = new Thickness(10, 8, 10, 8),
                     BorderBrush = Line,
@@ -2002,13 +2005,6 @@ namespace WpfShell
                 var pathLabel = (TextBlock)content.Children[1];
                 if (string.IsNullOrWhiteSpace(ws.Path))
                     pathLabel.Text = T("未配置目录", "No directory configured");
-                else
-                    card.Loaded += async delegate
-                    {
-                        if (await Task.Run(() => Directory.Exists(cardWs.Path))) return;
-                        pathLabel.Text = T("目录不可访问 · ", "Unavailable · ") + cardWs.Path;
-                        pathLabel.Foreground = Brushes.DarkOrange;
-                    };
                 card.Child = content;
 
                 Point dragStart = new Point(0, 0);
@@ -2128,9 +2124,9 @@ namespace WpfShell
                 menu.Items.Add(miDuplicate);
                 menu.Items.Add(miDelete);
                 card.ContextMenu = menu;
-
-                cards.Children.Add(card);
+                browser.Register(cardWs, card, content, menu, pathLabel);
             }
+            browser.Start();
 
             return Card(body);
         }
