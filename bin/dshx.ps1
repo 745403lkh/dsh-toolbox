@@ -371,16 +371,23 @@ function Set-PluginState([string]$ProfileArg, [string]$Bundle, [bool]$Enabled, [
   }
 
   $next = if ($Enabled) { @($selected + $Bundle) } else { @($selected | Where-Object { $_ -ne $Bundle }) }
-  $backup = Backup-Manifest $profileDir $manifest.Path $manifest.Original
-  Set-SelectedBundles $manifest.doc $next
-  Write-ProfileManifest $manifest.Path $manifest.doc $manifest.Original
+  Assert-BackupDirectory $profileDir
+  $tools = [IO.Directory]::CreateDirectory((Join-Path $profileDir '.dsh-external-tools')).FullName
+  $lockPath = Join-Path $tools 'profile.lock'
+  Assert-NotLink $lockPath
+  $lease = [IO.File]::Open($lockPath, 'OpenOrCreate', 'ReadWrite', 'None')
+  try {
+    $backup = Backup-Manifest $profileDir $manifest.Path $manifest.Original
+    Set-SelectedBundles $manifest.doc $next
+    Write-ProfileManifest $manifest.Path $manifest.doc $manifest.Original
 
-  $check = Read-ProfileManifest $profileDir
-  $checkSelected = @(Get-SelectedBundles $check.doc)
-  if (($checkSelected -contains $Bundle) -ne $Enabled) {
-    Write-DshxError "写入后校验失败：$Bundle 的状态不是 $(if ($Enabled) { '启用' } else { '禁用' })。备份：$backup"
-    return 1
-  }
+    $check = Read-ProfileManifest $profileDir
+    $checkSelected = @(Get-SelectedBundles $check.doc)
+    if (($checkSelected -contains $Bundle) -ne $Enabled) {
+      Write-DshxError "写入后校验失败：$Bundle 的状态不是 $(if ($Enabled) { '启用' } else { '禁用' })。备份：$backup"
+      return 1
+    }
+  } finally { $lease.Dispose() }
 
   Add-OperationLog $profileDir ("{0} {1} changed=true force={2} pid={3}" -f $(if ($Enabled) { 'enable' } else { 'disable' }), $Bundle, $Force, $PID)
 

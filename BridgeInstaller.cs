@@ -115,6 +115,7 @@ namespace WpfShell
             {
                 string pkgPath = Path.Combine(profile, "package.json");
                 if (!File.Exists(pkgPath)) { message = "找不到 profile: " + pkgPath; return false; }
+                using var lease = DshExternalTools.ToolboxWriteLock.Profile(profile);
 
                 string original = File.ReadAllText(pkgPath, Encoding.UTF8).TrimStart('\uFEFF');
                 JsonObject root = JsonNode.Parse(original) as JsonObject;
@@ -188,6 +189,7 @@ namespace WpfShell
             {
                 string pkgPath = Path.Combine(profile, "package.json");
                 if (!File.Exists(pkgPath)) { message = "找不到 profile: " + pkgPath; return false; }
+                using var lease = DshExternalTools.ToolboxWriteLock.Profile(profile);
                 string link = Path.Combine(profile, "node_modules", PackageName);
 
                 string original = File.ReadAllText(pkgPath, Encoding.UTF8).TrimStart('\uFEFF');

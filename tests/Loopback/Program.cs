@@ -45,6 +45,18 @@ try
         JsonSerializer.Serialize(new { dsh = new { profile = new { bundles = new[] { name } } } }));
     File.WriteAllText(BridgeClient.BridgeFile, JsonSerializer.Serialize(new { name, version, pid, port, token = "test" }));
 
+    var installer = Directory.CreateDirectory(Path.Combine(root, "installer")).FullName;
+    string manifest = Path.Combine(installer, "package.json");
+    File.Copy(Path.Combine(root, "package.json"), manifest);
+    using (DshExternalTools.ToolboxWriteLock.Profile(installer))
+    {
+        Check(!BridgeInstaller.Uninstall(installer, out _) && BridgeInstaller.IsInstalled(installer) &&
+            !Directory.EnumerateFiles(installer, "*.bak-toolbox-*").Any(), "bridge removal respects the profile lock");
+        Check(!BridgeInstaller.Install(installer, out _) && !Directory.Exists(Path.Combine(installer, "node_modules")),
+            "bridge installation defers before creating a link or backup");
+    }
+    Check(BridgeInstaller.Uninstall(installer, out _) && !BridgeInstaller.IsInstalled(installer),
+        "bridge removal succeeds after the profile writer finishes");
     var probe = BridgeProbe.CheckAsync(root);
     var headers = await Reply(new { ok = true, name, version, pid });
     Check(await probe == BridgeState.Running, "matching bridge is online");

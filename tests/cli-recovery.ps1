@@ -13,6 +13,13 @@ $good = '{"dsh":{"profile":{"bundles":[]}},"dependencies":{"extra":"1"},"stamp":
 [IO.File]::WriteAllText($manifest, $good)
 $status = & pwsh -NoProfile -File $cli status --profile $root --json | ConvertFrom-Json
 Check-Result ($status.toolVersion -ceq $version) 'CLI version follows package'
+$tools = [IO.Directory]::CreateDirectory((Join-Path $root '.dsh-external-tools')).FullName
+$lease = [IO.File]::Open((Join-Path $tools 'profile.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+try {
+    $output = & pwsh -NoProfile -File $cli enable extra --profile $root --json
+    Check-Result ($LASTEXITCODE -ne 0 -and ($output | ConvertFrom-Json).ok -eq $false -and
+        [IO.File]::ReadAllText($manifest) -ceq $good -and !(Test-Path (Join-Path $tools 'backups'))) 'CLI defers to another profile writer before taking a backup'
+} finally { $lease.Dispose() }
 $result = & pwsh -NoProfile -File $cli enable extra --profile $root --json | ConvertFrom-Json
 Check-Result ($result.changed -and [IO.File]::ReadAllText($result.backupPath) -ceq $good) 'backup contains original data'
 $raw = [IO.File]::ReadAllText($manifest)
