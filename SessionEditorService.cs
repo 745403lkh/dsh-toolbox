@@ -18,6 +18,8 @@ namespace WpfShell
         public string Title;
         public int SessionCount;
 
+        public string ShortDisplay => (string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileName(Path) : Title) + "  ·  " + SessionCount;
+
         public string Display
         {
             get

@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## 1.5.0 · 本地开发版 / Unreleased
+
+- [界面精修与入口说明 / UI guide](docs/UI-1.5.0.md)
+- 新增折叠导航、主题预览、插件详情侧栏、会话阅读模式、备份分区、诊断卡片、日志着色和 Web 进程管理。沿用 1.4.1 桥接协议。
+- Compact navigation, theme previews, plugin inspector, session reader, backup tabs, diagnostic cards, log highlighting and local Web controls. Uses bridge 1.4.1.
+
 ## 1.4.1 · 本地开发版 / Unreleased
 
 - 工作区迁移与回收站、启动配置及在线设置、诊断修复和定时备份。新增深色主题、缩放、快捷搜索及悬浮窗交互优化。

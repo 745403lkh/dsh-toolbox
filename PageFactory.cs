@@ -142,7 +142,7 @@ namespace WpfShell
         private static string pluginQuery = "";
         private static int pluginScope;
         private static string lastPlugin;
-        private static bool browseSessions = true;
+        private static bool browseSessions { get => DisplayOptions.Reading; set => DisplayOptions.Reading = value; }
 
         private static void SearchShortcut(FrameworkElement page, TextBox box)
         {
@@ -247,6 +247,14 @@ namespace WpfShell
             grid.Columns[0].MinWidth = 78;
             grid.Columns[2].MinWidth = 80;
             grid.Columns[3].MinWidth = 85;
+            for (int i = 0; i < grid.Columns.Count; i++)
+            {
+                if (i != 1 && i < DisplayOptions.ColumnWidths.Length && DisplayOptions.ColumnWidths[i] is >= 78 and <= 360)
+                    grid.Columns[i].Width = DisplayOptions.ColumnWidths[i];
+            }
+            grid.PreviewMouseLeftButtonUp += delegate {
+                DisplayOptions.ColumnWidths = grid.Columns.Select(c => c.ActualWidth).ToArray();
+            };
             grid.BorderThickness = new Thickness(0);
             grid.SetResourceReference(DataGrid.RowBackgroundProperty, "SurfaceBrush");
             grid.Resources[SystemColors.HighlightBrushKey] = Application.Current.FindResource("RowSelection");
@@ -296,6 +304,9 @@ namespace WpfShell
                 inspector.Children.Clear();
                 var rows = SelectedRows(grid);
                 bottomActions.IsEnabled = rows.Count > 0;
+                bottomActions.Children[0].IsEnabled = rows.Any(r => !r.Bundle.Protected && !r.Bundle.Self && !r.Bundle.Enabled);
+                bottomActions.Children[1].IsEnabled = rows.Any(r => !r.Bundle.Protected && !r.Bundle.Self && r.Bundle.Enabled);
+                bottomActions.Children[3].IsEnabled = rows.Count == 1 && !string.IsNullOrWhiteSpace(rows[0].Bundle.PackagePath);
                 bottomHint.Text = T($"已选 {rows.Count} 项", $"{rows.Count} selected");
                 if (rows.Count != 1)
                 {
@@ -308,8 +319,13 @@ namespace WpfShell
                 lastPlugin = row.PackageName;
                 inspector.Children.Add(Heading(row.Name));
                 inspector.Children.Add(Hint(row.Status + "  ·  " + row.Notes));
-                inspector.Children.Add(Btn(T("检查此插件", "Check update"), async delegate { await CheckSelectedUpdate(controller, grid, refresh); }));
-                inspector.Children.Add(Btn(T("更新此插件", "Update plugin"), delegate { UpdateSelected(controller, grid, refresh); }));
+                if (IsNpmUpdatable(row.Bundle))
+                {
+                    inspector.Children.Add(Btn(T("检查此插件", "Check update"), async delegate { await CheckSelectedUpdate(controller, grid, refresh); }));
+                    inspector.Children.Add(Btn(T("更新此插件", "Update plugin"), delegate { UpdateSelected(controller, grid, refresh); }));
+                }
+                else if (row.Bundle.Builtin || row.Bundle.Official)
+                    inspector.Children.Add(Hint(T("此组件随 DSH 更新。", "This component is updated with DSH.")));
                 inspector.Children.Add(new TextBlock { Text = BuildPluginDetails(row.Bundle), Foreground = Ink, TextWrapping = TextWrapping.Wrap, LineHeight = 21 });
             }
             grid.SelectionChanged += delegate { Inspect(); };
@@ -422,7 +438,7 @@ namespace WpfShell
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Background = (Brush)Application.Current.FindResource("PageBrush")
             };
-            window.Resources[typeof(Button)] = window.FindResource("ActionStyle");
+            Theme.StyleDialog(window);
             Grid root = new Grid { Margin = new Thickness(16) };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition());
@@ -624,6 +640,7 @@ namespace WpfShell
             string original = File.ReadAllText(store.ManifestPath);
             var dialog = new Window { Title = T("DSH 启动配置", "DSH startup profile"), Owner = Application.Current.MainWindow,
                 Width = 760, Height = 610, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            Theme.StyleDialog(dialog);
             var panel = new DockPanel { Margin = new Thickness(16) };
             var file = Hint(store.ManifestPath + T("\n仅编辑本地 package.json。内容可能包含敏感信息。", "\nLocal package.json only. May contain sensitive information."));
             DockPanel.SetDock(file, Dock.Top);
@@ -982,6 +999,7 @@ namespace WpfShell
                     var changeList = preview.Changed.Select(path => "~ " + path).Concat(preview.Added.Select(path => "+ " + path)).ToArray();
                     if (changeList.Length == 0) { MessageBox.Show(T("文件已一致，无需恢复。", "Files already match.")); return; }
                     var dialog = new Window { Title = T("核对恢复内容", "Review restore"), Width = 700, Height = 430, Owner = Window.GetWindow(page), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                    Theme.StyleDialog(dialog);
                     var panel = new DockPanel { Margin = new Thickness(16) };
                     var title = Heading(T($"覆盖 {preview.Changed.Count()} · 新增 {preview.Added.Count()} · 相同 {preview.Unchanged}", $"Replace {preview.Changed.Count()} · Add {preview.Added.Count()} · Unchanged {preview.Unchanged}"));
                     DockPanel.SetDock(title, Dock.Top);
@@ -1274,7 +1292,7 @@ namespace WpfShell
             TextBox content = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("Consolas"), FontSize = 11, Height = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), BorderBrush = Line };
             ListBox findings = new ListBox { Height = 120, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), BorderBrush = Line };
             List<LogFinding> results = new List<LogFinding>();
-            List<string> paths = ManifestStore.FindLogFiles(controller.Store == null ? null : controller.Store.ProfileDir) ?? new List<string>();
+            List<string> paths = controller.Store == null ? new List<string>() : ManifestStore.FindLogFiles(controller.Store.ProfileDir);
             foreach (string path in paths) files.Items.Add(path);
             string[] tail = Array.Empty<string>();
             var severity = new ComboBox { ItemsSource = new[] { T("所有级别", "All levels"), "ERROR", "WARN", "INFO", "DEBUG" },
@@ -1332,7 +1350,7 @@ namespace WpfShell
             else
             {
                 files.IsEnabled = false;
-                page.Children.Add(Hint(T("未找到日志文件。启动 DSH 后可刷新列表或打开日志目录。", "No logs found. Start DSH and refresh, or open the log folder.")));
+
             }
             toolbar.Children.Add(files);
             toolbar.Children.Add(severity);
@@ -1355,8 +1373,31 @@ namespace WpfShell
             toolbar.Children.Add(Btn(T("复制脱敏预览", "Copy redacted preview"), delegate { if (!string.IsNullOrEmpty(content.Text)) Clipboard.SetText(DiagnosticPrivacy.Redact(content.Text)); }));
             toolbar.Children.Add(Btn(T("打开日志目录", "Open log folder"), delegate { controller.OpenLogFolder(files.SelectedItem as string); }));
             page.Children.Add(toolbar);
+            if (files.Items.Count == 0)
+            {
+                var empty = new StackPanel();
+                empty.Children.Add(Heading(T("等待日志文件", "Waiting for logs")));
+                empty.Children.Add(Hint(T("启动 DSH 并重现问题，随后刷新列表。", "Start DSH, reproduce the problem and refresh the list.")));
+                empty.Children.Add(Btn(T("刷新列表","Refresh logs"), refresh, true));
+                empty.Children.Add(Btn(T("打开日志目录","Open log folder"), delegate { controller.OpenLogFolder(null); }));
+                page.Children.Remove(toolbar);
+                page.Children.Add(Card(empty));
+                return page;
+            }
             page.Children.Add(Hint(T("预览文件末尾 2 MiB 内的最近 2000 行。", "Preview shows up to 2,000 lines from the last 2 MiB.")));
             var previewGrid = new Grid();
+            var monitor = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+            DateTime observed = DateTime.MinValue;
+            monitor.Tick += delegate
+            {
+                if (!loadingTail.IsCompleted || follow.IsChecked != true || files.SelectedItem is not string path) return;
+                var modified = File.GetLastWriteTimeUtc(path);
+                if (modified == observed) return;
+                observed = modified;
+                loadingTail = LoadTail();
+            };
+            page.Loaded += delegate { monitor.Start(); };
+            page.Unloaded += delegate { monitor.Stop(); request++; };
             previewGrid.Children.Add(content);
             previewGrid.Children.Add(logView);
             page.Children.Add(Card(previewGrid));
@@ -1657,6 +1698,7 @@ namespace WpfShell
             {
                 var dialog = new Window { Title = T("会话回收站", "Deleted sessions"), Width = 620, Height = 400,
                     Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                Theme.StyleDialog(dialog);
                 var panel = new DockPanel { Margin = new Thickness(16) };
                 var list = new ListBox();
                 var restore = Btn(T("恢复到原工作区", "Restore to original workspace"), async delegate
@@ -1693,6 +1735,7 @@ namespace WpfShell
             {
                 var dialog = new Window { Title = T("工作区操作历史", "Workspace history"), Width = 600, Height = 400,
                     Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                Theme.StyleDialog(dialog);
                 var panel = new DockPanel { Margin = new Thickness(16) };
                 var list = new ListBox();
                 var undo = Btn(T("撤销重命名", "Undo rename"), delegate
@@ -1782,13 +1825,34 @@ namespace WpfShell
             right.Children.Add(rightCount);
             Grid.SetColumn(right, 2);
             panes.Children.Add(right);
-            var workspaceList = new ListBox { ItemsSource = workspaces, DisplayMemberPath = "Display", SelectedItem = initLeft,
+            var workspaceList = new ListBox { ItemsSource = workspaces, DisplayMemberPath = "ShortDisplay", SelectedItem = initLeft,
                 Margin = new Thickness(0,0,10,0), VerticalAlignment = VerticalAlignment.Top, Height = 340 };
             panes.ColumnDefinitions.Insert(0, new ColumnDefinition { Width = new GridLength(0) });
+            void Split(double share)
+            {
+                DisplayOptions.LeftShare = Math.Clamp(share, .32, .68);
+                panes.ColumnDefinitions[1].Width = new GridLength(DisplayOptions.LeftShare, GridUnitType.Star);
+                panes.ColumnDefinitions[3].Width = new GridLength(1 - DisplayOptions.LeftShare, GridUnitType.Star);
+            }
+            Split(DisplayOptions.LeftShare);
+            var splitter = new GridSplitter { Width = 4, HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Stretch, Background = Line, ShowsPreview = true,
+                ResizeDirection = GridResizeDirection.Columns, ResizeBehavior = GridResizeBehavior.PreviousAndNext,
+                ToolTip = T("拖动调整宽度，双击均分", "Drag to resize. Double-click to reset.") };
+            Grid.SetColumn(splitter, 2);
+            panes.Children.Add(splitter);
+            splitter.DragCompleted += delegate {
+                double first = panes.ColumnDefinitions[1].ActualWidth;
+                double total = first + panes.ColumnDefinitions[3].ActualWidth;
+                if (total > 0) Split(first / total);
+            };
+            splitter.MouseDoubleClick += delegate { Split(.5); };
             Grid.SetColumn(left, 1);
             Grid.SetColumn(right, 3);
             panes.Children.Add(workspaceList);
             ScrollViewer.SetHorizontalScrollBarVisibility(workspaceList, ScrollBarVisibility.Disabled);
+            workspaceList.SetBinding(ToolTipService.ToolTipProperty, new System.Windows.Data.Binding("SelectedItem.Display") { Source = workspaceList });
+            workspaceList.Margin = new Thickness(0,6,10,0);
             workspaceList.SelectionChanged += delegate { if (workspaceList.SelectedItem != null) leftCombo.SelectedItem = workspaceList.SelectedItem; };
             leftCombo.SelectionChanged += delegate { workspaceList.SelectedItem = leftCombo.SelectedItem; };
             body.Children.Add(panes);
@@ -1824,6 +1888,15 @@ namespace WpfShell
             var search = new TextBox { Width = 146, Height = 30, VerticalAlignment = VerticalAlignment.Top, Padding = new Thickness(5), Margin = new Thickness(6,0,12,0) };
             var since = new DatePicker { Width = 116, Height = 30, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.White, Foreground = Brushes.Black };
             var until = new DatePicker { Width = 116, Height = 30, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.White, Foreground = Brushes.Black };
+            foreach (var picker in new[] { since, until })
+            {
+                picker.Language = System.Windows.Markup.XmlLanguage.GetLanguage(L.IsEnglish ? "en-US" : "zh-CN");
+                picker.Resources[SystemColors.WindowBrushKey] = Brushes.White;
+                picker.Resources[SystemColors.WindowTextBrushKey] = Brushes.Black;
+                picker.Resources[SystemColors.ControlTextBrushKey] = Brushes.Black;
+                picker.Resources[SystemColors.ControlBrushKey] = Brushes.WhiteSmoke;
+                picker.ToolTip = picker == since ? T("起始日期", "Start date") : T("截止日期", "End date");
+            }
             filters.Children.Add(Hint(T("标题或 ID", "Title or ID")));
             filters.Children.Add(search);
             filters.Children.Add(Hint(T("修改时间", "Modified")));
@@ -2002,6 +2075,14 @@ namespace WpfShell
             actions.Children.Add(preview);
             SearchShortcut(body, search);
             var mode = Btn("", delegate { });
+            mode.MinWidth = 76;
+            delete.SetResourceReference(Control.BackgroundProperty, "SurfaceBrush");
+            delete.Foreground = Danger;
+            var controls = setBusy;
+            setBusy = busy => {
+                controls(busy);
+                filters.IsEnabled = panes.IsEnabled = preview.IsEnabled = !busy;
+            };
             filters.Children.Insert(0, mode);
             void ArrangePanes()
             {
@@ -2010,19 +2091,35 @@ namespace WpfShell
                 panes.ColumnDefinitions[0].Width = new GridLength(wide ? 196 : 0);
                 leftCombo.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
                 reader.Margin = new Thickness(0,wide ? 6 : 36,0,0);
-                double height = Math.Clamp((Window.GetWindow(body)?.ActualHeight ?? body.ActualHeight) - 430, 180, 570);
+                double height = Math.Clamp((Window.GetWindow(body)?.ActualHeight ?? 720) - 442, 172, 650);
                 reader.Height = leftList.Height = rightList.Height = workspaceList.Height = height;
             }
-            panes.SizeChanged += delegate { ArrangePanes(); };
-            body.Loaded += delegate { ArrangePanes(); };
+            Window parent = null;
+            void ResizePanes(object sender, SizeChangedEventArgs e) => ArrangePanes();
+            panes.SizeChanged += ResizePanes;
+            body.Loaded += delegate
+            {
+                parent = Window.GetWindow(body);
+                if (parent != null) parent.SizeChanged += ResizePanes;
+                ArrangePanes();
+            };
+            body.Unloaded += delegate
+            {
+                if (parent != null) parent.SizeChanged -= ResizePanes;
+                reading++;
+            };
             void SetMode()
             {
                 mode.Content = browseSessions ? T("双栏整理", "Organize") : T("阅读模式", "Read");
                 right.Visibility = copy.Visibility = move.Visibility = browseSessions ? Visibility.Collapsed : Visibility.Visible;
                 reader.Visibility = browseSessions ? Visibility.Visible : Visibility.Collapsed;
                 ArrangePanes();
-                rightList.UnselectAll();
-                sessionEditActiveSide = 0;
+                if (browseSessions && sessionEditActiveSide != 0)
+                {
+                    rightList.UnselectAll();
+                    sessionEditActiveSide = 0;
+                    sessionEditSelected.Clear();
+                }
                 ReadSelection();
             }
             mode.Click += delegate { browseSessions = !browseSessions; SetMode(); };
@@ -2043,6 +2140,7 @@ namespace WpfShell
                 var panel = new DockPanel { Margin = new Thickness(16) };
                 var dialog = new Window { Title = item.Title ?? item.Id, Width = 740, Height = 560,
                     Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+                Theme.StyleDialog(dialog);
                 var export = Btn(T("导出…", "Export…"), delegate { });
                 var tools = Btn(T("查看工具事件", "Tool events"), async delegate
                 {
@@ -2120,7 +2218,7 @@ namespace WpfShell
                     {
                         setBusy(false);
                         if (lastError != null) MessageBox.Show(T("部分或全部复制失败：", "Some copies failed: ") + lastError, T("复制失败", "Copy failed"), MessageBoxButton.OK, MessageBoxImage.Error);
-                        else MessageBox.Show(T("已复制 " + copied + " 个会话。", "Copied " + copied + " sessions."), T("复制完成", "Copy complete"));
+                        else MainWindow.Notify(T("已复制 " + copied + " 个会话。", "Copied " + copied + " sessions."));
                         if (leftCombo.SelectedItem is SessionEditWorkspace) sessionEditSourceId = (leftCombo.SelectedItem as SessionEditWorkspace).Id;
                         if (rightCombo.SelectedItem is SessionEditWorkspace) sessionEditTargetId = (rightCombo.SelectedItem as SessionEditWorkspace).Id;
                         sessionEditSelected = new HashSet<string>();
@@ -2157,7 +2255,7 @@ namespace WpfShell
                     {
                         setBusy(false);
                         if (lastError != null) MessageBox.Show(T("部分或全部移动失败：", "Some moves failed: ") + lastError, T("移动失败", "Move failed"), MessageBoxButton.OK, MessageBoxImage.Error);
-                        else MessageBox.Show(T("已移动 " + movedCount + " 个会话。", "Moved " + movedCount + " sessions."), T("移动完成", "Move complete"));
+                        else MainWindow.Notify(T("已移动 " + movedCount + " 个会话。", "Moved " + movedCount + " sessions."));
                         if (leftCombo.SelectedItem is SessionEditWorkspace) sessionEditSourceId = (leftCombo.SelectedItem as SessionEditWorkspace).Id;
                         if (rightCombo.SelectedItem is SessionEditWorkspace) sessionEditTargetId = (rightCombo.SelectedItem as SessionEditWorkspace).Id;
                         sessionEditSelected = new HashSet<string>();
@@ -2193,7 +2291,7 @@ namespace WpfShell
                     {
                         setBusy(false);
                         if (lastError != null) MessageBox.Show(T("部分或全部删除失败：", "Some deletes failed: ") + lastError, T("删除失败", "Delete failed"), MessageBoxButton.OK, MessageBoxImage.Error);
-                        else MessageBox.Show(T("已删除 " + deleted + " 个会话（移入备份目录）。", "Deleted " + deleted + " session(s) (moved to the backup folder)."), T("删除完成", "Delete complete"));
+                        else MainWindow.Notify(T("已删除 " + deleted + " 个会话（移入备份目录）。", "Deleted " + deleted + " session(s) (moved to the backup folder)."));
                         if (leftCombo.SelectedItem is SessionEditWorkspace) sessionEditSourceId = (leftCombo.SelectedItem as SessionEditWorkspace).Id;
                         if (rightCombo.SelectedItem is SessionEditWorkspace) sessionEditTargetId = (rightCombo.SelectedItem as SessionEditWorkspace).Id;
                         sessionEditSelected = new HashSet<string>();
@@ -2258,6 +2356,7 @@ namespace WpfShell
                     Owner = Application.Current.MainWindow, SizeToContent = SizeToContent.Height,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
                 };
+                Theme.StyleDialog(dialog);
                 var panel = new StackPanel { Margin = new Thickness(18) };
                 var input = new TextBox { Text = ws.Title, Margin = new Thickness(0, 12, 0, 12), Padding = new Thickness(6) };
                 panel.Children.Add(Hint(T("仅修改显示名称，目录和会话保持不变。", "Only the display name changes. Files and sessions stay in place.")));
@@ -2630,6 +2729,7 @@ namespace WpfShell
                 Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                 FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI")
             };
+            Theme.StyleDialog(dialog);
             if (Application.Current != null && Application.Current.MainWindow != null)
                 dialog.Owner = Application.Current.MainWindow;
 
@@ -2809,7 +2909,7 @@ namespace WpfShell
         private static System.Net.Http.HttpClient CreateNpmHttpClient()
         {
             var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.4.1"); } catch { }
+            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.5.0"); } catch { }
             return client;
         }
 

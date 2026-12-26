@@ -36,7 +36,7 @@ namespace WpfShell
 
         internal static void Load()
         {
-            var selected = ThemeKind.BA;
+            var selected = ThemeKind.Whale;
             try
             {
                 if (File.Exists(FilePath))
@@ -129,7 +129,7 @@ namespace WpfShell
 
         internal static void StyleDialog(Window window)
         {
-            if (Current != ThemeKind.Whale && Current != ThemeKind.Dark) return;
+            window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
             window.SetResourceReference(Window.BackgroundProperty, "PageBrush");
             window.SetResourceReference(Window.ForegroundProperty, "InkBrush");
             window.Resources[typeof(Button)] = window.FindResource("ActionStyle");

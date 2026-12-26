@@ -21,6 +21,7 @@ namespace WpfShell
         {
             InitializeComponent();
             DisplayOptions.Restore(this);
+            if (DisplayOptions.CompactRail) ToggleRail(null, null);
             RecentTools.AddHandler(Button.ClickEvent, new RoutedEventHandler((_, e) =>
             {
                 if (e.Source is Button b && b.Tag is string id) OpenModule(id);
@@ -150,6 +151,7 @@ namespace WpfShell
         private void ToggleRail(object sender, RoutedEventArgs e)
         {
             bool compact = FullRail.Visibility == Visibility.Visible;
+            DisplayOptions.CompactRail = compact;
             FullRail.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             NarrowRail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             RailWidth.Width = new GridLength(compact ? 64 : 220);
@@ -236,7 +238,10 @@ namespace WpfShell
             {
                 string title;
                 string description;
-                PageHost.Content = PageFactory.Create(id, controller, delegate { OpenModule(id); }, out title, out description);
+                PageHost.Content = PageFactory.Create(id, controller, delegate { if (activeId == id) OpenModule(id); }, out title, out description);
+                if (SystemParameters.ClientAreaAnimation && PageHost.IsLoaded)
+                    PageHost.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(.78, 1, TimeSpan.FromMilliseconds(130))
+                        { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
                 ModuleIcon.SetResourceReference(Image.SourceProperty, "TitleIcon." + id);
                 ModuleTitle.Text = title;
                 ModuleDescription.Text = description;
@@ -308,6 +313,21 @@ namespace WpfShell
         }
 
         private DispatcherTimer bridgeTimer;
+
+        private DispatcherTimer noticeTimer;
+        internal static void Notify(string text)
+        {
+            if (Application.Current.MainWindow is not MainWindow window) return;
+            window.NoticeText.Text = text;
+            window.Notice.Visibility = Visibility.Visible;
+            if (window.noticeTimer == null)
+            {
+                window.noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
+                window.noticeTimer.Tick += delegate { window.Notice.Visibility = Visibility.Collapsed; window.noticeTimer.Stop(); };
+            }
+            window.noticeTimer.Stop();
+            window.noticeTimer.Start();
+        }
 
         private SettingsWindow settingsWindow;
 
@@ -394,6 +414,7 @@ namespace WpfShell
             {
                 HomeView.Visibility = Visibility.Visible;
                 ModuleView.Visibility = Visibility.Collapsed;
+                RenderRecent();
                 SetActive("home");
                 RefreshHome();
             }

@@ -4,7 +4,7 @@
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
-> **Local build 1.4.1** · The download above still points to the published 1.4.0 release. See the [1.4.1 guide](docs/RELEASE-1.4.1.md). Live settings require the matching 1.4.1 bridge and a DSH restart.
+> **Local build 1.5.0** · [Interface guide](docs/UI-1.5.0.md) · The download above still points to the published 1.4.0 release. See the [1.4.1 guide](docs/RELEASE-1.4.1.md). Live settings require the matching 1.4.1 bridge and a DSH restart.
 
 ## Quick start
 
@@ -17,7 +17,7 @@ DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness
 
 ## Preview
 
-Switch themes in **Settings → Toolbox theme**.
+Switch themes in **Settings → Appearance → Toolbox theme**.
 
 ![DeepSeek Whale](docs/preview-en.png)
 
@@ -92,7 +92,7 @@ What it can do:
 
 ## EXE interface
 
-Choose Blue Archive, Classic, Minecraft or DeepSeek Whale in **Settings → Toolbox theme**. The app remembers your choice locally. Right-click the home page to set or remove a wallpaper.
+Choose Blue Archive, Classic, Minecraft, DeepSeek Whale, Dark or Follow Windows in **Settings → Appearance → Toolbox theme**. The app remembers your choice locally. Right-click the home page to set or remove a wallpaper.
 
 - **Plugin control**: all bundles, filterable, double-click to toggle; shows display names (package id in the tooltip), with **Details / Update plugin / Open folder** at the bottom. Updates use the npm registry and back up `package.json` first; local links and official built-in bundles do not use npm updates.
 - **Safe mode**: keep only the core bundles to determine whether a plugin prevents DSH from starting; also contains patch reset and process actions.
