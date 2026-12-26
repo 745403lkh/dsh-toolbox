@@ -48,7 +48,7 @@ namespace WpfShell
             palette["WideVisibility"] = mc || whale ? Visibility.Visible : Visibility.Collapsed;
             palette["BridgeMargin"] = new Thickness(0, 14, whale ? 155 : 24, 0);
             palette["HeaderMargin"] = new Thickness(104, 0, whale ? 350 : 0, 0);
-            palette["CardSymbolSize"] = whale ? 30d : 48d;
+            palette["CardSymbolSize"] = whale ? 28d : 36d;
             palette["CardSymbolBox"] = whale ? new Thickness(8) : new Thickness(0,0,9,0);
             palette["CardSymbolFill"] = whale ? new SolidColorBrush(Color.FromRgb(231,241,255)) : Brushes.Transparent;
             palette["CardSymbolEdge"] = new Thickness(0,0,mc ? 1 : 0,0);
@@ -58,8 +58,8 @@ namespace WpfShell
             palette["PillRadius"] = new CornerRadius(mc ? 0 : 12);
             palette["ModuleIconInset"] = new Thickness(mc ? 2 : 14, 0, 0, 0);
             palette["ActiveNavInk"] = whale ? Brushes.White : palette[mc ? "NavInk" : "AccentInkBrush"];
-            palette["CardTitleSize"] = mc || whale ? 16d : 14d;
-            palette["CardDescriptionSize"] = mc || whale ? 12d : 11d;
+            palette["CardTitleSize"] = 15d;
+            palette["CardDescriptionSize"] = 12d;
             palette["BridgeSurface"] = mc ? palette["TileBrush"] : new SolidColorBrush(Color.FromRgb(234, 244, 255));
             if (!mc && !whale)
             {

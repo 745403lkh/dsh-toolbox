@@ -19,8 +19,8 @@
     <Thickness x:Key="ModuleTitleInset">40,1,8,2</Thickness>
     <Thickness x:Key="ModuleSubtitleInset">40,4,0,0</Thickness>
     <Style x:Key="NavImage" TargetType="Image">
-        <Setter Property="Width" Value="28"/>
-        <Setter Property="Height" Value="28"/>
+        <Setter Property="Width" Value="21"/>
+        <Setter Property="Height" Value="21"/>
         <Setter Property="Margin" Value="0,0,12,0"/>
         <Setter Property="RenderOptions.BitmapScalingMode" Value="NearestNeighbor"/>
     </Style>
@@ -67,16 +67,18 @@
         <Setter Property="Foreground" Value="{StaticResource NavInk}"/>
         <Setter Property="Background" Value="#454F3D2E"/>
         <Setter Property="BorderBrush" Value="#211B16"/>
-        <Setter Property="FontSize" Value="15"/>
         <Setter Property="HorizontalContentAlignment" Value="Left"/>
-        <Setter Property="Height" Value="43"/>
         <Setter Property="Padding" Value="12,2"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Margin" Value="0,1"/>
+        <Setter Property="FontSize" Value="14"/>
     </Style>
     <Style x:Key="CardButtonStyle" TargetType="Button" BasedOn="{StaticResource ActionStyle}">
-        <Setter Property="Margin" Value="0,0,9,10"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-        <Setter Property="Padding" Value="11,7"/>
-        <Setter Property="MinHeight" Value="116"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Padding" Value="14,12"/>
+        <Setter Property="Margin" Value="0,0,10,10"/>
+        <Setter Property="MinHeight" Value="104"/>
     </Style>
     <Style x:Key="PanelCard" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource TileBrush}"/>

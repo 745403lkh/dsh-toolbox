@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource AppTitle}"
         Icon="app.ico"
-        Width="1100" Height="680"
-        MinWidth="1100" MinHeight="680"
+        Width="1140" Height="740" UseLayoutRounding="True"
+        MinWidth="1000" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         Foreground="{DynamicResource InkBrush}" FontFamily="Microsoft YaHei UI, Segoe UI"
         Background="{DynamicResource PageBrush}">
@@ -20,8 +20,27 @@
             <Image x:Name="LightB" Source="icons/UITex_BGPoliLight_4.png" Stretch="UniformToFill" Opacity=".5"/>
         </Grid>
         <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Bottom" Margin="10,0,10,10">
+                <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,8,6,6" />
+                <UniformGrid Columns="2">
+                <Button Height="33" Margin="3,0" Click="Settings_Click" AutomationProperties.Name="{DynamicResource SettingsLabel}">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Visibility="{DynamicResource IconVisibility}" Source="{DynamicResource Icon.settings}" Width="20" Height="20" Margin="0,0,6,0"/>
+                        <TextBlock VerticalAlignment="Center" Text="{DynamicResource SettingsLabel}"/>
+                    </StackPanel>
+                </Button>
+                <Button Height="33" Margin="3,0" Click="Exit_Click" AutomationProperties.Name="{DynamicResource ExitLabel}">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Visibility="{DynamicResource IconVisibility}" Source="{DynamicResource Icon.exit}" Width="20" Height="20" Margin="0,0,6,0"/>
+                        <TextBlock VerticalAlignment="Center" Text="{DynamicResource ExitLabel}"/>
+                    </StackPanel>
+                </Button>
+                </UniformGrid>
+                <TextBlock x:Name="FooterDsh" FontSize="11" Foreground="{DynamicResource FooterInk}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <StackPanel x:Name="Navigation" Margin="12,6,12,5">
+            <StackPanel x:Name="Navigation" Margin="12,6,12,0">
                 <StackPanel Orientation="Horizontal" Margin="8,12,0,14" Visibility="{DynamicResource ClassicVisibility}">
                     <Border Width="34" Height="34" CornerRadius="8" ClipToBounds="True" Background="White">
                         <Image Source="app-256.png" Stretch="UniformToFill" />
@@ -39,12 +58,18 @@
                     <Image Source="icons/mc-cube.png" Width="32" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                     <TextBlock Text="{DynamicResource AppTitle}" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="#FFF8E7" Margin="9,0,0,0"/>
                 </StackPanel>
-                <Image Visibility="{DynamicResource BAVisibility}" Source="icons/brand.png" Height="76" Margin="0,0,0,6" AutomationProperties.Name="{DynamicResource AppTitle}"/>
-                <Button Height="30" Margin="0,0,0,4" Click="Search_Click" Content="{DynamicResource QuickSearch}" />
+                <Image Visibility="{DynamicResource BAVisibility}" Source="icons/brand.png" Height="57" Margin="0,0,0,6" AutomationProperties.Name="{DynamicResource AppTitle}"/>
+                <Button Height="34" Margin="0,0,0,6" Click="Search_Click" HorizontalContentAlignment="Stretch" Padding="10,2" AutomationProperties.Name="{DynamicResource QuickSearch}">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="Ctrl+K" Opacity=".72" FontSize="11" VerticalAlignment="Center"/>
+                        <Path DockPanel.Dock="Left" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" Data="M12,7 A5,5 0 1 1 2,7 A5,5 0 1 1 12,7 M11,11 L16,16" Margin="0,0,9,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="{DynamicResource SearchTools}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                </Button>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="home" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.overview}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHome}" /></StackPanel>
                 </Button>
-                <TextBlock Text="{DynamicResource ManageGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Margin="10,6,0,2"/>
+                <TextBlock Text="{DynamicResource ManageGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Opacity=".72" Margin="10,6,0,2"/>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="plugin" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.plugin}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavPlugin}" /></StackPanel>
                 </Button>
@@ -60,7 +85,7 @@
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="hud" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.hud}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHud}" /></StackPanel>
                 </Button>
-                <TextBlock Text="{DynamicResource RepairGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Margin="10,6,0,2"/>
+                <TextBlock Text="{DynamicResource RepairGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Opacity=".72" Margin="10,6,0,2"/>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="diagnose" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.diagnose}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavDiagnose}" /></StackPanel>
                 </Button>
@@ -77,24 +102,9 @@
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.install}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavInstall}" /></StackPanel>
                 </Button>
 
-                <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,8,6,6" />
-                <Button Height="30" Margin="0,0,0,3" Click="Settings_Click" AutomationProperties.Name="{DynamicResource SettingsLabel}">
-                    <StackPanel Orientation="Horizontal">
-                        <Image Visibility="{DynamicResource IconVisibility}" Source="{DynamicResource Icon.settings}" Width="20" Height="20" Margin="0,0,6,0"/>
-                        <TextBlock VerticalAlignment="Center" Text="{DynamicResource SettingsLabel}"/>
-                    </StackPanel>
-                </Button>
-                <Button Height="30" Margin="0,0,0,3" Click="Exit_Click" AutomationProperties.Name="{DynamicResource ExitLabel}">
-                    <StackPanel Orientation="Horizontal">
-                        <Image Visibility="{DynamicResource IconVisibility}" Source="{DynamicResource Icon.exit}" Width="20" Height="20" Margin="0,0,6,0"/>
-                        <TextBlock VerticalAlignment="Center" Text="{DynamicResource ExitLabel}"/>
-                    </StackPanel>
-                </Button>
-                <TextBlock Text="{DynamicResource FooterVersion}" FontSize="10" Foreground="{DynamicResource FooterInk}" Margin="10,4" />
-                <TextBlock x:Name="FooterProfile" Text="" FontSize="9" Foreground="{DynamicResource FooterInk}" Margin="10,2,10,0" TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="FooterDsh" Text="" FontSize="9" Foreground="{DynamicResource FooterInk}" Margin="10,0,10,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             </ScrollViewer>
+            </DockPanel>
         </Border>
 
         <Grid Grid.Column="1">
@@ -107,15 +117,15 @@
                 <Image x:Name="WallpaperImage" Grid.RowSpan="3" Stretch="UniformToFill" Visibility="Collapsed" Panel.ZIndex="-2" IsHitTestVisible="False" />
                 <Border x:Name="WallpaperVeil" Grid.RowSpan="3" Background="#A6F6F8FB" Visibility="Collapsed" Panel.ZIndex="-1" IsHitTestVisible="False" />
 
-                <TextBlock Visibility="{DynamicResource WhaleVisibility}" Text="{DynamicResource MCOverview}" FontSize="27" FontWeight="Bold"/>
-                <Grid Grid.Row="1" Visibility="{DynamicResource WhaleVisibility}" Height="134" Margin="0,12,9,10">
+                <TextBlock Visibility="{DynamicResource WhaleVisibility}" Text="{DynamicResource MCOverview}" FontSize="25" FontWeight="Bold"/>
+                <Grid Grid.Row="1" Visibility="{DynamicResource WhaleVisibility}" Height="128" Margin="0,12,10,10">
                     <Border CornerRadius="18">
                         <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E3F1FF" Offset="0"/><GradientStop Color="#BBDCFF" Offset="1"/></LinearGradientBrush></Border.Background>
                     </Border>
                     <Grid Margin="12,0"><Path Fill="#55FFFFFF" Stretch="Fill" Height="24" VerticalAlignment="Bottom" Data="M0,12 Q100,-5 200,12 T400,12 T600,12 T800,12 V30 H0Z"/>
                         <Path Fill="#4490C8FF" Stretch="Fill" Height="20" VerticalAlignment="Bottom" Data="M0,15 Q100,0 200,15 T400,15 T600,15 T800,15 V28 H0Z"/></Grid>
-                    <Image Source="icons/whale.png" Height="158" HorizontalAlignment="Right" Margin="0,-21,10,-3" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <UniformGrid Rows="1" Margin="12,22,265,26">
+                    <Image Source="icons/whale.png" Height="149" HorizontalAlignment="Right" Margin="0,-21,10,-3" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <UniformGrid Rows="1" Margin="12,22,214,26">
                         <Border BorderBrush="#ACCDF8" BorderThickness="0,0,1,0">
                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                 <TextBlock Text="{DynamicResource StatDsh}" FontSize="15" FontWeight="SemiBold" Foreground="#405980"/>
@@ -151,7 +161,7 @@
                     </StackPanel>
                 </Grid>
 
-                <Border Grid.Row="1" Visibility="{DynamicResource MCVisibility}" Margin="0,14,9,12" Background="{DynamicResource SlateBrush}" BorderBrush="#25231F" BorderThickness="2">
+                <Border Grid.Row="1" Visibility="{DynamicResource MCVisibility}" Margin="0,14,10,12" Background="{DynamicResource SlateBrush}" BorderBrush="#25231F" BorderThickness="2">
                     <UniformGrid Rows="1" Margin="0,12" TextElement.Foreground="#FFF9ED">
                         <Border BorderBrush="#827F71" BorderThickness="0" Padding="20,0">
                             <StackPanel Orientation="Horizontal">
@@ -182,7 +192,7 @@
                         </Border>
                     </UniformGrid>
                 </Border>
-                <Grid Visibility="{DynamicResource StandardVisibility}" x:Name="StatsGrid" Grid.Row="1" Margin="0,14,0,12">
+                <Grid Visibility="{DynamicResource StandardVisibility}" x:Name="StatsGrid" Grid.Row="1" Margin="0,14,10,12">
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
                     <Border Grid.Column="0" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,6,0">
                         <StackPanel><TextBlock Text="{DynamicResource StatDsh}" FontSize="12" Foreground="{DynamicResource MutedBrush}" /><TextBlock x:Name="StatDshValue" Text="—" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0" /></StackPanel>
@@ -195,14 +205,14 @@
                     </Border>
                 </Grid>
 
-                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ScrollViewer x:Name="HomeToolsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <Button x:Name="HealthAction" Tag="diagnose" Click="Module_Click" Margin="0,2,8,10"
-                                HorizontalContentAlignment="Stretch" Padding="12,6" MinHeight="36">
+                        <Button x:Name="HealthAction" Tag="diagnose" Click="Module_Click" Margin="0,3,10,16"
+                                HorizontalContentAlignment="Stretch" Padding="16,10" MinHeight="50">
                             <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="→" FontSize="16" VerticalAlignment="Center"/>
-                                <Ellipse x:Name="HealthDot" Width="9" Height="9" Margin="0,0,10,0" Fill="#8292A9"/>
-                                <TextBlock x:Name="HealthText" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                                <TextBlock DockPanel.Dock="Right" Text="{DynamicResource ViewDiagnosis}" FontSize="13" VerticalAlignment="Center"/>
+                                <Ellipse x:Name="HealthDot" Width="10" Height="10" Margin="0,0,12,0" Fill="#8292A9"/>
+                                <TextBlock x:Name="HealthText" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
                             </DockPanel>
                         </Button>
                         <TextBlock Visibility="{DynamicResource WideVisibility}" Text="{DynamicResource MCTools}" FontSize="19" FontWeight="Bold" Margin="0,4,0,12"/>
@@ -211,8 +221,20 @@
                                 <Border.RenderTransform><SkewTransform AngleX="-10"/></Border.RenderTransform>
                             </Border>
                             <TextBlock Margin="16,3,22,3" Text="{DynamicResource Tools}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource HeadingBrush}" /></Grid>
-                        <TextBlock Visibility="{DynamicResource StandardVisibility}" Text="{DynamicResource ToolsHint}" FontSize="11" Foreground="{DynamicResource MutedBrush}" Margin="0,4,0,10" />
-                        <UniformGrid Columns="3" Rows="4">
+                        <UniformGrid x:Name="HomeTools" Columns="3" Rows="2" Margin="0,5,0,0">
+                            <Button Style="{DynamicResource CardButtonStyle}" Tag="sessionedit" Click="Module_Click">
+                                <DockPanel>
+                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
+                                        <Image Source="{DynamicResource Icon.sessionedit}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
+                                    </Border>
+                                    <StackPanel VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{DynamicResource Icon.sessionedit}" Visibility="{DynamicResource StandardVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{DynamicResource CardSessionEditTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
+                                    </StackPanel>
+                                    <TextBlock Text="{DynamicResource CardSessionEditDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
+                                </DockPanel>
+                            </Button>
                             <Button Style="{DynamicResource CardButtonStyle}" Tag="plugin" Click="Module_Click" AutomationProperties.Name="{DynamicResource CardPluginTitle}">
                                 <DockPanel>
                                     <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
@@ -220,23 +242,10 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.plugin}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <Image Source="{DynamicResource Icon.plugin}" Visibility="{DynamicResource StandardVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
                                         <TextBlock Text="{DynamicResource CardPluginTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
                                     </StackPanel>
                                     <TextBlock Text="{DynamicResource CardPluginDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
-                                </DockPanel>
-                            </Button>
-                            <Button Style="{DynamicResource CardButtonStyle}" Tag="safety" Click="Module_Click">
-                                <DockPanel>
-                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.safety}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.safety}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardSafetyTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardSafetyDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
                                 </DockPanel>
                             </Button>
                             <Button Style="{DynamicResource CardButtonStyle}" Tag="backup" Click="Module_Click">
@@ -246,36 +255,23 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.backup}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <Image Source="{DynamicResource Icon.backup}" Visibility="{DynamicResource StandardVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
                                         <TextBlock Text="{DynamicResource CardBackupTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
                                     </StackPanel>
                                     <TextBlock Text="{DynamicResource CardBackupDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
                                 </DockPanel>
                             </Button>
-                            <Button Style="{DynamicResource CardButtonStyle}" Tag="web" Click="Module_Click">
+                            <Button Style="{DynamicResource CardButtonStyle}" Tag="safety" Click="Module_Click">
                                 <DockPanel>
                                     <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.web}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
+                                        <Image Source="{DynamicResource Icon.safety}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.web}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardWebTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
+                                        <Image Source="{DynamicResource Icon.safety}" Visibility="{DynamicResource StandardVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{DynamicResource CardSafetyTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
                                     </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardWebDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
-                                </DockPanel>
-                            </Button>
-                            <Button Style="{DynamicResource CardButtonStyle}" Tag="diagnose" Click="Module_Click">
-                                <DockPanel>
-                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.diagnose}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.diagnose}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardDiagnoseTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardDiagnoseDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
+                                    <TextBlock Text="{DynamicResource CardSafetyDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
                                 </DockPanel>
                             </Button>
                             <Button Style="{DynamicResource CardButtonStyle}" Tag="log" Click="Module_Click">
@@ -285,79 +281,31 @@
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.log}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <Image Source="{DynamicResource Icon.log}" Visibility="{DynamicResource StandardVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
                                         <TextBlock Text="{DynamicResource CardLogTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
                                     </StackPanel>
                                     <TextBlock Text="{DynamicResource CardLogDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
                                 </DockPanel>
                             </Button>
-                            <Button Style="{DynamicResource CardButtonStyle}" Tag="repair" Click="Module_Click">
+                            <Button Style="{DynamicResource CardButtonStyle}" Click="HudCard_Click" ToolTip="{DynamicResource OpenHud}" AutomationProperties.Name="{DynamicResource CardHudTitle}">
                                 <DockPanel>
-                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.repair}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.repair}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardRepairTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardRepairDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
-                                </DockPanel>
-                            </Button>
-                            <Button Style="{DynamicResource CardButtonStyle}" Tag="sessionedit" Click="Module_Click">
-                                <DockPanel>
-                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.sessionedit}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.sessionedit}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardSessionEditTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardSessionEditDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
-                                </DockPanel>
-                            </Button>
-                            <Button Style="{DynamicResource CardButtonStyle}" Tag="install" Click="Module_Click">
-                                <DockPanel>
-                                    <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.install}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
-                                    </Border>
-                                    <StackPanel VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.install}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardInstallTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
-                                    </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardInstallDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
-                                </DockPanel>
-                            </Button>
-                            <Grid Margin="0,0,8,8">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0" Style="{DynamicResource CardButtonStyle}" Margin="0" Click="HudCard_Click" ToolTip="打开悬浮窗" AutomationProperties.Name="打开悬浮窗">
-                                    <DockPanel>
                                     <Border Visibility="{DynamicResource WideVisibility}" Background="{DynamicResource CardSymbolFill}" CornerRadius="10" BorderBrush="#B9B1A4" BorderThickness="{DynamicResource CardSymbolEdge}" Padding="{DynamicResource CardSymbolBox}" Margin="0,0,10,0" VerticalAlignment="Center">
                                         <Image Source="{DynamicResource Icon.hud}" Width="{DynamicResource CardSymbolSize}" Height="{DynamicResource CardSymbolSize}"/>
                                     </Border>
                                     <StackPanel VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal">
-                                        <Image Source="{DynamicResource Icon.hud}" Visibility="{DynamicResource BAVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
-                                        <TextBlock Text="{DynamicResource CardHudTitle}" TextWrapping="Wrap" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" />
+                                        <Image Source="{DynamicResource Icon.hud}" Visibility="{DynamicResource StandardVisibility}" Width="26" Height="26" Margin="0,0,8,0"/>
+                                        <TextBlock Text="{DynamicResource CardHudTitle}" VerticalAlignment="Center" FontSize="{DynamicResource CardTitleSize}" FontWeight="SemiBold" />
                                     </StackPanel>
-                                    <TextBlock Text="{DynamicResource CardHudDesc}" FontWeight="Normal" FontSize="{DynamicResource CardDescriptionSize}" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
+                                    <TextBlock Text="{DynamicResource CardHudDesc}" FontSize="{DynamicResource CardDescriptionSize}" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,7,0,0" /></StackPanel>
                                 </DockPanel>
-                                </Button>
-                                <Button Grid.Column="1" Style="{DynamicResource CardButtonStyle}" Margin="4,0,0,0" Width="52" Padding="0" Tag="hud" Click="Module_Click"
-                                        HorizontalContentAlignment="Center" VerticalContentAlignment="Center" ToolTip="悬浮窗设置" AutomationProperties.Name="悬浮窗设置">
-                                    <StackPanel HorizontalAlignment="Center">
-                                        <Image Source="{DynamicResource Icon.settings}" Width="25" Height="25" Visibility="{DynamicResource IconVisibility}"/>
-                                        <TextBlock Visibility="{DynamicResource ClassicVisibility}" Text="⚙" FontSize="19" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" />
-                                        <TextBlock Text="{DynamicResource SettingsLabel}" FontSize="9" FontWeight="Normal" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,3,0,0" />
-                                    </StackPanel>
-                                </Button>
-                            </Grid>
+                            </Button>
                         </UniformGrid>
+                        <DockPanel Margin="2,10,10,0">
+                            <Button DockPanel.Dock="Right" Content="{DynamicResource OpenProfile}" Click="Profile_Click" Padding="12,5" Margin="14,0,0,0"/>
+                            <TextBlock Text="{DynamicResource ProfileLabel}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,10,0"/>
+                            <TextBlock x:Name="FooterProfile" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+                        </DockPanel>
                     </StackPanel>
                 </ScrollViewer>
             </Grid>

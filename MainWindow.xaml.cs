@@ -27,6 +27,14 @@ namespace WpfShell
                 if (!e.IsRepeat) ShowCommands();
             };
             ApplyTheme();
+            ((FrameworkElement)Content).SizeChanged += (sender, e) =>
+            {
+                double rowHeight = Math.Clamp(Math.Floor((e.NewSize.Height - 265) / 11), 29, 36);
+                foreach (UIElement element in Navigation.Children)
+                    if (element is Button button && button.Tag is string) button.Height = rowHeight;
+                double cardHeight = Math.Clamp((e.NewSize.Height - 410) / 2, 88, 116);
+                foreach (Button card in HomeTools.Children) card.MinHeight = cardHeight;
+            };
             MainForm.SuppressStartupDialogs = true;
             controller = new MainForm();
             ApplyWallpaper();
@@ -70,9 +78,11 @@ namespace WpfShell
 
         private void RefreshHome()
         {
+            FooterProfile.Text = L.IsEnglish ? "Profile not found" : "未找到配置目录";
+            FooterDsh.Text = "DSH: " + (DshEnvironment.InstalledVersion ?? "—");
             int request = ++healthRequest;
             HealthDot.Fill = Brushes.SlateGray;
-            HealthText.Text = L.IsEnglish ? "Profile unavailable · Open diagnostics" : "配置不可用 · 打开诊断";
+            HealthText.Text = L.IsEnglish ? "Profile unavailable" : "配置不可用";
             try
             {
                 controller.RefreshState();
@@ -88,8 +98,7 @@ namespace WpfShell
                 StatDshValue.Text = L.IsEnglish ? snapshot.DshProcessCount.ToString() : snapshot.DshProcessCount + " 个";
                 StatBackupValue.Text = L.IsEnglish ? snapshot.BackupCount.ToString() : snapshot.BackupCount + " 份";
                 StatSafetyValue.Text = snapshot.SafeMode ? S("StatSafeOn") : S("StatNormal");
-                FooterProfile.Text = "profile: " + (controller.Store == null ? "—" : controller.Store.ProfileDir);
-                FooterDsh.Text = "DSH: " + (DshEnvironment.InstalledVersion ?? "—");
+                if (controller.Store != null) FooterProfile.Text = controller.Store.ProfileDir;
                 if (controller.Store != null) _ = CheckHealth(controller.Store, request);
             }
             catch
@@ -110,16 +119,22 @@ namespace WpfShell
                 if (request != healthRequest) return;
                 HealthDot.Fill = summary.Errors > 0 ? Brushes.Crimson : summary.Warnings > 0 ? Brushes.DarkOrange : Brushes.SeaGreen;
                 HealthText.Text = L.IsEnglish
-                    ? $"{summary.Errors} errors · {summary.Warnings} warnings    View diagnostics"
-                    : $"{summary.Errors} 个错误 · {summary.Warnings} 个警告    查看诊断";
+                    ? $"{summary.Errors} error{(summary.Errors == 1 ? "" : "s")} · {summary.Warnings} warning{(summary.Warnings == 1 ? "" : "s")}"
+                    : $"{summary.Errors} 个错误 · {summary.Warnings} 个警告";
             }
             catch
             {
-                if (request == healthRequest) HealthText.Text = L.IsEnglish ? "Check failed · Retry in diagnostics" : "检查未完成 · 打开诊断重试";
+                if (request == healthRequest) HealthText.Text = L.IsEnglish ? "Check failed · Retry in diagnostics" : "检查未完成，请重试";
             }
         }
 
         internal void NavigateToTool(string id) => OpenModule(id);
+
+        private void Profile_Click(object sender, RoutedEventArgs e)
+        {
+            if (controller.Store == null) OpenModule("repair");
+            else controller.OpenFolder(controller.Store.ProfileDir);
+        }
 
         private void SetActive(string id)
         {
@@ -146,6 +161,7 @@ namespace WpfShell
             PageHost.Content = null;
             ModuleView.Visibility = Visibility.Collapsed;
             HomeView.Visibility = Visibility.Visible;
+            HomeToolsScroll.ScrollToTop();
             controller.ShowHome();
             SetActive("home");
             RefreshHome();

@@ -112,10 +112,9 @@ namespace WpfShell
                     Dot(7,25,1.5,white);
                     break;
                 case "sessionedit":
-                    Shape("M5 4H19L27 12V28H5Z", white);
-                    Shape("M19 4V12H27Z", blue, 1.5);
-                    Shape("M10 17H19 M10 21H19 M10 25H16");
-                    Shape("M23 18L29 24 23 30 17 24Z", gold, 1.5);
+                    Shape("M3 6H12L16 10H28V25H3Z", blue);
+                    Shape("M9 14H30V26H23L18 30V26H9Z", white);
+                    Shape("M14 20H16 M19 20H21 M24 20H26", null, 1.8);
                     break;
                 case "install":
                     Shape("M3 19H29V28H3Z",white);
