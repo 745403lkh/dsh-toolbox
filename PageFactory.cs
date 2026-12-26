@@ -26,6 +26,7 @@ namespace WpfShell
         private static readonly Brush Success = new SolidColorBrush(Color.FromRgb(22, 128, 60));
 
         private static int sessionEditTab;
+        internal static void SelectSessionTab(bool workspace) => sessionEditTab = workspace ? 1 : 0;
         private static string sessionEditSourceId;
         private static string sessionEditTargetId;
         private static HashSet<string> sessionEditSelected = new HashSet<string>();

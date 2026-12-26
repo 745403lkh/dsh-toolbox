@@ -78,4 +78,7 @@
     <sys:String x:Key="BridgeChecking">Bridge: checking</sys:String>
     <sys:String x:Key="MCOverview">Toolbox overview</sys:String>
     <sys:String x:Key="MCTools">Tools</sys:String>
+    <sys:String x:Key="QuickSearch">Search    Ctrl+K</sys:String>
+    <sys:String x:Key="ManageGroup">Manage</sys:String>
+    <sys:String x:Key="RepairGroup">Troubleshoot</sys:String>
 </ResourceDictionary>

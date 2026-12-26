@@ -19,6 +19,13 @@ namespace WpfShell
         public MainWindow()
         {
             InitializeComponent();
+            PreviewKeyDown += (sender, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.K ||
+                    System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+                e.Handled = true;
+                if (!e.IsRepeat) ShowCommands();
+            };
             ApplyTheme();
             MainForm.SuppressStartupDialogs = true;
             controller = new MainForm();

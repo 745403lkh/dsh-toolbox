@@ -40,14 +40,16 @@
                     <TextBlock Text="{DynamicResource AppTitle}" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="#FFF8E7" Margin="9,0,0,0"/>
                 </StackPanel>
                 <Image Visibility="{DynamicResource BAVisibility}" Source="icons/brand.png" Height="76" Margin="0,0,0,6" AutomationProperties.Name="{DynamicResource AppTitle}"/>
+                <Button Height="30" Margin="0,0,0,4" Click="Search_Click" Content="{DynamicResource QuickSearch}" />
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="home" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.overview}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHome}" /></StackPanel>
                 </Button>
+                <TextBlock Text="{DynamicResource ManageGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Margin="10,6,0,2"/>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="plugin" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.plugin}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavPlugin}" /></StackPanel>
                 </Button>
-                <Button Style="{DynamicResource NavButtonStyle}" Tag="safety" Click="Nav_Click">
-                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.safety}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavSafety}" /></StackPanel>
+                <Button Style="{DynamicResource NavButtonStyle}" Tag="sessionedit" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.sessionedit}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavSessionEdit}" /></StackPanel>
                 </Button>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="backup" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.backup}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavBackup}" /></StackPanel>
@@ -55,23 +57,24 @@
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="web" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.web}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavWeb}" /></StackPanel>
                 </Button>
+                <Button Style="{DynamicResource NavButtonStyle}" Tag="hud" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.hud}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHud}" /></StackPanel>
+                </Button>
+                <TextBlock Text="{DynamicResource RepairGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Margin="10,6,0,2"/>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="diagnose" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.diagnose}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavDiagnose}" /></StackPanel>
                 </Button>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="log" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.log}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavLog}" /></StackPanel>
                 </Button>
+                <Button Style="{DynamicResource NavButtonStyle}" Tag="safety" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.safety}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavSafety}" /></StackPanel>
+                </Button>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="repair" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.repair}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavRepair}" /></StackPanel>
                 </Button>
-                <Button Style="{DynamicResource NavButtonStyle}" Tag="sessionedit" Click="Nav_Click">
-                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.sessionedit}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavSessionEdit}" /></StackPanel>
-                </Button>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="install" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.install}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavInstall}" /></StackPanel>
-                </Button>
-                <Button Style="{DynamicResource NavButtonStyle}" Tag="hud" Click="Nav_Click">
-                    <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.hud}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHud}" /></StackPanel>
                 </Button>
 
                 <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,8,6,6" />
