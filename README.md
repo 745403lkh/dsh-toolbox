@@ -1,12 +1,12 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.3.3/dsh-toolbox-1.3.3.exe) · [1.3.3 发布说明](docs/RELEASE-1.3.3.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.4.0/dsh-toolbox-1.4.0.exe) · [1.4.0 发布说明](docs/RELEASE-1.4.0.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
 ## 快速开始
 
-1. 下载并运行 `dsh-toolbox-1.3.3.exe`。首页显示 DSH 进程数、配置备份数和安全模式状态。
+1. 下载并运行 `dsh-toolbox-1.4.0.exe`。首页显示 DSH 进程数、配置备份数和安全模式状态。
 2. 打开 **一键诊断**，先查看错误、警告和处理建议。
 3. 如果 DSH 无法启动，尝试 **安全模式**。若能正常启动，回到 **插件控制** 逐个启用插件排查。
 4. 在 **备份恢复** 中选择备份范围、估算大小并创建备份。恢复备份或修复会话前请退出 DSH。
@@ -57,13 +57,13 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 
 ### 安装桥接插件
 
-悬浮窗与通知使用 [1.3.3 桥接包](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.3.3/dsh-toolbox-bridge-1.3.3.tgz)。如需从源码安装，请在对应版本的仓库根目录运行以下命令。
+悬浮窗与通知使用 [1.4.0 桥接包](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.4.0/dsh-toolbox-bridge-1.4.0.tgz)。如需从源码安装，请在对应版本的仓库根目录运行以下命令。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.3.3.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
+脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.4.0.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
 
 ## 为什么需要它
 
@@ -300,7 +300,7 @@ dsh-toolbox/
 
 - GitHub：https://github.com/745403lkh/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 发布说明：[docs/RELEASE-1.3.3.md](docs/RELEASE-1.3.3.md)
+- 发布说明：[docs/RELEASE-1.4.0.md](docs/RELEASE-1.4.0.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)
 
 ## 许可

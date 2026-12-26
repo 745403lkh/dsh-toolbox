@@ -1,101 +1,40 @@
 # 更新日志 / Changelog
 
-## [1.4.0-beta3] - 2026-12-24
-
-### 中文
-
-**会话编辑 UI**
-- 删掉顶部说明卡片
-- 左右两栏等宽等高、固定高度列表（带滚动条），不再分「源工作区 / 目标工作区」
-- 两边都是工作区下拉 + 会话列表；哪边选中了，就对该侧选中的会话操作（「复制到另一侧」「移动到另一侧」「删除选中」）
-- 左右互斥选择：选中一边会自动清掉另一边的选择
-- 保留页签、两个工作区、已选会话状态
-
-**工作区编辑 UI**
-- 改成卡片式：工作区显示成大卡片（名称 / 会话数 / 路径）
-- 点卡片 = 设源；把一个卡片拖到另一个上 = 设源 + 目标；右键菜单：设为源/目标、复制工作区、删除
-- 底部按钮：合并（源→目标）、复制会话（源→目标）、删除源工作区、复制工作区…
-- 新增「复制工作区…」：把原目录整个复制到新目录（默认 `<原目录> 副本`，可改），新建 `environment` 指向新目录 + 新工作区记录（新 id、新标题），全部会话按新 id 复制且 `cwd` 改为新目录；失败会清理半截目录/记录
-
-### English
-
-**Session editor UI**
-- Removed the top info card
-- Two equal-height panes with fixed-height scrolling lists; no more source / target wording
-- Each side is a workspace dropdown + session list; select on a side and act on it (Copy to other side / Move to other side / Delete selected)
-- Selection is exclusive: selecting on one side clears the other side
-
-**Workspace editor UI**
-- Workspaces are now cards (name / session count / path)
-- Click a card = set source; drag a card onto another = set source + target; right-click menu: set source/target, copy workspace, delete
-- Bottom buttons: Merge (source→target), Copy sessions (source→target), Delete source workspace, Copy workspace…
-- Copy workspace… fully copies the source directory to a new folder (default `<source> 副本`), creates a new environment + workspace record pointing there, and copies all sessions with new ids and cwd = new folder; failures clean up
-
-## [1.4.0-beta2] - 2026-12-24
-
-### 中文
-
-**修复**
-- 会话复制后 DSH 报 `SessionFormatError: current-generation delivery marker names the wrong Session`：复制时把 delivery-accepted 的 sessionId 以及其它引用旧会话 id 的字段一并改成新 id；写后校验，不通过则删掉副本并回滚
-- 已修复此前复制损坏的两个副本（7f218dbb…、8d9bc73e…）的 delivery 标记，原会话未受影响
-- 操作后不再重置：保留当前页签、源 / 目标工作区和已选会话
-
-**会话编辑改版**
-- 顶部 dock 页签：「会话编辑」｜「工作区编辑」
-- 会话编辑：MT 管理器式左右双栏（左源右目标）；会话列表可多选 / 全选，批量复制、移动、删除；右侧显示目标工作区的会话
-- 工作区编辑：合并到目标工作区、复制工作区（会话复制到目标）、删除工作区（连同会话，先移入备份）
-- 去掉会话区原来的「复制整个工作区」按钮（归到工作区编辑）
-- 首页「工具」补上「会话编辑」卡片（和侧栏入口一致）
-
-**DSH 0.4.0 适配**
-- 验证版本更新为 0.4.0-alpha.1（0.4.0 系列）
-- workspace.json v3：工作区路径改从 `tables.environments[defaultEnvironmentId].resources` 读取，旧的 `path` 字段回退兼容；工作区名字显示同样适配
-- 会话日志仍为 v4 格式
-
-### English
-
-**Fixes**
-- After copying a session DSH failed with `SessionFormatError: current-generation delivery marker names the wrong Session`: a copy now rewrites the delivery-accepted sessionId and every other reference to the old session id, then validates the result; on failure the copy is removed and the index rolled back
-- Repaired the two copies damaged earlier (7f218dbb…, 8d9bc73e…); the originals were untouched
-- No more reset after an edit: the active tab, source / target workspace and selected sessions are kept
-
-**Session editor redesign**
-- Top dock tabs: 会话编辑 | 工作区编辑
-- Session editor: MT Manager style dual panes (source left, target right); the session list is multi-select / select-all with batch copy, move and delete; the right pane lists the target workspace's sessions
-- Workspace editor: merge into target, copy workspace (sessions copied to target), delete workspace (its sessions go to the backup first)
-- Removed the old "copy whole workspace" button from the session area (now under workspace editor)
-- Added the Session Editor card to the home 工具 grid as well (matching the sidebar entry)
-
-**DSH 0.4.0 support**
-- Verified version is now 0.4.0-alpha.1 (0.4.0 series)
-- workspace.json v3: workspace paths are read from `tables.environments[defaultEnvironmentId].resources`, with fallback to the old `path` field; workspace titles follow the same source
-- Session logs stay at v4
-
-## [1.4.0-beta1] - 2026-12-22
+## [1.4.0] - 2026-12-26
 
 ### 中文
 
 **新工具：会话编辑**
-- 左侧栏新增「会话编辑」：选源工作区 / 会话，再下拉选目标工作区，可「复制会话」「移动会话」「删除会话」
-- 「复制整个工作区」：把源工作区的全部会话复制到目标工作区（每个会话新 id，原会话保留）
-- 复制 / 移动会改写会话头部：复制生成新 session id 并改写 id 与 cwd；移动保留 id、只改 cwd；同时更新 workspace.json 的 sessionIds
+- 左侧栏和首页「工具」都有「会话编辑」入口；顶部两个页签：「会话编辑」｜「工作区编辑」
+- 会话编辑：左右两栏等宽等高（固定高度、带滚动条），各自选工作区；会话可多选 / 全选，左右互斥选择；「复制到另一侧」「移动到另一侧」「删除选中」批量执行
+- 复制：生成新 session id，改写会话头 `id` / `cwd` 以及 delivery-accepted 的 `sessionId` 等所有指向旧会话 id 的引用（修 DSH 的 SessionFormatError），写后校验，失败删副本回滚
+- 移动：保留原 id，只改 `cwd` 并更新两边的 sessionIds
 - 删除：会话目录移入 `%LOCALAPPDATA%\dsh-toolbox\session-edits\…`（可找回），并从 sessionIds / archivedSessionIds / pinnedSessionIds 移除
-- 每次操作前自动备份 workspace.json；DSH 运行中走现有的 AllowWrite 检查
+- 工作区编辑：卡片式（名称 / 会话数 / 路径）；点卡片选源，拖到另一个上设源+目标，右键菜单；支持合并（源→目标）、复制会话（源→目标）、删除源工作区
+- 「复制工作区…」完整复制：把原目录整个复制到新目录（默认 `<原目录> 副本`，可改），新建 environment + workspace 记录指向新路径，所有会话按新 id 复制且 cwd 改为新目录
+- 每次修改前自动备份 workspace.json；DSH 运行中走 AllowWrite；操作后保留页签 / 工作区 / 选择
+- 选择会话时的「工作区」下拉显示「工作区名 · 目录」
 
-**工作区名字显示**
-- 选择会话时的「工作区」下拉显示「工作区名 · 目录」，不再只有目录（读 workspace.json 的 title）
+**DSH 0.4.0 适配**
+- 验证版本 0.4.0-alpha.1（0.4.0 系列）
+- workspace.json v3：路径从 `tables.environments[defaultEnvironmentId].resources` 读取（旧 `path` 回退兼容）；会话日志仍为 v4
 
 ### English
 
 **New tool: Session Editor**
-- New 会话编辑 page in the sidebar: pick a source workspace / session, pick a target workspace from the dropdown, then Copy session / Move session / Delete session
-- Copy whole workspace: copies every session of the source workspace into the target workspace (new id for each; the originals stay)
-- Copy / move rewrite the session header: a copy gets a new session id and a new cwd; a move keeps the id and only changes cwd; workspace.json sessionIds are updated too
-- Delete: the session folder is moved to `%LOCALAPPDATA%\dsh-toolbox\session-edits\…` (recoverable) and removed from sessionIds / archivedSessionIds / pinnedSessionIds
-- workspace.json is backed up before every change; uses the existing AllowWrite check while DSH is running
+- New 会话编辑 entry in the sidebar and the home 工具 grid; top tabs 会话编辑 | 工作区编辑
+- Session editor: two equal-height panes with fixed-height scrolling lists, each with its own workspace; multi-select / select-all, exclusive selection across panes; batch Copy to other side, Move to other side, Delete selected
+- Copy creates a new session id and rewrites the header `id` / `cwd` plus every reference to the old id (delivery-accepted `sessionId` etc.) — fixes DSH's SessionFormatError; validated after writing, rolled back on failure
+- Move keeps the id, changes `cwd` and updates both sessionIds lists
+- Delete moves the session folder to `%LOCALAPPDATA%\dsh-toolbox\session-edits\…` (recoverable) and removes it from sessionIds / archivedSessionIds / pinnedSessionIds
+- Workspace editor: cards (name / session count / path); click a card to pick the source, drag it onto another to pick source + target, right-click menu; Merge (source→target), Copy sessions (source→target), Delete source workspace
+- Copy workspace…: fully copies the source directory to a new folder (default `<source> 副本`, editable), creates a new environment + workspace pointing there, and copies all sessions with new ids and cwd = new folder
+- workspace.json is backed up before every change; AllowWrite is respected while DSH runs; tab / workspaces / selection are kept after an operation
+- The workspace dropdown in the session picker shows 工作区名 · 目录
 
-**Workspace names**
-- The workspace dropdown in the session picker now shows 工作区名 · 目录 instead of just the directory (reads title from workspace.json)
+**DSH 0.4.0 support**
+- Verified version 0.4.0-alpha.1 (0.4.0 series)
+- workspace.json v3: paths are read from `tables.environments[defaultEnvironmentId].resources` (fallback to the old `path`); session logs stay at v4
 
 ## [1.3.3] - 2026-12-21
 
