@@ -2925,7 +2925,7 @@ namespace WpfShell
         private static System.Net.Http.HttpClient CreateNpmHttpClient()
         {
             var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.5.0"); } catch { }
+            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.5.1"); } catch { }
             return client;
         }
 

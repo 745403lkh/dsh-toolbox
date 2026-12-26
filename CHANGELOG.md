@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## 1.5.1 · 本地开发版 / Unreleased
+
+- 主窗口隐藏系统标题，保留系统拖动和缩放操作。顶部可置顶、最小化、最大化或隐藏到托盘。
+- 一键诊断使用状态图标与可点击的分类筛选。快速搜索、滚动条、菜单、提示与选择控件跟随主题。
+- 设置 → 外观与布局 → 界面动效，可关闭页面过渡和按钮反馈。系统关闭动画时也会停用。
+- The main window now uses a themed caption with a pin button. Filter diagnosis by severity, and adjust motion in Appearance. Bridge 1.4.1 remains compatible.
+
 ## 1.5.0 · 本地开发版 / Unreleased
 
 - [界面精修与入口说明 / UI guide](docs/UI-1.5.0.md)
