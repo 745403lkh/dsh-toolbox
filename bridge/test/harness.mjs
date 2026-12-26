@@ -48,7 +48,14 @@ check('health without token', (await fetch(base + '/health')).status === 200);
 const healthInfo = await fetch(base + '/health').then(j);
 check('settings protocol discovery', bridge.settingsProtocol === 1 && healthInfo.settingsProtocol === 1 && !healthInfo.token);
 check('events without token is 401', (await fetch(base + '/events')).status === 401);
+// Settings clients do not consume approval events. Only polling may acquire a lease.
+const approvalRequest = { toolName: 'pwsh', command: 'rm -rf ./tmp', agent: { session: { id: 'session-test' } } };
+const requestApproval = listeners['approval/request'][0];
+const post = (route, body) => fetch(base + route, { method: 'POST', headers: h, body: JSON.stringify(body) });
+await post('/settings', { action: 'list' });
+await requestApproval(approvalRequest, async () => 'rejected');
 let ev = await fetch(base + '/events?since=0', { headers: h }).then(j);
+check('settings alone cannot claim an approval', !ev.events.some(e => e.type === 'approval'));
 check('events authorized', ev.ok === true);
 const settingsCall = (data, headers = h) => fetch(base + '/settings', {
   method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(data),
@@ -114,8 +121,6 @@ check('timeline endpoint returns the view', timelineReply.ok === true && timelin
 check('timeline endpoint needs session', (await fetch(base + '/timeline', { headers: h }).then(j)).ok === false);
 
 // Approval: the listener claims and waits; the HTTP answer resolves it.
-const ac = new AbortController();
-const approvalRequest = { toolName: 'pwsh', command: 'rm -rf ./tmp', agent: { session: { id: 'session-test' } }, signal: ac.signal };
 let nextCalled = 0;
 const pendingOutcome = listeners['approval/request'][0](approvalRequest, async () => { nextCalled++; return 'rejected'; });
 await sleep(200);
@@ -132,9 +137,25 @@ const started = Date.now();
 const delegated = await listeners['approval/request'][0]({ ...approvalRequest, toolName: 'second' }, async () => { nextCalled++; return 'rejected'; });
 check('lease delegates to next()', delegated === 'rejected' && nextCalled === 1 && Date.now() - started >= 1400);
 
-// Notifications off: /config flips the bridge to delegate approvals untouched.
+// The host can be busy or suspended past expiresAt before its timer runs.
+const late = requestApproval(approvalRequest, async () => 'rejected');
+const expired = (await fetch(base + '/events', { headers: h }).then(j)).events.at(-1);
+const now = Date.now;
+try {
+  Date.now = () => expired.expiresAt;
+  const response = await post('/approval', { id: expired.approvalId, outcome: 'allowed-once' });
+  check('expired answer refused before timer callback', response.status === 404 && await late === 'rejected');
+} finally { Date.now = now; }
+
+// Turning off notifications should release outstanding leases immediately.
+let handoffs = 0;
+const open = requestApproval(approvalRequest, async () => { handoffs++; return 'rejected'; });
+const active = (await fetch(base + '/events', { headers: h }).then(j)).events.at(-1);
 let cfg = await fetch(base + '/config', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ notifications: false }) }).then(j);
 check('config notifications off', cfg.ok === true && cfg.notifications === false);
+check('notifications off hands pending request back immediately', handoffs === 1);
+const stale = await post('/approval', { id: active.approvalId, outcome: 'allowed-once' });
+check('no late approval after handoff', stale.status === 404 && await open === 'rejected' && handoffs === 1);
 const beforeOff = nextCalled;
 const delegatedOff = await listeners['approval/request'][0]({ ...approvalRequest, toolName: 'third' }, async () => { nextCalled++; return 'rejected'; });
 check('notify off delegates immediately', delegatedOff === 'rejected' && nextCalled === beforeOff + 1);
@@ -145,6 +166,13 @@ const ac2 = new AbortController();
 const aborted = listeners['approval/request'][0]({ ...approvalRequest, signal: ac2.signal }, async () => 'rejected');
 setTimeout(() => ac2.abort(), 50);
 check('abort cancels', (await aborted) === 'cancelled');
+
+const invalidCursor = (await fetch(base + '/events', { headers: h }).then(j)).lastId;
+for (const invalid of [{ toolName: ' ' }, { agent: { session: { id: '  ' } } }, { agent: { session: { id: 42 } } }]) {
+  await requestApproval({ ...approvalRequest, ...invalid }, async () => 'rejected');
+}
+check('missing session or tool delegates without a lease',
+  (await fetch(base + '/events', { headers: h }).then(j)).lastId === invalidCursor);
 
 let calls = 0;
 try {
@@ -175,7 +203,21 @@ for (let split = payload.indexOf('你') + 1; split < payload.indexOf('你') + 7;
   check('split UTF-8 ' + split, prompts.at(-1).request.content[0].text === '你🙂');
 }
 
+for (const route of ['/send', '/approval', '/config', '/settings']) {
+  check('reject null body ' + route, (await post(route, null)).status === 400);
+}
+const cursor = (await fetch(base + '/events', { headers: h }).then(j)).lastId;
+const malformed = await fetch(base + '/config', { method: 'POST', headers: h, body: '{' });
+const invalid = await post('/config', { notifications: 'false' });
+check('bad config cannot emit events', malformed.status === 400 && invalid.status === 400 &&
+  (await fetch(base + '/events', { headers: h }).then(j)).lastId === cursor);
+const beforeLarge = prompts.length;
+const large = await post('/send', { sessionId: 'session-test', text: '你'.repeat(350000) }).catch(() => null);
+check('oversize body returns 413 without sending', large?.status === 413 && prompts.length === beforeLarge);
+
+const onDispose = requestApproval(approvalRequest, async () => 'delegated');
 for (const fn of listeners['dispose'] || []) fn();
+check('dispose returns pending approval to host', await onDispose === 'delegated');
 await sleep(100);
 check('bridge.json removed on dispose', !existsSync(stateFile));
 console.log(failures === 0 ? 'ALL PASS' : failures + ' FAILURES');

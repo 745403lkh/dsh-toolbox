@@ -42,21 +42,27 @@ const DEFAULT_LEASE_MS = 12000;
 /** A toolbox client that has not polled for this long no longer owns approvals. */
 const CLIENT_FRESH_MS = 15000;
 
-function readJson(req) {
-  return new Promise((resolve) => {
-    const chunks = [];
-    let bytes = 0;
-    req.on('data', (chunk) => {
-      bytes += chunk.length;
-      if (bytes > 1048576) { resolve({}); req.destroy(); return; }
-      chunks.push(chunk);
-    });
-    req.on('end', () => {
-      const body = Buffer.concat(chunks).toString('utf8');
-      try { resolve(body ? JSON.parse(body) : {}); } catch { resolve({}); }
-    });
-    req.on('error', () => resolve({}));
-  });
+const MAX_BODY_BYTES = 1024 * 1024;
+
+async function readJson(req, res) {
+  const chunks = [];
+  let bytes = 0;
+  // Leave the socket open on overflow so the client receives the HTTP error.
+  for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY_BYTES) {
+      req.resume();
+      sendJson(res, 413, { ok: false, error: 'body-too-large' });
+      return null;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch { }
+  sendJson(res, 400, { ok: false, error: 'invalid-json-object' });
+  return null;
 }
 
 function sendJson(res, status, value) {
@@ -90,7 +96,7 @@ export function apply(ctx, config = {}) {
   const events = [];
   const pending = new Map();
   let nextId = 1;
-  let lastClientSeen = 0;
+  let lastPoll = 0;
   let disposed = false;
   // Toolbox-side "notifications" toggle. When off the bridge does not claim
   // approval/request at all, so the desktop prompt answers as before.
@@ -237,8 +243,8 @@ export function apply(ctx, config = {}) {
     try {
       if (disposed) return delegate();
       // No toolbox listening lately: the desktop prompt answers as before.
-      const clientAge = Date.now() - lastClientSeen;
-      if (clientAge > CLIENT_FRESH_MS) { dbgLog('approval delegated: client stale age=' + clientAge); return delegate(); }
+      const clientAge = Date.now() - lastPoll;
+      if (!lastPoll || clientAge < 0 || clientAge > CLIENT_FRESH_MS) { dbgLog('approval delegated: client stale age=' + clientAge); return delegate(); }
       if (config.notifyApprovals === false) { dbgLog('approval delegated: notifyApprovals=false'); return delegate(); }
       if (!notifyEnabled) { dbgLog('approval delegated: notifications off'); return delegate(); }
 
@@ -247,7 +253,8 @@ export function apply(ctx, config = {}) {
       const toolName = typeof request?.toolName === 'string' ? request.toolName : '';
       const command = typeof request?.command === 'string' ? request.command : '';
       // Without a complete operation and a session, let the host own the prompt.
-      if (!sessionId || !toolName || !command.trim() || command.length > 32768) return delegate();
+      if (typeof sessionId !== 'string' || !sessionId.trim() || !toolName.trim() ||
+          !command.trim() || command.length > 32768) return delegate();
       const reason = textOf(request);
       const signal = request?.signal;
       dbgLog('approval claimed id=' + id + ' tool=' + toolName + ' clientAge=' + clientAge);
@@ -261,7 +268,7 @@ export function apply(ctx, config = {}) {
           try { signal?.removeEventListener?.('abort', onAbort); } catch { }
           pending.delete(id);
           if (value === undefined) {
-            dbgLog('approval lease timeout -> delegated id=' + id);
+            dbgLog('approval handed back -> delegated id=' + id);
             push({ type: 'approval-ended', approvalId: id, outcome: 'delegated' });
             delegate().then(resolve, () => resolve('rejected'));
           } else {
@@ -271,12 +278,13 @@ export function apply(ctx, config = {}) {
           }
         };
         const onAbort = () => finish('cancelled');
+        const expiresAt = Date.now() + leaseMs;
         const timer = setTimeout(() => finish(undefined), leaseMs);
         if (signal) {
           if (signal.aborted) { finish('cancelled'); return; }
           signal.addEventListener('abort', onAbort, { once: true });
         }
-        pending.set(id, { finish });
+        pending.set(id, { finish, expiresAt });
         push({
           type: 'approval',
           approvalId: id,
@@ -284,7 +292,7 @@ export function apply(ctx, config = {}) {
           toolName,
           command,
           reason,
-          expiresAt: Date.now() + leaseMs,
+          expiresAt,
         });
       });
       return outcome;
@@ -305,11 +313,11 @@ export function apply(ctx, config = {}) {
       if (req.headers['x-toolbox-token'] !== token) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
       }
-      lastClientSeen = Date.now();
 
       if (url.pathname === '/settings' && req.method === 'POST') {
         try {
-          const body = await readJson(req);
+          const body = await readJson(req, res);
+          if (!body) return;
           if (body.action !== 'list' && body.instance !== settingsInstance)
             return sendJson(res, 409, { ok: false, error: 'host-changed' });
           const [status, response] = await settingsRequest(ctx, body);
@@ -322,7 +330,9 @@ export function apply(ctx, config = {}) {
       if (url.pathname === '/events' && req.method === 'GET') {
         const since = Number(url.searchParams.get('since') || 0) || 0;
         const list = events.filter((event) => event.id > since);
-        return sendJson(res, 200, { ok: true, version: VERSION, lastId: nextId - 1, events: list });
+        sendJson(res, 200, { ok: true, version: VERSION, lastId: nextId - 1, events: list });
+        lastPoll = Date.now();
+        return;
       }
 
       if (url.pathname === '/timeline' && req.method === 'GET') {
@@ -340,14 +350,21 @@ export function apply(ctx, config = {}) {
       }
 
       if (url.pathname === '/config' && req.method === 'POST') {
-        const body = await readJson(req);
-        if (typeof body.notifications === 'boolean') notifyEnabled = body.notifications;
+        const body = await readJson(req, res);
+        if (!body) return;
+        if (typeof body.notifications !== 'boolean')
+          return sendJson(res, 400, { ok: false, error: 'notifications must be boolean' });
+        notifyEnabled = body.notifications;
+        if (!notifyEnabled) {
+          for (const entry of pending.values()) entry.finish(undefined);
+        }
         push({ type: 'config', notifications: notifyEnabled });
         return sendJson(res, 200, { ok: true, notifications: notifyEnabled });
       }
 
       if (url.pathname === '/send' && req.method === 'POST') {
-        const body = await readJson(req);
+        const body = await readJson(req, res);
+        if (!body) return;
         const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
         const text = typeof body.text === 'string' ? body.text.trim() : '';
         const mode = body.mode === 'steer' ? 'steer' : 'queue';
@@ -369,9 +386,14 @@ export function apply(ctx, config = {}) {
       }
 
       if (url.pathname === '/approval' && req.method === 'POST') {
-        const body = await readJson(req);
+        const body = await readJson(req, res);
+        if (!body) return;
         const entry = pending.get(body.id);
-        if (!entry) return sendJson(res, 404, { ok: false, error: 'not-pending' });
+        // A delayed timer (e.g. after resume) must not extend the displayed deadline.
+        if (!entry || Date.now() >= entry.expiresAt) {
+          entry?.finish(undefined);
+          return sendJson(res, 404, { ok: false, error: 'not-pending' });
+        }
         const outcome = ['allowed-once', 'rejected', 'cancelled'].includes(body.outcome) ? body.outcome : null;
         if (!outcome) return sendJson(res, 400, { ok: false, error: 'invalid outcome' });
         entry.finish(outcome);
