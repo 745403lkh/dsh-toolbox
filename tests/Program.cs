@@ -297,31 +297,31 @@ for(int i=0; i<12; ++i)
     if (!File.Exists(store.BackupManifest())) throw new Exception("Newest backup pruned");
 }
 Check(Directory.GetFiles(store.BackupDir,"package.backup-*.json").Length==10,"snapshot retention");
-var invalid = Path.Combine(store.BackupDir,"bad.json");
+var invalid = Path.Combine(store.BackupDir,"package.backup-invalid.json");
 File.WriteAllText(invalid,"{\"unrelated\":true}");
-Reject(()=>store.RestoreBackup(invalid,true),"invalid profile");
-store.EnterSafeMode(true);
-store.ExitSafeMode(true);
+Reject(()=>store.RestoreBackup(invalid,false),"invalid profile");
+store.EnterSafeMode(false);
+store.ExitSafeMode(false);
 Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"safe mode order");
 foreach (bool reproduced in new[] { true, false })
 {
-    store.EnterSafeMode(true);
+    store.EnterSafeMode(false);
     var initial = new PluginBisect(store);
     initial.Advance(null);
     Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins.Where(p => p != "two")), "bisect preserves core order");
     Reject(()=>initial.Advance(null),"reject stale bisect step");
     new PluginBisect(store).Advance(reproduced);
     Check(new PluginBisect(store).Candidates.Single() == (reproduced ? "one" : "two"), "bisect result after reload");
-    store.ExitSafeMode(true);
+    store.ExitSafeMode(false);
     Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"restore after bisect");
 }
 File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["custom","@deepseek-ai/dsh-sdk-app"]}}}""");
-store.EnterSafeMode(true);
+store.EnterSafeMode(false);
 Check(store.GetBundles(store.ReadDoc()).Single()=="@deepseek-ai/dsh-sdk-app","retain SDK profile");
-Reject(()=>store.EnterSafeMode(true),"preserve pending recovery");
-store.ExitSafeMode(true);
+Reject(()=>store.EnterSafeMode(false),"preserve pending recovery");
+store.ExitSafeMode(false);
 File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["unknown"]}}}""");
-Reject(()=>store.EnterSafeMode(true),"refuse unknown profile");
+Reject(()=>store.EnterSafeMode(false),"refuse unknown profile");
 Check(!File.Exists(store.SafeModePath) && store.GetBundles(store.ReadDoc()).Single()=="unknown","unknown profile untouched");
 string oldProfile = File.ReadAllText(package);
 File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["one","two","one"]}},"other":42}""");
