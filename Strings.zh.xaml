@@ -86,4 +86,6 @@
     <sys:String x:Key="OpenHud">打开悬浮窗</sys:String>
     <sys:String x:Key="OpenProfile">打开目录</sys:String>
     <sys:String x:Key="ProfileLabel">当前配置</sys:String>
+    <sys:String x:Key="CollapseRail">收起导航</sys:String>
+    <sys:String x:Key="ExpandRail">展开导航</sys:String>
 </ResourceDictionary>

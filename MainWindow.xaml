@@ -10,7 +10,7 @@
         Background="{DynamicResource PageBrush}">
     <Grid Background="{DynamicResource PageBrush}">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="220" />
+            <ColumnDefinition x:Name="RailWidth" Width="220" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
@@ -19,7 +19,12 @@
             <Image x:Name="LightA" Source="icons/UITex_BGPoliLight_1.png" Stretch="UniformToFill" Opacity=".2"/>
             <Image x:Name="LightB" Source="icons/UITex_BGPoliLight_4.png" Stretch="UniformToFill" Opacity=".5"/>
         </Grid>
-        <Border Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+        <Border x:Name="NarrowRail" Visibility="Collapsed" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="RailButtons" Margin="7,10"/>
+            </ScrollViewer>
+        </Border>
+        <Border x:Name="FullRail" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Bottom" Margin="10,0,10,10">
                 <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,8,6,6" />
@@ -59,6 +64,8 @@
                     <TextBlock Text="{DynamicResource AppTitle}" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="#FFF8E7" Margin="9,0,0,0"/>
                 </StackPanel>
                 <Image Visibility="{DynamicResource BAVisibility}" Source="icons/brand.png" Height="57" Margin="0,0,0,6" AutomationProperties.Name="{DynamicResource AppTitle}"/>
+                <DockPanel>
+                <Button DockPanel.Dock="Right" Content="☰" FontSize="16" Padding="0" Width="32" Height="34" Margin="5,0,0,6" Click="ToggleRail" ToolTip="{DynamicResource CollapseRail}" AutomationProperties.Name="{DynamicResource CollapseRail}"/>
                 <Button Height="34" Margin="0,0,0,6" Click="Search_Click" HorizontalContentAlignment="Stretch" Padding="10,2" AutomationProperties.Name="{DynamicResource QuickSearch}">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="Ctrl+K" Opacity=".72" FontSize="11" VerticalAlignment="Center"/>
@@ -66,6 +73,7 @@
                         <TextBlock Text="{DynamicResource SearchTools}" VerticalAlignment="Center"/>
                     </DockPanel>
                 </Button>
+                </DockPanel>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="home" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.overview}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHome}" /></StackPanel>
                 </Button>

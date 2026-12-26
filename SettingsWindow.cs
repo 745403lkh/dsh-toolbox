@@ -18,9 +18,9 @@ namespace WpfShell
         public SettingsWindow(Action onLanguageChanged = null, Action onAbout = null)
         {
             Title = (L.IsEnglish ? "DSH Toolbox · Settings" : "DSH 工具箱 · 设置");
-            Width = 480;
+            Width = 680;
             Height = 600;
-            MinWidth = 420;
+            MinWidth = 610;
             MinHeight = 380;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ShowInTaskbar = false;
@@ -64,6 +64,32 @@ namespace WpfShell
                     MessageBox.Show(this, "无法保存主题偏好：" + error.Message);
                 }
             };
+            var previews = new System.Windows.Controls.Primitives.UniformGrid { Columns = 3, Margin = new Thickness(0,4,0,8) };
+            for (int i = 0; i < themeBox.Items.Count; i++)
+            {
+                int choice = i;
+                var panel = new StackPanel();
+                var swatch = new Grid { Height = 46, Margin = new Thickness(0,0,0,5) };
+                var palette = new ResourceDictionary { Source = new Uri("Theme" +
+                    (i == (int)ThemeKind.SystemDefault ? "Classic" : ((ThemeKind)i).ToString()) + ".xaml", UriKind.Relative) };
+                swatch.Background = (Brush)palette["PageBrush"];
+                swatch.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Left, Width = 24,
+                    Background = (Brush)palette["SidebarBrush"] });
+                swatch.Children.Add(new Border { Margin = new Thickness(30,6,8,29), Background = (Brush)palette["AccentBrush"] });
+                swatch.Children.Add(new Border { Margin = new Thickness(30,21,8,6), Background = (Brush)palette["ModuleSurface"],
+                    BorderThickness = new Thickness(1), BorderBrush = (Brush)palette["LineBrush"] });
+                if (i == (int)ThemeKind.SystemDefault) swatch.Children.Add(new Border { Width = 24, Background = Brushes.MidnightBlue, HorizontalAlignment = HorizontalAlignment.Left });
+                panel.Children.Add(swatch);
+                panel.Children.Add(new TextBlock { Text = (string)themeBox.Items[i], FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center });
+                var tile = new Button { Content = panel, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Padding = new Thickness(6), Margin = new Thickness(0,0,6,6), ToolTip = themeBox.Items[i] };
+                void Mark() => tile.SetResourceReference(BorderBrushProperty, choice == themeBox.SelectedIndex ? "AccentInkBrush" : "LineBrush");
+                Mark();
+                themeBox.SelectionChanged += delegate { Mark(); };
+                tile.Click += delegate { themeBox.SelectedIndex = choice; };
+                previews.Children.Add(tile);
+            }
+            root.Children.Add(previews);
             root.Children.Add(themeBox);
             var scale = new ComboBox {
                 ItemsSource = L.IsEnglish ? new[] { "Compact · 90%", "Standard · 100%", "Large · 110%", "Large · 125%" }
@@ -76,6 +102,7 @@ namespace WpfShell
                 if (Application.Current.MainWindow is MainWindow window && scale.SelectedIndex >= 0)
                     DisplayOptions.Apply(window, scale.SelectedIndex);
             };
+            int hostStart = root.Children.Count;
             var live = new Button { Content = L.IsEnglish ? "DSH live settings · Models, permissions, MCP" : "DSH 在线设置 · 模型、权限与 MCP", Height = 34, Margin = new Thickness(0,0,0,12) };
             live.Click += delegate { new LiveSettingsWindow { Owner = this }.ShowDialog(); };
             root.Children.Add(live);
@@ -83,6 +110,7 @@ namespace WpfShell
             network.Click += delegate { NetworkOptions.ShowEditor(this); };
             root.Children.Add(network);
 
+            int notifyStart = root.Children.Count;
             root.Children.Add(Label((L.IsEnglish ? "Notifications" : "通知")));
             notifyBox = new CheckBox
             {
@@ -121,6 +149,7 @@ namespace WpfShell
                 LabelQuiet(current);
             };
             root.Children.Add(quiet);
+            int languageStart = root.Children.Count;
             root.Children.Add(Label((L.IsEnglish ? "Language" : "语言")));
             languageBox = new ComboBox
             {
@@ -175,7 +204,26 @@ namespace WpfShell
             var body = PageFactory.Card(root);
             body.Padding = new Thickness(0);
             body.Margin = new Thickness(12);
-            Content = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            var categories = new ListBox { Width = 148, Margin = new Thickness(12,12,0,12), BorderThickness = new Thickness(0),
+                ItemsSource = L.IsEnglish ? new[] { "Appearance", "DSH", "Notifications", "Language & info" }
+                    : new[] { "外观与布局", "DSH 设置", "通知与免打扰", "语言与关于" } };
+            var shell = new DockPanel();
+            shell.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
+            shell.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            DockPanel.SetDock(categories, Dock.Left);
+            shell.Children.Add(categories);
+            var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            shell.Children.Add(scroll);
+            var starts = new[] { 2, hostStart, notifyStart, languageStart, root.Children.Count };
+            categories.SelectionChanged += delegate {
+                int index = categories.SelectedIndex;
+                if (index < 0) return;
+                for (int i = 2; i < root.Children.Count; i++)
+                    root.Children[i].Visibility = i >= starts[index] && i < starts[index + 1] ? Visibility.Visible : Visibility.Collapsed;
+                scroll.ScrollToTop();
+            };
+            categories.SelectedIndex = 0;
+            Content = shell;
             loading = false;
         }
 
@@ -187,14 +235,15 @@ namespace WpfShell
 
         private static TextBlock Label(string text)
         {
-            return new TextBlock
+            var label = new TextBlock
             {
                 Text = text,
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(31, 41, 55)),
                 Margin = new Thickness(0, 0, 0, 5)
             };
+            label.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
+            return label;
         }
 
         private void SaveFlag()

@@ -28,6 +28,9 @@ namespace WpfShell
             Activated += delegate { if (Theme.RefreshSystem()) { ApplyTheme(); SetActive(activeId); } };
             PreviewKeyDown += (sender, e) =>
             {
+                if (activeId != "home" && e.Key == System.Windows.Input.Key.Escape &&
+                    !e.Handled && e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase)
+                { e.Handled = true; ShowHome(); return; }
                 if (e.Key != System.Windows.Input.Key.K ||
                     System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
                 e.Handled = true;
@@ -144,6 +147,39 @@ namespace WpfShell
             else controller.OpenFolder(controller.Store.ProfileDir);
         }
 
+        private void ToggleRail(object sender, RoutedEventArgs e)
+        {
+            bool compact = FullRail.Visibility == Visibility.Visible;
+            FullRail.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            NarrowRail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+            RailWidth.Width = new GridLength(compact ? 64 : 220);
+            SetActive(activeId);
+        }
+
+        private void RenderRail()
+        {
+            RailButtons.Children.Clear();
+            void Add(object content, string title, RoutedEventHandler handler, string id = null)
+            {
+                var b = new Button { Content = content, Tag = id, ToolTip = title, Height = 34,
+                    Padding = new Thickness(0), Margin = new Thickness(0,0,0,3) };
+                System.Windows.Automation.AutomationProperties.SetName(b, title);
+                if (id == activeId) b.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
+                b.Click += handler;
+                RailButtons.Children.Add(b);
+            }
+            Add("☰", S("ExpandRail"), ToggleRail);
+            Add("⌕", S("QuickSearch"), Search_Click);
+            foreach (var b in Navigation.Children.OfType<Button>())
+            {
+                if (b.Tag is not string id || b.Content is not StackPanel row) continue;
+                var label = row.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? id;
+                Add(new Image { Source = row.Children.OfType<Image>().First().Source, Width = 20, Height = 20 }, label, Nav_Click, id);
+            }
+            Add("⚙", S("SettingsLabel"), Settings_Click);
+            Add("⏻", S("ExitLabel"), Exit_Click);
+        }
+
         private void SetActive(string id)
         {
             activeId = id;
@@ -162,6 +198,7 @@ namespace WpfShell
                 else button.ClearValue(Control.BackgroundProperty);
                 button.SetResourceReference(Control.ForegroundProperty, active ? "ActiveNavInk" : "NavInk");
             }
+            if (NarrowRail.Visibility == Visibility.Visible) RenderRail();
         }
 
         private readonly System.Collections.Generic.List<string> recent = new();

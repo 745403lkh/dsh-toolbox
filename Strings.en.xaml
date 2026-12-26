@@ -86,4 +86,6 @@
     <sys:String x:Key="OpenHud">Open HUD</sys:String>
     <sys:String x:Key="OpenProfile">Open folder</sys:String>
     <sys:String x:Key="ProfileLabel">Profile</sys:String>
+    <sys:String x:Key="CollapseRail">Collapse navigation</sys:String>
+    <sys:String x:Key="ExpandRail">Expand navigation</sys:String>
 </ResourceDictionary>
