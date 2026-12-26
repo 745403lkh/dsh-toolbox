@@ -770,31 +770,58 @@ namespace WpfShell
             cancel.Click += delegate { if (cts != null) { cts.Cancel(); status.Text = T("正在取消…", "Cancelling…"); } };
 
             StackPanel history = new StackPanel();
+            history.Children.Add(Heading(T("备份时间线", "Backup history")));
             List<BackupManifest> manifests = FullBackupService.ListBackups(profile);
+            string lastDay = null;
             if (manifests.Count == 0) history.Children.Add(Hint(T("还没有全量备份。", "No full backups yet.")));
             foreach (BackupManifest manifest in manifests)
             {
+                bool dated = DateTimeOffset.TryParse(manifest.CreatedAt, out var created);
+                string day = dated ? created.ToLocalTime().ToString("yyyy-MM-dd") : T("日期未知", "Undated");
+                if (day != lastDay) { history.Children.Add(Heading(day, 13)); lastDay = day; }
                 Grid row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 StackPanel info = new StackPanel();
-                info.Children.Add(new TextBlock { Text = manifest.CreatedAt + " · " + manifest.Mode + " · " + manifest.ProfileDir, Foreground = Ink, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+                info.Children.Add(new TextBlock { Text = (dated ? created.ToLocalTime().ToString("HH:mm:ss") : "") + "   " + manifest.Mode + " · " + manifest.ProfileDir, Foreground = Ink, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = manifest.ProfileDir });
                 info.Children.Add(new TextBlock { Text = FormatBytes(manifest.TotalBytes) + " · " + manifest.FileCount + T(" 个文件", " files"), Foreground = Muted, FontSize = 10 });
                 StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 string backupPath = Path.Combine(service.BackupRoot, string.IsNullOrEmpty(manifest.BackupFolder) ? SafeFolderName(manifest.CreatedAt) : manifest.BackupFolder);
                 buttons.Children.Add(Btn(T("打开", "Open"), delegate { if (Directory.Exists(backupPath)) Process.Start(new ProcessStartInfo(backupPath) { UseShellExecute = true }); }));
-                buttons.Children.Add(Btn(T("恢复", "Restore"), delegate
+                buttons.Children.Add(Btn(T("预览并恢复", "Review & restore"), async delegate
                 {
                     if (cts != null) return;
-                    if (MessageBox.Show(manifest.ProfileDir + "\n" + string.Join("\n", manifest.Items.Where(i => i.Category == "workspace" || i.Category == "linked-source").Select(i => i.SourcePath)) + "\n" + T("恢复会覆盖当前的配置、会话和插件数据。建议先退出 DSH，并确认已有当前备份。继续？", "Restore overwrites current config, sessions and plugin data. Close DSH and confirm a current backup first. Continue?"), T("恢复全量备份", "Restore full backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                    cts = new CancellationTokenSource();
+                    setBusy(true);
+                    status.Text = T("正在校验备份并对比文件…", "Verifying backup and comparing files…");
+                    RestorePreview preview;
+                    try { preview = await Task.Run(() => service.PreviewRestore(manifest, backupPath, cts.Token)); }
+                    catch (OperationCanceledException) { return; }
+                    catch (Exception error) { MessageBox.Show(error.Message); return; }
+                    finally { cts.Dispose(); cts = null; setBusy(false); status.Text = ""; }
+                    if (!page.IsLoaded) return;
+                    var changeList = preview.Changed.Select(path => "~ " + path).Concat(preview.Added.Select(path => "+ " + path)).ToArray();
+                    if (changeList.Length == 0) { MessageBox.Show(T("文件已一致，无需恢复。", "Files already match.")); return; }
+                    var dialog = new Window { Title = T("核对恢复内容", "Review restore"), Width = 700, Height = 430, Owner = Window.GetWindow(page), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                    var panel = new DockPanel { Margin = new Thickness(16) };
+                    var title = Heading(T($"覆盖 {preview.Changed.Count()} · 新增 {preview.Added.Count()} · 相同 {preview.Unchanged}", $"Replace {preview.Changed.Count()} · Add {preview.Added.Count()} · Unchanged {preview.Unchanged}"));
+                    DockPanel.SetDock(title, Dock.Top);
+                    panel.Children.Add(title);
+                    var confirm = Btn(T("备份当前文件并恢复", "Back up current files and restore"), () => dialog.DialogResult = true);
+                    DockPanel.SetDock(confirm, Dock.Bottom);
+                    panel.Children.Add(confirm);
+                    panel.Children.Add(new ListBox { ItemsSource = changeList });
+                    dialog.Content = panel;
+                    if (dialog.ShowDialog() != true) return;
+                    if (ManifestStore.DshProcessCount() != 0) { MessageBox.Show(T("请退出 DSH 后恢复。", "Close DSH before restoring.")); return; }
                     cts = new CancellationTokenSource();
                     setBusy(true);
                     status.Text = T("正在恢复…", "Restoring…");
-                    Task.Run(delegate
+                    await Task.Run(delegate
                     {
                         try
                         {
-                            RestoreResult result = service.Restore(manifest, backupPath, cts.Token, progress);
+                            RestoreResult result = service.Restore(manifest, backupPath, cts.Token, progress, preview);
                             Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                             {
                                 cts = null;

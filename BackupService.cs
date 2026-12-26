@@ -116,6 +116,14 @@ namespace WpfShell
         public string SafetyPath;
     }
 
+    public sealed class RestorePreview
+    {
+        internal readonly Dictionary<string, (string Existing, string Saved)> Files = new(StringComparer.OrdinalIgnoreCase);
+        public IEnumerable<string> Added => Files.Where(x => x.Value.Existing == null).Select(x => x.Key);
+        public IEnumerable<string> Changed => Files.Where(x => x.Value.Existing != null && x.Value.Existing != x.Value.Saved).Select(x => x.Key);
+        public int Unchanged => Files.Count(x => x.Value.Existing == x.Value.Saved);
+    }
+
     public class FullBackupService
     {
         private static readonly string[] WorkspaceSkip = { ".git", "node_modules", "dist", "build", ".next", "target", ".venv", "venv", "__pycache__" };
@@ -615,7 +623,18 @@ namespace WpfShell
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
-        public RestoreResult Restore(BackupManifest manifest, string backupPath, CancellationToken token, IProgress<BackupProgress> progress)
+        public RestorePreview PreviewRestore(BackupManifest manifest, string backupPath, CancellationToken token)
+        {
+            var preview = new RestorePreview();
+            RestoreCore(manifest, backupPath, token, null, preview, true);
+            return preview;
+        }
+
+        public RestoreResult Restore(BackupManifest manifest, string backupPath, CancellationToken token, IProgress<BackupProgress> progress,
+            RestorePreview expected = null) => RestoreCore(manifest, backupPath, token, progress, expected, false);
+
+        private RestoreResult RestoreCore(BackupManifest manifest, string backupPath, CancellationToken token,
+            IProgress<BackupProgress> progress, RestorePreview expected, bool previewOnly)
         {
             token.ThrowIfCancellationRequested();
             if (!Same(Path.GetDirectoryName(Full(backupPath)), BackupRoot) ||
@@ -676,14 +695,39 @@ namespace WpfShell
                     throw new InvalidDataException("备份缺失或大小不符: " + item.Name);
             }
 
+            if (previewOnly)
+            {
+                foreach (var (target, job) in jobs)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (Directory.Exists(target)) throw new IOException("目标为目录: " + target);
+                    expected.Files.Add(target, (File.Exists(target) ? Hash(target) : null, job.hash));
+                }
+                return null;
+            }
+            if (expected != null)
+            {
+                if (jobs.Count != expected.Files.Count) throw new IOException("恢复清单已变化。");
+                foreach (var (target, job) in jobs.ToArray())
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!expected.Files.TryGetValue(target, out var reviewed) || reviewed.Saved != job.hash ||
+                        Directory.Exists(target) || reviewed.Existing != (File.Exists(target) ? Hash(target) : null))
+                        throw new IOException("文件在预览后发生变化，请重新检查: " + target);
+                    if (reviewed.Existing == reviewed.Saved) jobs.Remove(target);
+                }
+            }
             Directory.CreateDirectory(safety);
             var originals = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var (target, job) in jobs)
             {
                 token.ThrowIfCancellationRequested();
                 if (Directory.Exists(target)) throw new IOException("目标为目录: " + target);
-                if (!File.Exists(target)) continue;
-                string hash = Hash(target);
+                string hash = File.Exists(target) ? Hash(target) : null;
+                if (expected != null && (!expected.Files.TryGetValue(target, out var reviewed) ||
+                    reviewed.Existing != hash || reviewed.Saved != job.hash))
+                    throw new IOException("文件在预览后发生变化，请重新检查: " + target);
+                if (hash == null) continue;
                 Install(target, job.copy, hash);
                 originals.Add(target, hash);
             }
