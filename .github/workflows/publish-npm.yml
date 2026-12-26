@@ -1,0 +1,103 @@
+name: Verify and publish bridge to npm
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-npm.yml'
+      - 'bridge/**'
+      - 'package.json'
+      - 'BridgeClient.cs'
+      - 'WpfFunctional.csproj'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing stable GitHub Release tag to publish to npm (blank = verify only)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == '745403lkh/dsh-toolbox'
+    runs-on: ubuntu-latest
+    outputs:
+      source_sha: ${{ steps.source.outputs.sha }}
+    steps:
+      - name: Validate manually selected release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isDraft,isPrerelease --jq 'select(.isDraft == false and .isPrerelease == false) | .tagName' | grep -Fx "$RELEASE_TAG"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.release_tag != '' && format('refs/tags/{0}', inputs.release_tag) || github.sha }}
+          persist-credentials: false
+      - id: source
+        name: Record the tested commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify versions and release tag
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || (github.event_name == 'workflow_dispatch' && inputs.release_tag) || '' }}
+          IS_PRERELEASE: ${{ github.event_name == 'release' && github.event.release.prerelease || false }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs'
+          import { VERSION } from './bridge/lib/index.js'
+          const root = JSON.parse(readFileSync('package.json', 'utf8'))
+          const bridge = JSON.parse(readFileSync('bridge/package.json', 'utf8'))
+          const expected = readFileSync('BridgeClient.cs', 'utf8').match(/ExpectedVersion\s*=\s*"([^"]+)"/)?.[1]
+          const wpf = readFileSync('WpfFunctional.csproj', 'utf8').match(/<Version>([^<]+)<\/Version>/)?.[1]
+          const version = bridge.version
+          if (bridge.name !== 'dsh-toolbox-bridge' || root.private !== true) throw new Error('Unexpected package identity')
+          if (![root.version, VERSION, expected, wpf].every(v => v === version)) throw new Error('Toolbox and bridge versions differ')
+          const tag = process.env.RELEASE_TAG
+          if (tag && process.env.IS_PRERELEASE !== 'true' && (!/^\d+\.\d+\.\d+$/.test(version) || tag !== 'v' + version)) {
+            throw new Error('Stable release tag must be v' + version)
+          }
+          console.log('Verified version', version)
+          NODE
+      - name: Run bridge tests
+        run: node bridge/test/harness.mjs
+      - name: Preview package contents
+        working-directory: bridge
+        run: npm pack --dry-run --ignore-scripts
+
+  publish:
+    needs: verify
+    if: github.repository == '745403lkh/dsh-toolbox' && ((github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: npm-bridge-publish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.verify.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: Verify npm supports trusted publishing
+        run: |
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number); if (a<11 || (a===11 && (b<5 || (b===5 && c<1)))) throw new Error('npm 11.5.1+ required')" "$(npm --version)"
+      - name: Publish verified bridge using npm OIDC
+        working-directory: bridge
+        run: npm publish --access public --tag latest --ignore-scripts
