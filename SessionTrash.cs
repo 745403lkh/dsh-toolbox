@@ -7,6 +7,39 @@ namespace WpfShell
 {
     public partial class SessionEditorService
     {
+        public string[] History()
+        {
+            if (!Directory.Exists(backupRoot)) return Array.Empty<string>();
+            return Directory.EnumerateDirectories(backupRoot)
+                .Where(d => !File.GetAttributes(d).HasFlag(FileAttributes.ReparsePoint) && File.Exists(Path.Combine(d, "workspace.json")))
+                .Select(d => Path.GetFileName(d)).OrderByDescending(name => name).ToArray();
+        }
+
+        public void UndoRename(string entry)
+        {
+            if (!History().Contains(entry) || !entry.EndsWith("-rename-workspace")) throw new InvalidOperationException("没有此重命名记录。");
+            string folder = Path.Combine(backupRoot, entry);
+            var record = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "rename.json")));
+            var root = LoadIndex();
+            if (!JsonNode.DeepEquals(root, record["after"])) throw new InvalidOperationException("后续已有修改，无法撤销。");
+            string id = record["id"].GetValue<string>();
+            var previous = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "workspace.json"))).AsObject();
+            var ws = RequireWorkspace(GetWorkspacesTable(root), id);
+            ws["title"] = RequireWorkspace(GetWorkspacesTable(previous), id)["title"]?.DeepClone();
+            ws["updatedAt"] = Now();
+            BackupIndex("undo-rename");
+            SaveIndex(root);
+        }
+
+        public void PurgeDeleted(string entry)
+        {
+            if (!DeletedSessions().Contains(entry)) throw new InvalidOperationException("回收站记录不存在。");
+            string folder = Path.Combine(backupRoot, entry);
+            RejectLinkedDirectory(folder);
+            InventoryProject(folder, default);
+            DeleteTree(folder);
+        }
+
         public string[] DeletedSessions()
         {
             if (!Directory.Exists(backupRoot)) return Array.Empty<string>();
@@ -34,6 +67,23 @@ namespace WpfShell
             using var guard = new FileStream(workspaceJsonPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             var root = LoadIndex();
             var table = GetWorkspacesTable(root);
+            if (!table.ContainsKey(matches[0].Key))
+            {
+                var restored = matches[0].Value.DeepClone().AsObject();
+                restored["sessionIds"] = new JsonArray();
+                string envId = ReadString(restored, "defaultEnvironmentId");
+                if (envId.Length > 0)
+                {
+                    var env = previous["tables"]["environments"][envId];
+                    var envs = root["tables"]["environments"].AsObject();
+                    if (envs.ContainsKey(envId) && !JsonNode.DeepEquals(envs[envId], env)) throw new IOException("环境已改变。");
+                    envs[envId] = env.DeepClone();
+                }
+                string key = EncodeWorkspacePath(WorkspacePath(root, restored));
+                if (table.Any(x => EncodeWorkspacePath(WorkspacePath(root, x.Value.AsObject())) == key)) throw new IOException("路径已被占用。");
+                table[matches[0].Key] = restored;
+                root["global"]?["workspaceIds"]?.AsArray().Add(matches[0].Key);
+            }
             var ws = RequireWorkspace(table, matches[0].Key);
             string path = WorkspacePath(root, ws);
             if (string.IsNullOrEmpty(path) || path != WorkspacePath(previous, matches[0].Value.AsObject()))
@@ -46,6 +96,9 @@ namespace WpfShell
             VerifyCopiedSession(Path.Combine(stash, "session.v4.jsonl.zstd"), id);
             BackupIndex("restore-session");
             ids.Insert(0, id);
+            foreach (string flag in new[] { "pinnedSessionIds", "archivedSessionIds" })
+                if (root["global"]?[flag] is JsonArray flags && ReadStringList(previous["global"]?[flag]).Contains(id)
+                    && !ReadStringList(flags).Contains(id)) flags.Add(id);
             ws["updatedAt"] = Now();
             MoveDirectory(stash, target);
             try { SaveIndex(root); }

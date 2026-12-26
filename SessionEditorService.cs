@@ -90,7 +90,10 @@ namespace WpfShell
             if (expected.Title == title) return;
             ws["title"] = title;
             ws["updatedAt"] = Now();
-            BackupIndex("rename-workspace");
+            string history = BackupIndex("rename-workspace");
+            File.WriteAllText(Path.Combine(history, "rename.json"), new JsonObject {
+                ["id"] = expected.Id, ["title"] = title, ["after"] = root.DeepClone()
+            }.ToJsonString(IndexWriteOptions));
             SaveIndex(root);
         }
 

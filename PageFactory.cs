@@ -1347,14 +1347,49 @@ namespace WpfShell
                     try { await Task.Run(() => service.RestoreDeleted(entry)); dialog.Close(); refresh(); }
                     catch (Exception ex) { dialog.IsEnabled = true; MessageBox.Show(ex.Message); }
                 });
-                DockPanel.SetDock(restore, Dock.Bottom);
-                panel.Children.Add(restore);
+                var purge = Btn(T("永久删除", "Delete permanently"), async delegate
+                {
+                    if (list.SelectedItem is not string item || MessageBox.Show(dialog,
+                        T("永久删除此备份及会话？无法撤销。", "Permanently delete this backup and session? This cannot be undone.") + Environment.NewLine + item,
+                        dialog.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    dialog.IsEnabled = false;
+                    try { await Task.Run(() => service.PurgeDeleted(item)); list.ItemsSource = service.DeletedSessions(); }
+                    catch (Exception ex) { MessageBox.Show(ex.Message); }
+                    finally { dialog.IsEnabled = true; }
+                });
+                var actions = new WrapPanel();
+                actions.Children.Add(restore);
+                actions.Children.Add(purge);
+                DockPanel.SetDock(actions, Dock.Bottom);
+                panel.Children.Add(actions);
                 panel.Children.Add(list);
                 dialog.Content = panel;
                 try { list.ItemsSource = service.DeletedSessions(); }
                 catch (Exception ex) { MessageBox.Show(ex.Message); return; }
                 if (list.Items.Count == 0) { MessageBox.Show(T("没有已删除的会话。", "No deleted sessions.")); return; }
                 dialog.ShowDialog();
+            }));
+            dock.Children.Add(Btn(T("操作历史", "History"), delegate
+            {
+                var dialog = new Window { Title = T("工作区操作历史", "Workspace history"), Width = 600, Height = 400,
+                    Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                var panel = new DockPanel { Margin = new Thickness(16) };
+                var list = new ListBox();
+                var undo = Btn(T("撤销重命名", "Undo rename"), delegate
+                {
+                    if (list.SelectedItem is not string entry || !controller.AllowWrite()) return;
+                    try { service.UndoRename(entry); dialog.Close(); refresh(); }
+                    catch (Exception ex) { MessageBox.Show(ex.Message); }
+                });
+                undo.IsEnabled = false;
+                list.SelectionChanged += delegate { undo.IsEnabled = list.SelectedItem is string name && name.EndsWith("-rename-workspace") &&
+                    File.Exists(Path.Combine(service.BackupRoot, name, "rename.json")); };
+                DockPanel.SetDock(undo, Dock.Bottom);
+                panel.Children.Add(undo);
+                panel.Children.Add(list);
+                dialog.Content = panel;
+                try { list.ItemsSource = service.History(); dialog.ShowDialog(); }
+                catch (Exception ex) { MessageBox.Show(ex.Message); }
             }));
             page.Children.Add(new Border { Child = dock, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 8), Margin = new Thickness(0, 0, 0, 10) });
 
