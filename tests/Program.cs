@@ -54,6 +54,12 @@ using (var decoder = new Decompressor())
     var header = JsonDocument.Parse(Encoding.UTF8.GetString(decoder.Unwrap(File.ReadAllBytes(Path.Combine(newStore,"s",sessionFile)))));
     Check(header.RootElement.GetProperty("cwd").GetString()==newProject && editor.ListWorkspaces().Single().Path==newProject && File.Exists(Path.Combine(oldSession,sessionFile)), "relink preserves original and updates cwd");
 }
+editor.DeleteSession("a","s");
+var removedEntry = editor.DeletedSessions().Single();
+editor.RenameWorkspace(editor.ListWorkspaces().Single(), "After deletion");
+editor.RestoreDeleted(removedEntry);
+Check(editor.DeletedSessions().Length == 0, "restored items leave recycle bin");
+Check(editor.ListWorkspaces().Single().Title=="After deletion" && editor.ListWorkspaces().Single().SessionCount==1,"restore keeps newer workspace edits");
 string profile = Dir("profiles/a"), other = Dir("profiles/b"), backup = Dir("backups");
 string first = Dir("A/demo"), second = Dir("B/demo");
 string a = Path.Combine(first,"file.txt"), b = Path.Combine(second,"file.txt");

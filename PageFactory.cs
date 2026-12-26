@@ -1161,6 +1161,29 @@ namespace WpfShell
             StackPanel dock = new StackPanel { Orientation = Orientation.Horizontal };
             dock.Children.Add(tabSessions);
             dock.Children.Add(tabWorkspaces);
+            dock.Children.Add(Btn(T("会话回收站", "Deleted sessions"), delegate
+            {
+                var dialog = new Window { Title = T("会话回收站", "Deleted sessions"), Width = 620, Height = 400,
+                    Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                var panel = new DockPanel { Margin = new Thickness(16) };
+                var list = new ListBox();
+                var restore = Btn(T("恢复到原工作区", "Restore to original workspace"), async delegate
+                {
+                    if (list.SelectedItem is not string entry) return;
+                    if (ManifestStore.DshProcessCount() != 0) { MessageBox.Show(T("请先退出 DSH。", "Close DSH first.")); return; }
+                    dialog.IsEnabled = false;
+                    try { await Task.Run(() => service.RestoreDeleted(entry)); dialog.Close(); refresh(); }
+                    catch (Exception ex) { dialog.IsEnabled = true; MessageBox.Show(ex.Message); }
+                });
+                DockPanel.SetDock(restore, Dock.Bottom);
+                panel.Children.Add(restore);
+                panel.Children.Add(list);
+                dialog.Content = panel;
+                try { list.ItemsSource = service.DeletedSessions(); }
+                catch (Exception ex) { MessageBox.Show(ex.Message); return; }
+                if (list.Items.Count == 0) { MessageBox.Show(T("没有已删除的会话。", "No deleted sessions.")); return; }
+                dialog.ShowDialog();
+            }));
             page.Children.Add(new Border { Child = dock, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 8), Margin = new Thickness(0, 0, 0, 10) });
 
             page.Children.Add(sessionEditTab == 1

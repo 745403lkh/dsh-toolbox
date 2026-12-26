@@ -41,7 +41,7 @@ namespace WpfShell
     /// DSH home directly (sessions/&lt;encoded-workspace&gt;/&lt;id&gt;/session.v4.jsonl.zstd and
     /// storages/workspace.json); the caller decides when DSH is allowed to run.
     /// </summary>
-    public class SessionEditorService
+    public partial class SessionEditorService
     {
         private static readonly JsonSerializerOptions IndexWriteOptions = new JsonSerializerOptions
         {
