@@ -1215,6 +1215,41 @@ namespace WpfShell
             Grid.SetColumn(right, 2);
             panes.Children.Add(right);
             body.Children.Add(panes);
+            var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
+            var search = new TextBox { Width = 190, Padding = new Thickness(5), Margin = new Thickness(6,0,12,0) };
+            var since = new DatePicker { Width = 140 };
+            var until = new DatePicker { Width = 140 };
+            filters.Children.Add(Hint(T("标题或 ID", "Title or ID")));
+            filters.Children.Add(search);
+            filters.Children.Add(Hint(T("修改时间", "Modified")));
+            filters.Children.Add(since);
+            filters.Children.Add(Hint(" – "));
+            filters.Children.Add(until);
+            body.Children.Insert(0, filters);
+            foreach (var list in new[] { leftList, rightList })
+            {
+                VirtualizingPanel.SetIsVirtualizing(list, true);
+                VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
+                ScrollViewer.SetCanContentScroll(list, true);
+            }
+            bool matches(SessionConversationInfo item) =>
+                (!since.SelectedDate.HasValue || item.Modified.Date >= since.SelectedDate.Value.Date) &&
+                (!until.SelectedDate.HasValue || item.Modified.Date <= until.SelectedDate.Value.Date) &&
+                ((item.Title ?? "") + " " + item.Id).Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase);
+            void filterLists()
+            {
+                sessionEditSelected.Clear();
+                foreach (var list in new[] { leftList, rightList })
+                {
+                    list.UnselectAll();
+                    if (list.ItemsSource == null) continue;
+                    list.Items.Refresh();
+                    (list == leftList ? leftCount : rightCount).Text = list.Items.Count + T(" 个会话", " sessions");
+                }
+            }
+            search.TextChanged += delegate { filterLists(); };
+            since.SelectedDateChanged += delegate { filterLists(); };
+            until.SelectedDateChanged += delegate { filterLists(); };
 
             WrapPanel actions = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
             Button copy = Btn(T("复制到另一侧", "Copy to other side"), delegate { }, true);
@@ -1254,14 +1289,15 @@ namespace WpfShell
                         if (leftCombo.SelectedItem != ws) return;
                         if (error != null) { leftCount.Text = T("加载失败：", "Failed: ") + error; return; }
                         leftList.ItemsSource = loaded;
+                        leftList.Items.Filter = item => matches((SessionConversationInfo)item);
                         if (sessionEditActiveSide == 0 && sessionEditSourceId == ws.Id && sessionEditSelected.Count > 0)
                         {
                             guard = true;
-                            foreach (SessionConversationInfo item in loaded)
+                            foreach (SessionConversationInfo item in leftList.Items)
                                 if (sessionEditSelected.Contains(item.Id)) leftList.SelectedItems.Add(item);
                             guard = false;
                         }
-                        leftCount.Text = loaded.Count + T(" 个会话", " sessions");
+                        leftCount.Text = leftList.Items.Count + T(" 个会话", " sessions");
                     }));
                 });
             };
@@ -1282,14 +1318,15 @@ namespace WpfShell
                         if (rightCombo.SelectedItem != ws) return;
                         if (error != null) { rightCount.Text = T("加载失败：", "Failed: ") + error; return; }
                         rightList.ItemsSource = loaded;
+                        rightList.Items.Filter = item => matches((SessionConversationInfo)item);
                         if (sessionEditActiveSide == 1 && sessionEditTargetId == ws.Id && sessionEditSelected.Count > 0)
                         {
                             guard = true;
-                            foreach (SessionConversationInfo item in loaded)
+                            foreach (SessionConversationInfo item in rightList.Items)
                                 if (sessionEditSelected.Contains(item.Id)) rightList.SelectedItems.Add(item);
                             guard = false;
                         }
-                        rightCount.Text = loaded.Count + T(" 个会话", " sessions");
+                        rightCount.Text = rightList.Items.Count + T(" 个会话", " sessions");
                     }));
                 });
             };
@@ -1356,6 +1393,52 @@ namespace WpfShell
                 return list;
             };
 
+            var preview = Btn(T("预览与导出", "Preview & export"), delegate { });
+            actions.Children.Add(preview);
+            preview.Click += async delegate
+            {
+                var selection = chosen();
+                if (selection.Count != 1) { MessageBox.Show(T("请选择一个会话。", "Select one session.")); return; }
+                var item = selection[0];
+                var panel = new DockPanel { Margin = new Thickness(16) };
+                var dialog = new Window { Title = item.Title ?? item.Id, Width = 740, Height = 560,
+                    Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
+                var export = Btn(T("导出…", "Export…"), delegate { });
+                DockPanel.SetDock(export, Dock.Bottom);
+                panel.Children.Add(export);
+                var note = Hint(T("预览最近 100 条文本。Markdown 和 HTML 导出全部对话文本，JSON 包含完整事件，分享前请检查敏感信息。",
+                    "Last 100 text messages. Markdown and HTML include all chat text. JSON includes full events. Check for secrets before sharing."));
+                DockPanel.SetDock(note, Dock.Top);
+                panel.Children.Add(note);
+                var box = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+                panel.Children.Add(box);
+                export.Click += async delegate
+                {
+                    var picker = new Microsoft.Win32.SaveFileDialog { Filter = "Markdown|*.md|HTML|*.html|JSON|*.json", FileName = "conversation", AddExtension = true };
+                    if (picker.ShowDialog(dialog) != true) return;
+                    export.IsEnabled = false;
+                    try
+                    {
+                        string path = picker.FileName;
+                        string format = new[] { ".md", ".html", ".json" }[picker.FilterIndex - 1];
+                        if (!string.Equals(Path.GetExtension(path), format, StringComparison.OrdinalIgnoreCase))
+                            throw new InvalidOperationException(T("请选择匹配的扩展名。", "Choose the matching file extension."));
+                        await Task.Run(() => File.WriteAllText(path, SessionTranscript.Format(item.LogPath, format)));
+                        MessageBox.Show(T("已导出到 ", "Exported to ") + path);
+                    }
+                    catch (Exception ex) { MessageBox.Show(ex.Message); }
+                    finally { export.IsEnabled = true; }
+                };
+                preview.IsEnabled = false;
+                try
+                {
+                    var lines = await Task.Run(() => SessionRepairService.ReadRecentMessages(item.LogPath, 100));
+                    box.Text = lines.Count == 0 ? T("无可读文本。", "No readable text.") :
+                        string.Join("\n\n", lines.Select(m => m.Role + "\n" + m.Text));
+                    dialog.ShowDialog();
+                }
+                finally { preview.IsEnabled = true; }
+            };
             copy.Click += delegate
             {
                 SessionEditWorkspace from = fromWorkspace();

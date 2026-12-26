@@ -121,6 +121,18 @@ store.ExitSafeMode(true);
 Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"safe mode order");
 
 string log=Path.Combine(root,"session.v4.jsonl.zstd");
+using (var encoder = new Compressor(3))
+{
+    var transcript = """
+    {"type":"session","id":"s"}
+    {"type":"user/message","data":{"content":[{"type":"text","text":"hello <script>"}]}}
+    {"type":"tool/result","data":{"result":"test"}}
+    """;
+    File.WriteAllBytes(log,encoder.Wrap(Encoding.UTF8.GetBytes(transcript+"\n")).ToArray());
+    Check(SessionTranscript.Format(log,".html").Contains("hello &lt;script&gt;"), "HTML escapes message content");
+    Check(SessionTranscript.Format(log,".md").Contains("hello"), "Markdown message export");
+    Check(JsonDocument.Parse(SessionTranscript.Format(log,".json")).RootElement.GetArrayLength()==3, "JSON preserves tool events");
+}
 void WriteLog(string last)
 {
     using var compressor = new Compressor(3);
