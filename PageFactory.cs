@@ -544,6 +544,24 @@ namespace WpfShell
                 FontFamily = new FontFamily("Consolas"), FontSize = 14, Padding = new Thickness(8),
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
             panel.Children.Add(editor);
+            actions.Children.Add(Btn(T("语法高亮预览", "Syntax preview"), delegate
+            {
+                try
+                {
+                    var text = JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(editor.Text),
+                        new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
+                    if (text.Length > 250000) throw new InvalidOperationException(T("配置过大，请使用文本编辑。", "Too large for highlighting."));
+                    var block = new TextBlock { FontFamily = editor.FontFamily, FontSize = 14, Padding = new Thickness(12), Foreground = Brushes.Black };
+                    var tokens = new System.Text.RegularExpressions.Regex("""("(?:\\.|[^"\\])*")(?=\s*:)|"(?:\\.|[^"\\])*"|[\w.+-]+|[^"\w.+-]+""");
+                    foreach (System.Text.RegularExpressions.Match token in tokens.Matches(text))
+                        block.Inlines.Add(new Run(token.Value) { Foreground = token.Groups[1].Success ? Brushes.DarkBlue :
+                            token.Value.StartsWith('"') ? Brushes.DarkGreen : Brushes.DarkSlateGray });
+                    new Window { Owner = dialog, Title = dialog.Title, Width = 700, Height = 510, Background = Brushes.White,
+                        WindowStartupLocation = WindowStartupLocation.CenterOwner,
+                        Content = new ScrollViewer { Content = block, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto } }.ShowDialog();
+                }
+                catch (Exception error) { MessageBox.Show(dialog, error.Message); }
+            }));
             actions.Children.Add(Btn(T("校验并预览", "Validate & preview"), delegate
             {
                 try
@@ -1102,7 +1120,7 @@ namespace WpfShell
             query.TextChanged += delegate { FilterLog(); };
             severity.SelectionChanged += delegate { FilterLog(); };
             int request = 0;
-            files.SelectionChanged += async delegate
+            async Task LoadTail()
             {
                 int current = ++request;
                 if (files.SelectedItem is not string path) return;
@@ -1113,7 +1131,9 @@ namespace WpfShell
                     if (current == request) { tail = preview; FilterLog(); }
                 }
                 catch (Exception error) { if (current == request) content.Text = error.Message; }
-            };
+            }
+            Task loadingTail = Task.CompletedTask;
+            files.SelectionChanged += delegate { loadingTail = LoadTail(); };
 
             WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal };
             if (files.Items.Count > 0) files.SelectedIndex = 0;
@@ -1145,13 +1165,15 @@ namespace WpfShell
             page.Children.Add(Card(content));
             page.Children.Add(Heading(T("分析", "Analysis"), 13));
             page.Children.Add(Card(findings));
-            findings.MouseDoubleClick += delegate
+            findings.MouseDoubleClick += async delegate
             {
                 if (findings.SelectedIndex < 0 || findings.SelectedIndex >= results.Count) return;
                 LogFinding finding = results[findings.SelectedIndex];
                 severity.SelectedIndex = 0;
                 query.Clear();
                 files.SelectedItem = finding.File;
+                await loadingTail;
+                if (!Equals(files.SelectedItem, finding.File)) return;
                 int offset = content.Text.IndexOf(finding.Sample, StringComparison.Ordinal);
                 if (offset >= 0)
                 {
@@ -1700,6 +1722,20 @@ namespace WpfShell
                 var dialog = new Window { Title = item.Title ?? item.Id, Width = 740, Height = 560,
                     Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = panel };
                 var export = Btn(T("导出…", "Export…"), delegate { });
+                var tools = Btn(T("查看工具事件", "Tool events"), async delegate
+                {
+                    try
+                    {
+                        var output = await Task.Run(() => SessionTranscript.ToolPreview(item.LogPath));
+                        new Window { Owner = dialog, Title = T("最近 100 条工具事件", "Last 100 tool events"), Width = 660, Height = 480,
+                            WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new TextBox { IsReadOnly = true,
+                            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(10),
+                            Text = output.Length == 0 ? T("没有工具事件。", "No tool events.") : output } }.ShowDialog();
+                    }
+                    catch (Exception error) { MessageBox.Show(error.Message); }
+                });
+                DockPanel.SetDock(tools, Dock.Bottom);
+                panel.Children.Add(tools);
                 DockPanel.SetDock(export, Dock.Bottom);
                 panel.Children.Add(export);
                 var note = Hint(T("预览最近 100 条文本。Markdown 和 HTML 导出全部对话文本，JSON 包含完整事件，分享前请检查敏感信息。",

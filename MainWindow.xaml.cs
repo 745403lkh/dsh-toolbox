@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -20,6 +21,10 @@ namespace WpfShell
         {
             InitializeComponent();
             DisplayOptions.Restore(this);
+            RecentTools.AddHandler(Button.ClickEvent, new RoutedEventHandler((_, e) =>
+            {
+                if (e.Source is Button b && b.Tag is string id) OpenModule(id);
+            }));
             Activated += delegate { if (Theme.RefreshSystem()) { ApplyTheme(); SetActive(activeId); } };
             PreviewKeyDown += (sender, e) =>
             {
@@ -159,11 +164,29 @@ namespace WpfShell
             }
         }
 
+        private readonly System.Collections.Generic.List<string> recent = new();
+
+        private void RenderRecent()
+        {
+            RecentTools.Children.Clear();
+            if (recent.Count == 0) return;
+            RecentTools.Children.Add(new TextBlock { Text = L.IsEnglish ? "Recent" : "最近使用", VerticalAlignment = VerticalAlignment.Center });
+            foreach (string id in recent)
+            {
+                var button = Navigation.Children.OfType<Button>().FirstOrDefault(b => Equals(b.Tag, id));
+                if (button?.Content is not StackPanel row) continue;
+                var label = row.Children.OfType<TextBlock>().FirstOrDefault()?.Text;
+                if (!string.IsNullOrEmpty(label)) RecentTools.Children.Add(new Button { Content = label, Tag = id,
+                    Padding = new Thickness(7,2,7,2), Margin = new Thickness(6,0,0,0), FontSize = 12, Height = 24 });
+            }
+        }
+
         private void ShowHome()
         {
             PageHost.Content = null;
             ModuleView.Visibility = Visibility.Collapsed;
             HomeView.Visibility = Visibility.Visible;
+            RenderRecent();
             HomeToolsScroll.ScrollToTop();
             controller.ShowHome();
             SetActive("home");
@@ -182,6 +205,9 @@ namespace WpfShell
                 ModuleDescription.Text = description;
                 HomeView.Visibility = Visibility.Collapsed;
                 ModuleView.Visibility = Visibility.Visible;
+                recent.Remove(id);
+                recent.Insert(0, id);
+                if (recent.Count > 2) recent.RemoveAt(2);
                 SetActive(id);
             }
             catch (Exception error)

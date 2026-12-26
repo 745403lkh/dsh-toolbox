@@ -305,6 +305,7 @@ using (var encoder = new Compressor(3))
     {"type":"tool/result","data":{"result":"test"}}
     """;
     File.WriteAllBytes(log,encoder.Wrap(Encoding.UTF8.GetBytes(transcript+"\n")).ToArray());
+    Check(SessionTranscript.ToolPreview(log).Contains("tool/result") && !SessionTranscript.ToolPreview(log).Contains("hello"), "tool-only preview");
     Check(SessionTranscript.Format(log,".html").Contains("hello &lt;script&gt;"), "HTML escapes message content");
     Check(SessionTranscript.Format(log,".md").Contains("hello"), "Markdown message export");
     Check(JsonDocument.Parse(SessionTranscript.Format(log,".json")).RootElement.GetArrayLength()==3, "JSON preserves tool events");

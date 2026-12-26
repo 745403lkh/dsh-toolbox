@@ -215,12 +215,15 @@
                                 <TextBlock x:Name="HealthText" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
                             </DockPanel>
                         </Button>
+                        <Grid>
                         <TextBlock Visibility="{DynamicResource WideVisibility}" Text="{DynamicResource MCTools}" FontSize="19" FontWeight="Bold" Margin="0,4,0,12"/>
                         <Grid Visibility="{DynamicResource StandardVisibility}" HorizontalAlignment="Left">
                             <Border Visibility="{DynamicResource BAVisibility}" Background="#203956" CornerRadius="3" Margin="4,0" BorderThickness="5,0,0,0" BorderBrush="#72DAFF">
                                 <Border.RenderTransform><SkewTransform AngleX="-10"/></Border.RenderTransform>
                             </Border>
                             <TextBlock Margin="16,3,22,3" Text="{DynamicResource Tools}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource HeadingBrush}" /></Grid>
+                        <StackPanel x:Name="RecentTools" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,10,0"/>
+                        </Grid>
                         <UniformGrid x:Name="HomeTools" Columns="3" Rows="2" Margin="0,5,0,0">
                             <Button Style="{DynamicResource CardButtonStyle}" Tag="sessionedit" Click="Module_Click">
                                 <DockPanel>

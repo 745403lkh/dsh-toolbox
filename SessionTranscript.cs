@@ -7,6 +7,16 @@ namespace WpfShell
 {
     public static class SessionTranscript
     {
+        public static string ToolPreview(string log)
+        {
+            return string.Join("\n\n", SessionRepairService.ReadEventsForEdit(log)
+                .Where(e => e["type"]?.GetValue<string>()?.Contains("tool", StringComparison.OrdinalIgnoreCase) == true)
+                .TakeLast(100).Select(e => {
+                    var text = DiagnosticPrivacy.Redact(e.ToJsonString());
+                    return text.Length > 4096 ? text.Substring(0, 4096) + "…" : text;
+                }));
+        }
+
         public static string Format(string log, string format)
         {
             if (format == ".json")
