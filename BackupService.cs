@@ -213,26 +213,25 @@ namespace WpfShell
             if (!File.Exists(path)) return result;
             try
             {
-                using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8)))
+                var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)).AsObject();
+                var workspaces = root["tables"]?["workspaces"]?.AsObject();
+                if (workspaces == null) return result;
+                var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pair in workspaces)
                 {
-                    JsonElement tables;
-                    if (!doc.RootElement.TryGetProperty("tables", out tables)) return result;
-                    JsonElement workspaces;
-                    if (!tables.TryGetProperty("workspaces", out workspaces)) return result;
-                    foreach (JsonProperty property in workspaces.EnumerateObject())
+                    if (pair.Value is not System.Text.Json.Nodes.JsonObject ws) continue;
+                    foreach (string directory in WorkspaceFormat.Directories(root, ws))
                     {
-                        JsonElement value = property.Value;
-                        if (value.ValueKind != JsonValueKind.Object) continue;
-                        JsonElement pathValue;
-                        JsonElement titleValue;
-                        string root = value.TryGetProperty("path", out pathValue) ? pathValue.GetString() : null;
-                        if (string.IsNullOrEmpty(root)) continue;
-                        string title = value.TryGetProperty("title", out titleValue) ? titleValue.GetString() : Path.GetFileName(root);
-                        result.Add(new WorkspaceEntry { Path = root, Title = string.IsNullOrEmpty(title) ? Path.GetFileName(root) : title, Selected = true });
+                        if (!seen.Add(directory)) continue;
+                        string title = ws["title"]?.GetValue<string>();
+                        result.Add(new WorkspaceEntry { Path = directory, Title = string.IsNullOrEmpty(title) ? Path.GetFileName(directory) : title, Selected = true });
                     }
                 }
             }
-            catch { }
+            catch (Exception error) when (error is IOException or JsonException or InvalidOperationException)
+            {
+                throw new InvalidDataException("工作区索引读取失败，无法确认备份范围。", error);
+            }
             return result;
         }
 
@@ -319,10 +318,9 @@ namespace WpfShell
         {
             ApplyMode(options);
             BackupPlan plan = new BackupPlan { Options = options };
-            List<WorkspaceEntry> workspaces = ReadWorkspaces(profileDir);
             if (options.IncludeWorkspaces)
             {
-                if (options.Workspaces == null || (options.Workspaces.Count == 0 && options.Mode != BackupMode.Custom)) options.Workspaces = workspaces.Select(delegate (WorkspaceEntry w) { return w.Path; }).ToList();
+                if (options.Workspaces == null || (options.Workspaces.Count == 0 && options.Mode != BackupMode.Custom)) options.Workspaces = ReadWorkspaces(profileDir).Select(delegate (WorkspaceEntry w) { return w.Path; }).ToList();
             }
 
             if (options.IncludeConfig)

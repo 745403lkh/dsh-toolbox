@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -73,25 +74,7 @@ namespace WpfShell
         public string BackupRoot { get { return backupRoot; } }
 
         /// <summary>DSH encodes a workspace path into the sessions subfolder name.</summary>
-        public static string EncodeWorkspacePath(string path)
-        {
-            if (string.IsNullOrEmpty(path)) return "";
-            string p = path.TrimEnd('\\', '/');
-            StringBuilder text = new StringBuilder(p.Length + 6);
-            text.Append("--");
-            foreach (char c in p)
-            {
-                if (c == '\\' || c == '/') text.Append('-');
-                else if (c == ':') continue;
-                else if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                         c == '.' || c == '_' || c == '-')
-                    text.Append(c);
-                else
-                    text.Append('~').Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
-            }
-            text.Append("--");
-            return text.ToString();
-        }
+        public static string EncodeWorkspacePath(string path) => WorkspaceFormat.ProjectKey(path);
 
         public void RenameWorkspace(SessionEditWorkspace expected, string title)
         {
@@ -106,6 +89,7 @@ namespace WpfShell
                 throw new InvalidOperationException("工作区已变化，请刷新后重试。");
             if (expected.Title == title) return;
             ws["title"] = title;
+            ws["updatedAt"] = Now();
             BackupIndex("rename-workspace");
             SaveIndex(root);
         }
@@ -143,7 +127,9 @@ namespace WpfShell
                     ReadString(resource, "path") != expected.Path || ReadString(resource, "kind") != "dir")
                     throw new InvalidOperationException("仅支持单一本地目录环境。");
                 resource["path"] = target;
+                root["tables"]["environments"][envId]["updatedAt"] = Now();
             }
+            ws["updatedAt"] = Now();
             if (ws.ContainsKey("path")) ws["path"] = target;
             if (WorkspacePath(root, ws) != target) throw new InvalidDataException("路径校验失败。");
             string destination = Path.Combine(sessionsRoot, key);
@@ -186,7 +172,7 @@ namespace WpfShell
         {
             List<SessionEditWorkspace> result = new List<SessionEditWorkspace>();
             if (!File.Exists(workspaceJsonPath)) return result;
-            JsonObject root = LoadIndex();
+            JsonObject root = LoadIndex(false);
             JsonObject workspaces = GetWorkspacesTable(root);
             foreach (KeyValuePair<string, JsonNode> pair in workspaces)
             {
@@ -223,6 +209,7 @@ namespace WpfShell
             JsonObject targetWs = RequireWorkspace(workspaces, targetWorkspaceId);
             string sourcePath = WorkspacePath(root, sourceWs);
             string targetPath = WorkspacePath(root, targetWs);
+            if (!ReadStringList(sourceWs["sessionIds"]).Contains(sessionId)) throw new InvalidDataException("会话不属于源工作区。");
             string sourceDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath)), sessionId);
             string sourceLog = Path.Combine(sourceDir, "session.v4.jsonl.zstd");
             if (!File.Exists(sourceLog)) throw new InvalidOperationException("找不到会话日志：" + sourceLog);
@@ -262,12 +249,14 @@ namespace WpfShell
             JsonObject targetWs = RequireWorkspace(workspaces, targetWorkspaceId);
             string sourcePath = WorkspacePath(root, sourceWs);
             string targetPath = WorkspacePath(root, targetWs);
+            if (!ReadStringList(sourceWs["sessionIds"]).Contains(sessionId)) throw new InvalidDataException("会话不属于源工作区。");
             string sourceDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath)), sessionId);
             string sourceLog = Path.Combine(sourceDir, "session.v4.jsonl.zstd");
             if (!File.Exists(sourceLog)) throw new InvalidOperationException("找不到会话日志：" + sourceLog);
             string targetDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(targetPath)), sessionId);
             if (Directory.Exists(targetDir)) throw new InvalidOperationException("目标工作区里已经有同名会话。");
 
+            InventoryProject(sourceDir, default);
             string backupDir = BackupIndex("move-session");
             Directory.CreateDirectory(Path.GetDirectoryName(targetDir));
             Directory.CreateDirectory(targetDir);
@@ -306,6 +295,7 @@ namespace WpfShell
             JsonObject root = LoadIndex();
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject ws = RequireWorkspace(workspaces, workspaceId);
+            if (!ReadStringList(ws["sessionIds"]).Contains(sessionId)) throw new InvalidDataException("会话不属于此工作区。");
             string dir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, ws))), sessionId);
             if (!Directory.Exists(dir)) throw new InvalidOperationException("找不到会话目录：" + dir);
 
@@ -419,7 +409,11 @@ namespace WpfShell
             JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
             if (workspaces == null) throw new InvalidDataException("workspace.json 里没有 tables.workspaces。");
             if (workspaces[workspaceId] == null) throw new InvalidOperationException("找不到工作区：" + workspaceId);
+            string environment = ReadString(workspaces[workspaceId].AsObject(), "defaultEnvironmentId");
             workspaces.Remove(workspaceId);
+            if (environment.Length > 0 && tables["environments"] is JsonObject envs &&
+                !workspaces.Any(pair => ReadString(pair.Value.AsObject(), "defaultEnvironmentId") == environment))
+                envs.Remove(environment);
             JsonObject global = root["global"] as JsonObject;
             if (global != null)
             {
@@ -564,11 +558,12 @@ namespace WpfShell
             if (progress != null) progress(Math.Max(totalFiles, 1), Math.Max(totalFiles, 1));
         }
 
-        private JsonObject LoadIndex()
+        private JsonObject LoadIndex(bool forWrite = true)
         {
             if (!File.Exists(workspaceJsonPath)) throw new InvalidOperationException("找不到 " + workspaceJsonPath);
             JsonObject root = JsonNode.Parse(File.ReadAllText(workspaceJsonPath, Encoding.UTF8)) as JsonObject;
             if (root == null) throw new InvalidDataException("workspace.json 不是 JSON 对象。");
+            if (forWrite) WorkspaceFormat.Validate(root);
             return root;
         }
 
@@ -591,30 +586,8 @@ namespace WpfShell
         /// DSH 0.4 workspace v3 keeps the path in tables.environments via defaultEnvironmentId;
         /// older stores had a path field right on the workspace record.
         /// </summary>
-        private static string WorkspacePath(JsonObject root, JsonObject ws)
-        {
-            string direct = ReadString(ws, "path");
-            if (!string.IsNullOrEmpty(direct)) return direct;
-            string envId = ReadString(ws, "defaultEnvironmentId");
-            if (string.IsNullOrEmpty(envId)) return "";
-            JsonObject tables = root["tables"] as JsonObject;
-            JsonObject envs = tables == null ? null : tables["environments"] as JsonObject;
-            JsonObject env = envs == null ? null : envs[envId] as JsonObject;
-            if (env == null) return "";
-            JsonArray resources = env["resources"] as JsonArray;
-            if (resources != null)
-            {
-                foreach (JsonNode node in resources)
-                {
-                    JsonObject res = node as JsonObject;
-                    if (res == null) continue;
-                    string kind = ReadString(res, "kind");
-                    string path = ReadString(res, "path");
-                    if (!string.IsNullOrEmpty(path) && (kind == "dir" || kind == "")) return path;
-                }
-            }
-            return "";
-        }
+        private static string WorkspacePath(JsonObject root, JsonObject ws) =>
+            WorkspaceFormat.Directories(root, ws).FirstOrDefault() ?? "";
 
         private string BackupIndex(string label)
         {
@@ -626,6 +599,7 @@ namespace WpfShell
 
         private void SaveIndex(JsonObject root)
         {
+            WorkspaceFormat.Validate(root);
             string json = root.ToJsonString(IndexWriteOptions);
             string temp = workspaceJsonPath + ".tmp-" + Guid.NewGuid().ToString("N");
             File.WriteAllText(temp, json, new UTF8Encoding(false));
@@ -717,6 +691,11 @@ namespace WpfShell
 
         private static void CopyOtherFiles(string sourceDir, string targetDir)
         {
+            foreach (string directory in Directory.GetDirectories(sourceDir))
+            {
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) throw new IOException("会话目录包含链接。");
+                CopyTree(directory, Path.Combine(targetDir, Path.GetFileName(directory)), 0, null);
+            }
             foreach (string file in Directory.GetFiles(sourceDir))
             {
                 string name = Path.GetFileName(file);
