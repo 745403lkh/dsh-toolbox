@@ -22,8 +22,8 @@ namespace WpfShell
         private static Brush Muted => (Brush)Application.Current.FindResource("MutedBrush");
         private static Brush Line => (Brush)Application.Current.FindResource("LineBrush");
         private static Brush Accent => (Brush)Application.Current.FindResource("AccentInkBrush");
-        private static readonly Brush Danger = new SolidColorBrush(Color.FromRgb(180, 35, 24));
-        private static readonly Brush Success = new SolidColorBrush(Color.FromRgb(22, 128, 60));
+        private static Brush Danger => Theme.Current == ThemeKind.Dark ? Brushes.LightSalmon : new SolidColorBrush(Color.FromRgb(180, 35, 24));
+        private static Brush Success => Theme.Current == ThemeKind.Dark ? Brushes.LightGreen : new SolidColorBrush(Color.FromRgb(22, 128, 60));
 
         private static int sessionEditTab;
         internal static void SelectSessionTab(bool workspace) => sessionEditTab = workspace ? 1 : 0;
@@ -545,8 +545,12 @@ namespace WpfShell
             safeCard.Children.Add(Heading(T("安全模式", "Safe mode")));
             safeCard.Children.Add(Hint(T("保留当前配置中受保护的组件，暂时停用其他插件。无法识别核心组件时停止写入。", "Keep protected components in this profile and temporarily disable other bundles. Unknown profiles are left unchanged.")));
             safeCard.Children.Add(new TextBlock { Text = safe ? T("安全模式已开启", "Safe mode is on") : T("正常", "Normal"), FontWeight = FontWeights.SemiBold, Foreground = safe ? Danger : Success, Margin = new Thickness(0, 0, 0, 8) });
-            safeCard.Children.Add(Btn(safe ? T("退出安全模式", "Exit safe mode") : T("进入安全模式", "Enter safe mode"), delegate { try { controller.ToggleSafeMode(false); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }, true));
-            safeCard.Children.Add(Btn(safe ? T("退出并启动", "Exit and start") : T("安全模式并启动", "Enter and start"), delegate { try { controller.ToggleSafeMode(true); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }));
+            var safeButtons = new WrapPanel();
+            safeCard.Children.Add(safeButtons);
+            safeButtons.Children.Add(Btn(safe ? T("退出安全模式", "Exit safe mode") : T("进入安全模式", "Enter safe mode"), delegate { try { controller.ToggleSafeMode(false); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }, true));
+            safeButtons.Children.Add(Btn(safe ? T("退出并启动", "Exit and start") : T("安全模式并启动", "Enter and start"), delegate { try { controller.ToggleSafeMode(true); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }));
+            safeCard.Children.Add(Hint(safe ? T("下一步 · 重启 DSH 验证，再用二分排查缩小范围。", "Next · Restart DSH to verify, then narrow down the cause with bisect.") :
+                T("排查流程   ① 进入安全模式    ② 重启验证    ③ 逐轮排查    ④ 恢复配置", "Enter safe mode   →   Restart   →   Bisect plugins   →   Restore")));
             page.Children.Add(Card(safeCard));
             if (safe && controller.Store != null)
             {
@@ -687,7 +691,7 @@ namespace WpfShell
             head.Children.Add(Heading(T("DSH 全量备份", "DSH full backup")));
             head.Children.Add(Hint(T("配置、会话、附件、插件数据和可选工作区。默认不包含 node_modules、runtime、浏览器 engine 和缓存。", "Configuration, sessions, attachments, plugin data and optional workspaces. node_modules, runtime, browser engine and caches are excluded by default.")));
             head.Children.Add(new TextBlock { Text = T("凭据 .credentials.yaml 本版不包含。", ".credentials.yaml is not included in this release."), Foreground = Muted, FontSize = 10, Margin = new Thickness(0, 2, 0, 0) });
-            head.Children.Add(new TextBlock { Text = T("备份位置：", "Backup location: ") + service.BackupRoot, Foreground = Muted, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            head.Children.Add(new TextBlock { Text = T("备份位置：", "Backup location: ") + service.BackupRoot, ToolTip = service.BackupRoot, Foreground = Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 10) });
             BackupSchedule schedule;
             try { schedule = BackupSchedule.Load(); }
             catch (Exception error) { schedule = new BackupSchedule(); head.Children.Add(Hint(error.Message)); }
@@ -699,7 +703,10 @@ namespace WpfShell
             if (schedule.Hours > 0)
                 head.Children.Add(Hint(T($"每 {schedule.Hours} 小时 · DSH 关闭后执行 · ", $"Every {schedule.Hours} hours · when DSH is closed · ") + schedule.Profile + " → " + schedule.Folder));
             if (BackupSchedule.LastError != null) head.Children.Add(Hint(BackupSchedule.LastError));
-            page.Children.Add(Card(head));
+            var overview = new WrapPanel();
+            page.Children.Add(overview);
+            var backupInfo = Card(head);
+            page.Children.Add(backupInfo);
 
             StackPanel modeCard = new StackPanel();
             WrapPanel modeRow = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -758,7 +765,8 @@ namespace WpfShell
             customPanel.Visibility = Visibility.Collapsed;
             modeCard.Children.Add(customPanel);
             modeCard.Children.Add(workspaceHint);
-            page.Children.Add(Card(modeCard));
+            var backupMode = Card(modeCard);
+            page.Children.Add(backupMode);
 
             StackPanel actionCard = new StackPanel();
             WrapPanel actions = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -775,7 +783,7 @@ namespace WpfShell
             foreach (Button button in new[] { estimate, cancel, openFolder, refreshList }) actions.Children.Add(button);
             actions.Children.Add(start);
             actionCard.Children.Add(actions);
-            ProgressBar bar = new ProgressBar { Height = 6, Margin = new Thickness(0, 8, 0, 4), Minimum = 0, Maximum = 100 };
+            ProgressBar bar = new ProgressBar { Visibility = Visibility.Collapsed, Height = 6, Margin = new Thickness(0, 8, 0, 4), Minimum = 0, Maximum = 100 };
             TextBlock status = new TextBlock { Text = T("选择档位后先估算，再开始备份。", "Choose a mode, estimate, then start."), Foreground = Muted, FontSize = 10, TextWrapping = TextWrapping.Wrap };
             actionCard.Children.Add(bar);
             actionCard.Children.Add(status);
@@ -797,6 +805,7 @@ namespace WpfShell
                 start.IsEnabled = !busy;
                 cancel.IsEnabled = busy;
                 modeCombo.IsEnabled = !busy;
+                bar.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
                 bar.IsIndeterminate = busy;
                 if (!busy) bar.Value = 0;
             };
@@ -1018,7 +1027,8 @@ namespace WpfShell
                 row.Children.Add(info); row.Children.Add(buttons);
                 history.Children.Add(row);
             }
-            page.Children.Add(Card(history));
+            var timeline = Card(history);
+            page.Children.Add(timeline);
 
             StackPanel legacy = new StackPanel();
             legacy.Children.Add(Heading(T("启动配置历史 · package.json", "Startup profile history · package.json"), 13));
@@ -1063,7 +1073,35 @@ namespace WpfShell
                 row.Children.Add(info); row.Children.Add(buttons);
                 legacy.Children.Add(row);
             }
-            page.Children.Add(Card(legacy));
+            var snapshots = Card(legacy);
+            page.Children.Add(snapshots);
+            var createTab = Btn(T("新建备份", "New backup"), delegate { });
+            var historyTab = Btn(T($"时间线  {manifests.Count}", $"Timeline  {manifests.Count}"), delegate { });
+            var configTab = Btn(T("配置历史", "Profile history"), delegate { });
+            void Choose(Button chosen)
+            {
+                if (cts != null) return;
+                foreach (var button in new[] { createTab, historyTab, configTab })
+                {
+                    button.SetResourceReference(Control.BackgroundProperty, button == chosen ? "AccentBrush" : "SurfaceBrush");
+                    button.SetResourceReference(Control.ForegroundProperty, button == chosen ? "PrimaryTextBrush" : "InkBrush");
+                }
+                backupMode.Visibility = backupInfo.Visibility = chosen == createTab ? Visibility.Visible : Visibility.Collapsed;
+                timeline.Visibility = chosen == historyTab ? Visibility.Visible : Visibility.Collapsed;
+                snapshots.Visibility = chosen == configTab ? Visibility.Visible : Visibility.Collapsed;
+                start.Visibility = estimate.Visibility = chosen == createTab ? Visibility.Visible : Visibility.Collapsed;
+                status.Text = chosen == createTab ? T("先估算容量，再开始备份。","Estimate size before backing up.") :
+                    chosen == historyTab ? T("选择备份，核对文件差异后恢复。","Review file differences before restoring.") :
+                    T("仅恢复启动配置。","Restore the startup profile only.");
+            }
+            foreach (var button in new[] { createTab, historyTab, configTab })
+            {
+                button.Click += delegate { Choose(button); };
+                overview.Children.Add(button);
+            }
+            overview.Children.Add(new TextBlock { Text = T("备份占用  ", "Backup size  ") + FormatBytes(manifests.Sum(m => m.TotalBytes)),
+                Foreground = Ink, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12,0,0,8) });
+            Choose(createTab);
             return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
@@ -1092,9 +1130,56 @@ namespace WpfShell
             StackPanel page = Page();
             TextBox report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), BorderBrush = Line };
             WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal };
+            var issues = Page();
+            var reportPanel = new Expander { Header = T("完整报告", "Full report"), Content = report, Foreground = Ink };
+            void DisplayFindings(List<DiagItem> items)
+            {
+                issues.Children.Clear();
+                var summary = new DiagnosisSummary(items);
+                var problems = items.Where(i => i.Level == "WARN" || i.Level == "ERROR").OrderBy(i => i.Level == "ERROR" ? 0 : 1);
+                int passed = items.Count - summary.Errors - summary.Warnings;
+                var total = new WrapPanel();
+                foreach (var (label, count, color) in new[] {
+                    (T("错误", "Errors"), summary.Errors, Danger),
+                    (T("警告", "Warnings"), summary.Warnings, Theme.Current == ThemeKind.Dark ? (Brush)Brushes.Gold : Brushes.DarkGoldenrod),
+                    (T("其他检查", "Other checks"), passed, Accent) })
+                {
+                    total.Children.Add(new TextBlock { Text = label + "   " + count, Foreground = count == 0 ? Muted : color,
+                        FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,30,0) });
+                }
+                issues.Children.Add(Card(total));
+                if (items.Count == 0) issues.Children.Add(Card(Heading(T("未获得诊断数据，请检查配置目录。", "No diagnostic data. Check the profile."))));
+                else if (!problems.Any()) issues.Children.Add(Card(Heading(T("未发现错误或警告", "No errors or warnings"))));
+                foreach (var item in problems)
+                {
+                    var line = new DockPanel();
+                    string route = new DiagnosisSummary(new[] { item }).Routes.FirstOrDefault();
+                    if (route != null)
+                    {
+                        var jump = Btn(route switch {
+                            "plugin" => T("查看插件", "Plugins"), "safety" => T("安全模式", "Safe mode"),
+                            "backup" => T("查看备份", "Backups"), "log" => T("查看日志", "Logs"),
+                            _ => T("修复工具", "Repair tools") }, () => (Window.GetWindow(page) as MainWindow)?.NavigateToTool(route));
+                        DockPanel.SetDock(jump, Dock.Right);
+                        line.Children.Add(jump);
+                    }
+                    var content = Page();
+                    content.Children.Add(Heading((item.Level == "ERROR" ? T("错误", "Error") : T("警告", "Warning")) + "   ·   " + L.T(item.Title),14));
+                    var detail = Hint(item.Detail);
+                    detail.Margin = new Thickness(0,0,12,0);
+                    content.Children.Add(detail);
+                    line.Children.Add(content);
+                    var card = Card(line);
+                    card.BorderThickness = new Thickness(4,0,0,0);
+                    card.BorderBrush = item.Level == "ERROR" ? Danger : Brushes.DarkGoldenrod;
+                    issues.Children.Add(card);
+                }
+            }
             async Task RunDiagnosis()
             {
                 toolbar.IsEnabled = false;
+                issues.Children.Clear();
+                issues.Children.Add(Card(Heading(T("正在检查配置和依赖…", "Checking configuration…"))));
                 while (toolbar.Children.Count > 3) toolbar.Children.RemoveAt(3);
                 report.Text = T("正在检查配置和依赖…", "Checking profile and dependencies…");
                 ManifestStore store = controller.Store;
@@ -1124,20 +1209,14 @@ namespace WpfShell
                         }
                         catch (Exception error) { report.Text += Environment.NewLine + error.Message; }
                     }
-                    foreach (string id in new DiagnosisSummary(items).Routes)
-                    {
-                        string title = id switch
-                        {
-                            "backup" => T("备份恢复", "Backups"),
-                            "plugin" => T("插件控制", "Plugins"),
-                            "safety" => T("安全模式与配置", "Safe mode & config"),
-                            "log" => T("日志分析", "Logs"),
-                            _ => T("修复工具", "Repair")
-                        };
-                        toolbar.Children.Add(Btn(title + " →", () => (Window.GetWindow(page) as MainWindow)?.NavigateToTool(id)));
-                    }
+                    DisplayFindings(items);
                 }
-                catch (Exception ex) { report.Text = ex.Message; }
+                catch (Exception ex)
+                {
+                    report.Text = ex.Message;
+                    issues.Children.Clear();
+                    issues.Children.Add(Card(Hint(ex.Message)));
+                }
                 finally { toolbar.IsEnabled = true; }
             }
             toolbar.Children.Add(Btn(T("重新诊断", "Run again"), async delegate { await RunDiagnosis(); }, true));
@@ -1157,9 +1236,10 @@ namespace WpfShell
             }));
             page.Children.Add(toolbar);
             page.Children.Add(Hint(T("复制和导出会隐藏常见凭据及用户主目录。分享前仍请检查内容。", "Copy and export mask common secrets and your home folder. Review before sharing.")));
-            page.Children.Add(Card(report));
+            page.Children.Add(issues);
+            page.Children.Add(Card(reportPanel));
             _ = RunDiagnosis();
-            return page;
+            return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
         private static string BuildDiagnosis(ManifestStore store, List<DiagItem> items)
@@ -1319,6 +1399,21 @@ namespace WpfShell
                     Title = T("会话打不开 / 对话消失 / 顺序错乱", "Conversation won’t open / disappeared / order error"),
                     Description = T("会话打不开、从列表里消失或消息顺序错乱时，检查日志的 seq 连续性、投递记录和 turn/step，确认后修复并复验。", "When a conversation will not open, disappears from the list, or shows events out of order, check its seq continuity, delivery markers and turn/step, then repair and re-validate."),
                     Open = delegate { OpenSessionRepair(controller); }
+                },
+                new RepairEntry {
+                    Title = T("插件启用后无法启动", "Startup failure after enabling plugins"),
+                    Description = T("保留核心组件，临时停用第三方插件并分组验证。", "Keep core bundles and isolate third-party plugins."),
+                    Open = () => (Window.GetWindow(page) as MainWindow)?.NavigateToTool("safety")
+                },
+                new RepairEntry {
+                    Title = T("配置损坏或需要回退", "Damaged configuration or rollback"),
+                    Description = T("打开备份恢复页，在配置历史中预览旧版本。", "Open backups and review a previous profile."),
+                    Open = () => (Window.GetWindow(page) as MainWindow)?.NavigateToTool("backup")
+                },
+                new RepairEntry {
+                    Title = T("工作区路径失效", "Missing workspace folder"),
+                    Description = T("右键选择重新关联，已移动的项目无需再复制。", "Right-click a workspace to relink its project directory."),
+                    Open = delegate { SelectSessionTab(true); (Window.GetWindow(page) as MainWindow)?.NavigateToTool("sessionedit"); }
                 }
             };
 
@@ -1343,6 +1438,7 @@ namespace WpfShell
             searchBox.Children.Add(search);
             searchBox.Children.Add(watermark);
             list.Children.Add(searchBox);
+            SearchShortcut(page, search);
             TextBlock count = new TextBlock { FontSize = 10, Foreground = Muted, Margin = new Thickness(0, 0, 0, 6) };
             StackPanel items = new StackPanel();
             list.Children.Add(count);
