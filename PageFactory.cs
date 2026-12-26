@@ -457,6 +457,17 @@ namespace WpfShell
             config.Children.Add(Heading(T("配置文件", "Configuration")));
             config.Children.Add(Hint(T("cordis.patch.yml 损坏时，先备份再重置为 []。不会删除 bundle。", "Reset cordis.patch.yml to [] after a backup. Bundles are not deleted.")));
             StackPanel configButtons = new StackPanel { Orientation = Orientation.Horizontal };
+            configButtons.Children.Add(Btn(T("编辑启动配置…", "Edit profile…"), delegate
+            {
+                try
+                {
+                    if (controller.Store == null) throw new InvalidOperationException(T("请先选择配置目录。", "Select a profile first."));
+                    EditProfile(controller.Store);
+                    controller.RefreshState();
+                    refresh();
+                }
+                catch (Exception ex) { MessageBox.Show(ex.Message); }
+            }));
             configButtons.Children.Add(Btn(T("重置 cordis.patch.yml", "Reset cordis.patch.yml"), delegate { try { controller.ResetPatch(); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }));
             configButtons.Children.Add(Btn(T("打开配置目录", "Open config folder"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); }));
             configButtons.Children.Add(Btn(T("打开日志目录", "Open log folder"), delegate { controller.OpenLogFolder(null); }));
@@ -473,6 +484,39 @@ namespace WpfShell
             page.Children.Add(Card(process));
             return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
+        private static void EditProfile(ManifestStore store)
+        {
+            string original = File.ReadAllText(store.ManifestPath);
+            var dialog = new Window { Title = T("DSH 启动配置", "DSH startup profile"), Owner = Application.Current.MainWindow,
+                Width = 760, Height = 610, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            var panel = new DockPanel { Margin = new Thickness(16) };
+            var file = Hint(store.ManifestPath + T("\n仅编辑本地 package.json。内容可能包含敏感信息。", "\nLocal package.json only. May contain sensitive information."));
+            DockPanel.SetDock(file, Dock.Top);
+            panel.Children.Add(file);
+            var actions = new WrapPanel();
+            DockPanel.SetDock(actions, Dock.Bottom);
+            panel.Children.Add(actions);
+            var editor = new TextBox { Text = original, AcceptsReturn = true, AcceptsTab = true,
+                FontFamily = new FontFamily("Consolas"), FontSize = 14, Padding = new Thickness(8),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto };
+            panel.Children.Add(editor);
+            actions.Children.Add(Btn(T("校验并预览", "Validate & preview"), delegate
+            {
+                try
+                {
+                    var change = new ProfileChange(store, original, editor.Text);
+                    if (MessageBox.Show(dialog, change.Summary + T("\n\n将备份并替换整个文件。保存后重启 DSH 生效。", "\n\nBack up and replace the entire file? Restart DSH to apply."),
+                        dialog.Title, MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    change.Apply();
+                    dialog.Close();
+                }
+                catch (Exception ex) { MessageBox.Show(dialog, ex.Message); }
+            }, true));
+            actions.Children.Add(Btn(T("取消", "Cancel"), () => dialog.Close()));
+            dialog.Content = panel;
+            dialog.ShowDialog();
+        }
+
         private static FrameworkElement BackupPage(MainForm controller, Action refresh)
         {
             StackPanel page = Page();
@@ -791,7 +835,7 @@ namespace WpfShell
             page.Children.Add(Card(history));
 
             StackPanel legacy = new StackPanel();
-            legacy.Children.Add(Heading(T("旧的 package.json 备份", "Legacy package.json backups"), 13));
+            legacy.Children.Add(Heading(T("启动配置历史 · package.json", "Startup profile history · package.json"), 13));
             legacy.Children.Add(Hint(T("目录：", "Folder: ") + controller.Store.BackupDir));
             List<BackupInfo> backups = controller.Store.ListBackups();
             if (backups.Count == 0) legacy.Children.Add(Hint(T("没有旧式备份。", "No legacy backups.")));

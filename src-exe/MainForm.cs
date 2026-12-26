@@ -666,15 +666,26 @@ namespace DshExternalTools
         internal void RestoreBackup(BackupInfo backup)
         {
             if (backup == null) return;
+            string comparison = "";
+#if WPF_SHELL
+            string original = File.ReadAllText(store.ManifestPath);
+            string proposed = File.ReadAllText(backup.Path);
+            comparison = new WpfShell.ProfileChange(store, original, proposed, true).Summary + "\n\n";
+#endif
             if (MessageBox.Show(this,
-                "恢复 " + backup.Name + "？\n\n当前 package.json 会先备份。恢复后需要重启 DSH。",
-                "确认恢复", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                comparison + (L.IsEnglish ? "Back up the current file and restore " + backup.Name + "? Restart DSH afterwards." :
+                "恢复 " + backup.Name + "？\n\n当前 package.json 会先备份。恢复后需要重启 DSH。"),
+                L.T("确认恢复"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
             {
                 return;
             }
             bool forceRestoreBackup; if (!AllowWrite(out forceRestoreBackup)) return;
             try
             {
+#if WPF_SHELL
+                if (File.ReadAllText(store.ManifestPath) != original || File.ReadAllText(backup.Path) != proposed)
+                    throw new IOException(L.IsEnglish ? "Profile or backup changed. Review again." : "配置或备份已变化，请重新核对。");
+#endif
                 store.RestoreBackup(backup.Path, forceRestoreBackup);
                 RefreshState();
                 MessageBox.Show(this, "已恢复备份。请重启 DSH 验证。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);

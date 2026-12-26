@@ -155,6 +155,16 @@ store.ExitSafeMode(true);
 File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["unknown"]}}}""");
 Reject(()=>store.EnterSafeMode(true),"refuse unknown profile");
 Check(!File.Exists(store.SafeModePath) && store.GetBundles(store.ReadDoc()).Single()=="unknown","unknown profile untouched");
+string oldProfile = File.ReadAllText(package);
+string validProfile = """{"dsh":{"profile":{"bundles":["@deepseek-ai/dsh-base","custom"]}},"settings":{"apiKey":"private-value"}}""";
+var change = new ProfileChange(store,oldProfile,validProfile);
+Check(change.Summary.Contains("custom") && !change.Summary.Contains("private-value"),"profile preview omits setting values");
+Reject(()=>new ProfileChange(store,oldProfile,"{}"),"reject missing startup list");
+Reject(()=>new ProfileChange(store,validProfile,oldProfile),"protect startup components");
+Reject(()=>new ProfileChange(store,oldProfile,"""{"dsh":{"profile":{"bundles":["a","a"]}}}"""),"reject duplicate bundles");
+change.Apply();
+Check(File.ReadAllText(package)==validProfile && store.ListBackups().Any(b=>File.ReadAllText(b.Path)==oldProfile),"profile edit backed up");
+Reject(()=>change.Apply(),"reject outdated profile editor");
 
 string log=Path.Combine(root,"session.v4.jsonl.zstd");
 using (var encoder = new Compressor(3))
