@@ -151,6 +151,8 @@ namespace WpfShell
                     string source = Path.Combine(sessionsRoot, oldKey, id);
                     string output = Path.Combine(stage, id);
                     if (Directory.Exists(output)) throw new InvalidDataException("会话 ID 重复。");
+                    RejectLinkedDirectory(source);
+                    InventoryProject(source, default);
                     CopyTree(source, output, 0, null);
                     string log = Path.Combine(output, "session.v4.jsonl.zstd");
                     File.Delete(log);
@@ -324,6 +326,9 @@ namespace WpfShell
             if (string.IsNullOrEmpty(sourcePath) || !Directory.Exists(sourcePath))
                 throw new InvalidOperationException("找不到工作区目录：" + sourcePath);
 
+            if (WorkspaceFormat.Directories(root, sourceWs).Count() != 1)
+                throw new InvalidOperationException("多目录环境暂不支持整体复制，避免遗漏关联目录。");
+            RejectLinkedDirectory(sourcePath);
             string fullNew = Path.GetFullPath(newDir.Trim());
             string fullSource = Path.GetFullPath(sourcePath).TrimEnd('\\', '/');
             string cmpNew = fullNew.TrimEnd('\\', '/');
@@ -392,6 +397,8 @@ namespace WpfShell
                     string newId = "session-" + Guid.NewGuid().ToString();
                     string source = Path.Combine(sourceFold, id);
                     string output = Path.Combine(sessionStage, newId);
+                    RejectLinkedDirectory(source);
+                    InventoryProject(source, default);
                     CopyTree(source, output, 0, null);
                     string log = Path.Combine(output, "session.v4.jsonl.zstd");
                     File.Delete(log);
@@ -483,8 +490,10 @@ namespace WpfShell
         private string BackupIndex(string label)
         {
             string dir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + label);
+            if (Directory.Exists(dir)) throw new IOException("备份目录已存在，请重试。");
             Directory.CreateDirectory(dir);
-            if (File.Exists(workspaceJsonPath)) File.Copy(workspaceJsonPath, Path.Combine(dir, "workspace.json"), true);
+            RejectLinkedDirectory(dir);
+            File.Copy(workspaceJsonPath, Path.Combine(dir, "workspace.json"), false);
             return dir;
         }
 

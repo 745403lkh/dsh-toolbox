@@ -138,6 +138,7 @@ namespace WpfShell
         private readonly string dshHome;
         private readonly string backupRoot;
         private bool catalogOnly;
+        private bool catalogWorkspaces;
 
         private static string Full(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
         private static bool Same(string a, string b) => string.Equals(Full(a), Full(b), StringComparison.OrdinalIgnoreCase);
@@ -318,6 +319,7 @@ namespace WpfShell
         {
             ApplyMode(options);
             BackupPlan plan = new BackupPlan { Options = options };
+            if (catalogOnly && !catalogWorkspaces) options.IncludeWorkspaces = false;
             if (options.IncludeWorkspaces)
             {
                 if (options.Workspaces == null || (options.Workspaces.Count == 0 && options.Mode != BackupMode.Custom)) options.Workspaces = ReadWorkspaces(profileDir).Select(delegate (WorkspaceEntry w) { return w.Path; }).ToList();
@@ -670,7 +672,7 @@ namespace WpfShell
                 throw new InvalidDataException("备份来源或版本不匹配");
             CheckPath(backupPath);
             // Build the destination allowlist from this profile, including currently missing files.
-            var catalog = new FullBackupService(profileDir, dshHome, backupRoot) { catalogOnly = true };
+            var catalog = new FullBackupService(profileDir, dshHome, backupRoot) { catalogOnly = true, catalogWorkspaces = manifest.Items.Any(item => item.Category == "workspace") };
             var allowed = catalog.BuildPlan(new BackupOptions { Mode = BackupMode.Hamster }, token).Items;
             string safety = Path.Combine(profileDir, ".dsh-external-tools", "restore-safety", Guid.NewGuid().ToString("N"));
             CheckPath(safety);
@@ -704,8 +706,10 @@ namespace WpfShell
                     if (Same(target, Path.Combine(profileDir, "package.json")))
                     {
                         using var json = JsonDocument.Parse(File.ReadAllText(file));
-                        var bundles = json.RootElement.GetProperty("dsh").GetProperty("profile").GetProperty("bundles");
-                        if (bundles.ValueKind != JsonValueKind.Array ||
+                        if (json.RootElement.ValueKind != JsonValueKind.Object ||
+                            !json.RootElement.TryGetProperty("dsh", out var dsh) || dsh.ValueKind != JsonValueKind.Object ||
+                            !dsh.TryGetProperty("profile", out var profile) || profile.ValueKind != JsonValueKind.Object ||
+                            !profile.TryGetProperty("bundles", out var bundles) || bundles.ValueKind != JsonValueKind.Array ||
                             bundles.EnumerateArray().Any(b => b.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(b.GetString())))
                             throw new InvalidDataException("备份中的 profile 配置无效。");
                     }

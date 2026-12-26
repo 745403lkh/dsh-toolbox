@@ -69,11 +69,9 @@ namespace WpfShell
         private Border shellBorder;
         private readonly List<Button> headerButtons = new List<Button>();
         private bool manualSession;
-        private bool suppressSessionChange;
         private double opacity = 0.88;
         private double fontSize = 12;
         private IntPtr hwnd;
-        private bool hotkeyRegistered;
         private Button fullscreenButton;
         private Edge resizeEdge;
         private Point resizeStart;
@@ -486,13 +484,11 @@ namespace WpfShell
             try
             {
                 HudPrefs prefs = HudPrefs.Load();
-                hotkeyRegistered = false;
                 for (int i = 0; i < HudHotkeys.All.Length; i++)
                 {
                     UnregisterHotKey(hwnd, HotkeyBase + i);
                     HotkeySpec spec = HudHotkeys.Resolve(prefs, HudHotkeys.All[i]);
-                    bool ok = RegisterHotKey(hwnd, HotkeyBase + i, (uint)spec.Mods, (uint)spec.Key);
-                    if (ok && i == 0) hotkeyRegistered = true;
+                    _ = RegisterHotKey(hwnd, HotkeyBase + i, (uint)spec.Mods, (uint)spec.Key);
                 }
             }
             catch { }
@@ -1004,7 +1000,7 @@ namespace WpfShell
                 string json = await bridge.FetchTimelineAsync(sid);
                 try
                 {
-                    Dispatcher.BeginInvoke(new Action(delegate
+                    _ = Dispatcher.BeginInvoke(new Action(delegate
                     {
                         if (sid != currentSessionId) return;
                         if (timelineBySession.ContainsKey(sid)) return;

@@ -178,9 +178,9 @@ namespace WpfShell
                     T("第三方", "Third-party"), T("缺失或冲突", "Missing / conflict") }, SelectedIndex = 0 };
             actions.Children.Add(scope);
             actions.Children.Add(Btn(T("刷新", "Refresh"), delegate { refresh(); }));
-            actions.Children.Add(Btn(T("检查更新", "Check update"), delegate { CheckSelectedUpdate(controller, grid, refresh); }));
-            actions.Children.Add(Btn(T("一键检查更新", "Check all updates"), delegate { CheckAllUpdates(controller, grid, refresh); }));
-            actions.Children.Add(Btn(T("一键更新", "Update all"), delegate { UpdateAllCompatible(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("检查更新", "Check update"), async delegate { await CheckSelectedUpdate(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("一键检查更新", "Check all updates"), async delegate { await CheckAllUpdates(controller, grid, refresh); }));
+            actions.Children.Add(Btn(T("一键更新", "Update all"), async delegate { await UpdateAllCompatible(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("更新插件", "Update"), delegate { UpdateSelected(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("打开 profile", "Open profile"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); }));
             top.Children.Add(actions);
@@ -590,9 +590,13 @@ namespace WpfShell
             }
 
             FullBackupService service = new FullBackupService(profile, FullBackupService.DetectDshHome(profile));
-            List<WorkspaceEntry> workspaces = FullBackupService.ReadWorkspaces(profile);
-
+            var workspaces = new List<WorkspaceEntry>();
             StackPanel head = new StackPanel();
+            try { workspaces = FullBackupService.ReadWorkspaces(profile); }
+            catch (InvalidDataException error)
+            {
+                head.Children.Add(Hint(T("工作区索引损坏，仍可恢复配置。", "Invalid workspace index. Configuration recovery remains available.") + " " + error.Message));
+            }
             head.Children.Add(Heading(T("DSH 全量备份", "DSH full backup")));
             head.Children.Add(Hint(T("配置、会话、附件、插件数据和可选工作区。默认不包含 node_modules、runtime、浏览器 engine 和缓存。", "Configuration, sessions, attachments, plugin data and optional workspaces. node_modules, runtime, browser engine and caches are excluded by default.")));
             head.Children.Add(new TextBlock { Text = T("凭据 .credentials.yaml 本版不包含。", ".credentials.yaml is not included in this release."), Foreground = Muted, FontSize = 10, Margin = new Thickness(0, 2, 0, 0) });

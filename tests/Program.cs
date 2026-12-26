@@ -169,6 +169,17 @@ File.WriteAllText(Path.Combine(Dir("storages"),"workspace.json"), JsonSerializer
 var options = new BackupOptions { Mode = BackupMode.Custom, IncludeConfig = false, IncludeSettings = false,
     IncludeWorkspaces = true, Workspaces = new() {first,second}, IncludePluginData = false, IncludeWorkspaceIndex = false };
 var service = new FullBackupService(profile, root, backup);
+var damagedProfile = Dir("damaged/profiles/test");
+var damagedConfig = Path.Combine(damagedProfile,"package.json");
+File.WriteAllText(damagedConfig,"""{"dsh":{"profile":{"bundles":["core"]}}}""");
+var damaged = new FullBackupService(damagedProfile,Dir("damaged"),Dir("damaged-backup"));
+var configBackup = damaged.CreateBackup(new BackupOptions { Mode=BackupMode.Config },default,null);
+var configManifest = FullBackupService.ListBackups(damagedProfile,damaged.BackupRoot).Single();
+File.WriteAllText(Path.Combine(Dir("damaged/storages"),"workspace.json"),"{");
+File.WriteAllText(damagedConfig,"""{"change":true}""");
+damaged.PreviewRestore(configManifest,configBackup.Path,default);
+Check(true,"configuration restore preview survives corrupted workspace index");
+Reject(()=>damaged.BuildPlan(new BackupOptions {Mode=BackupMode.Full},default),"full backup rejects unreadable workspaces");
 var saved = service.CreateBackup(options, default, null);
 var manifest = FullBackupService.ListBackups(profile,backup).Single();
 var schedule = new BackupSchedule { Hours=6, Last=localTime, Keep=1, Automatic=new() {"recent","older"} };
