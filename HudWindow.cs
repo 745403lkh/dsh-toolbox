@@ -54,6 +54,7 @@ namespace WpfShell
         private int textDepth = 100;
         private bool transparentBackground;
         private bool showProgress = true;
+        private bool collapseTools;
         private bool showTaskTree = true;
         private bool taskTreeCollapsed;
         private Dictionary<string, string> partColors = new Dictionary<string, string>();
@@ -254,6 +255,11 @@ namespace WpfShell
                 LineHeight = fontSize * 1.45,
                 Text = "等待 DSH 输出…"
             };
+            var options = new ContextMenu();
+            var collapse = new MenuItem { Header = DshExternalTools.L.IsEnglish ? "Collapse tool output" : "折叠工具参数和结果", IsCheckable = true };
+            collapse.Click += delegate { collapseTools = collapse.IsChecked; Render(); };
+            options.Items.Add(collapse);
+            conversationText.ContextMenu = options;
             scroll.Content = conversationText;
             Grid.SetRow(scroll, 4);
             grid.Children.Add(scroll);
@@ -1021,7 +1027,8 @@ namespace WpfShell
                 Entry entry = entries[i];
                 if (detail <= 0 && (entry.Kind == "think" || entry.Kind == "tool" || entry.Kind == "result")) continue;
                 if (detail <= 1 && entry.Kind == "result") continue;
-                string text = entry.Text ?? "";
+                if (collapseTools && entry.Kind == "result") continue;
+                string text = collapseTools && entry.Kind == "tool" ? " …" : entry.Text ?? "";
                 if (entry.Kind == "tool" && text.Length > 260) text = text.Substring(0, 260) + "…";
                 else if (entry.Kind == "result" && text.Length > 900) text = text.Substring(0, 900) + "…";
                 else if (entry.Kind == "think" && text.Length > 1600) text = text.Substring(0, 1600) + "…";
@@ -1033,7 +1040,7 @@ namespace WpfShell
                     case "think": builder.Append("💭 思考： "); break;
                     case "tool":
                         builder.Append("🔧 操作 " + (string.IsNullOrEmpty(entry.Name) ? "" : entry.Name));
-                        if (detail >= 2) builder.Append("： ");
+                        if (detail >= 2 && !collapseTools) builder.Append("： ");
                         break;
                     case "result": builder.Append("↳ 结果： "); break;
                     default: builder.Append("AI： "); break;

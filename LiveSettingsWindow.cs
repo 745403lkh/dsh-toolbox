@@ -13,13 +13,15 @@ namespace WpfShell
         private readonly StackPanel rows = new();
         private readonly TextBlock status = new() { Margin = new Thickness(0,8,0,12), TextWrapping = TextWrapping.Wrap };
         private readonly Button reload = new();
+        private readonly ListBox groups = new() { Width = 175, Margin = new Thickness(0,0,14,0) };
+        private readonly ScrollViewer scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         private string instance;
         private static string T(string zh, string en) => L.IsEnglish ? en : zh;
 
         public LiveSettingsWindow()
         {
             Title = T("DSH 在线设置", "DSH live settings");
-            Width = 780; Height = 630; MinWidth = 600; MinHeight = 380;
+            Width = 990; Height = 670; MinWidth = 700; MinHeight = 380;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             SetResourceReference(BackgroundProperty, "PageBrush");
             SetResourceReference(ForegroundProperty, "InkBrush");
@@ -36,13 +38,28 @@ namespace WpfShell
             DockPanel.SetDock(status, Dock.Top);
             layout.Children.Add(header);
             layout.Children.Add(status);
-            layout.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            layout.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
+            DockPanel.SetDock(groups, Dock.Left);
+            layout.Children.Add(groups);
+            scroll.Content = rows;
+            layout.Children.Add(scroll);
+            groups.SelectionChanged += delegate
+            {
+                if (groups.SelectedItem is not string group) return;
+                foreach (FrameworkElement item in rows.Children)
+                    item.Visibility = Equals(item.Tag,group) ? Visibility.Visible : Visibility.Collapsed;
+                scroll.ScrollToTop();
+            };
+            groups.Visibility = Visibility.Collapsed;
             Content = layout;
             Loaded += async delegate { await Reload(); };
         }
 
         private async Task Reload()
         {
+            var selected = groups.SelectedItem;
+            groups.Items.Clear();
+            groups.Visibility = Visibility.Collapsed;
             rows.Children.Clear();
             reload.IsEnabled = false;
             status.Text = T("正在读取当前桥接实例…", "Reading connected host…");
@@ -66,10 +83,17 @@ namespace WpfShell
                     };
                     if (group != section)
                     {
-                        rows.Children.Add(new TextBlock { Text = group, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,12,0,8) });
+                        if (!groups.Items.Contains(group)) groups.Items.Add(group);
+                        rows.Children.Add(new TextBlock { Tag = group, Text = group, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,12,0,8) });
                         section = group;
                     }
                     AddField(field, ns, path);
+                    ((FrameworkElement)rows.Children[rows.Children.Count-1]).Tag = group;
+                }
+                if (groups.Items.Count > 0)
+                {
+                    groups.Visibility = Visibility.Visible;
+                    groups.SelectedItem = selected != null && groups.Items.Contains(selected) ? selected : groups.Items[0];
                 }
                 status.Text = rows.Children.Count == 0 ? T("未找到支持的设置。", "No supported settings.") :
                     T("修改当前桥接连接的 DSH。每次应用一个字段，刷新会丢弃其他未保存的输入。", "Changes target the connected DSH. Apply one field at a time. Refresh discards other unsaved edits.");
@@ -93,11 +117,10 @@ namespace WpfShell
                 "filesApiTimeoutMs" => "文件接口超时 (ms)", "defaultPreset" => "权限预设", "enabled" => "启用",
                 "startupTimeoutMs" => "启动超时 (ms)", "toolCallTimeoutMs" => "调用超时 (ms)", _ => label
             };
-            var row = new DockPanel { Margin = new Thickness(0,0,6,7) };
+            var row = new StackPanel();
             row.Children.Add(new TextBlock { Width = 164, Text = caption, ToolTip = ns + "." + string.Join(".",path), VerticalAlignment = VerticalAlignment.Center });
             var buttons = new WrapPanel();
-            DockPanel.SetDock(buttons, Dock.Right);
-            row.Children.Add(buttons);
+
             FrameworkElement editor;
             Func<object> read;
             if (type.Contains('|') || type == "boolean")
@@ -147,7 +170,16 @@ namespace WpfShell
                 ActionButton(T("测试","Test"), "probe");
                 ActionButton(T("重启","Restart"), "restart");
             }
-            rows.Children.Add(row);
+            editor.Height = 32;
+            editor.Margin = new Thickness(0,6,0,6);
+            var footer = new WrapPanel();
+            var source = new TextBlock { Text = overridden ? T("已自定义", "Overridden") : T("继承默认值", "Inherited"),
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,10,0), ToolTip = inherited };
+            source.SetResourceReference(TextBlock.ForegroundProperty, overridden ? "AccentInkBrush" : "MutedBrush");
+            footer.Children.Add(source);
+            footer.Children.Add(buttons);
+            row.Children.Add(footer);
+            rows.Children.Add(PageFactory.Card(row));
         }
     }
 }

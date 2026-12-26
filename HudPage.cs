@@ -94,7 +94,7 @@ namespace WpfShell
             {
                 Text = (DshExternalTools.L.IsEnglish ? "Install dsh-toolbox-bridge in DSH for live data. Manage notifications in Settings." : "桥接插件提供数据（未安装时在 DSH 的插件安装里输入 dsh-toolbox-bridge）。通知开关在左侧「设置」里。"),
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(107, 114, 128)),
+                Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 16)
             });
@@ -302,7 +302,7 @@ namespace WpfShell
             {
                 Text = (DshExternalTools.L.IsEnglish ? "Drag the edges to resize. Size and position are saved automatically. Default toggle: Ctrl+Alt+H." : "悬浮窗大小：直接拖动窗口边缘调整；位置和大小会自动记住。快捷键默认 Ctrl+Alt+H 显示/隐藏。"),
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(107, 114, 128)),
+                Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 18)
             });
@@ -313,7 +313,7 @@ namespace WpfShell
             {
                 Text = (DshExternalTools.L.IsEnglish ? "Global shortcuts take effect immediately unless already in use." : "全局生效；改完立即应用。若与其它程序冲突会注册失败。"),
                 FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(107, 114, 128)),
+                Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 0, 0, 8)
             });
@@ -329,7 +329,7 @@ namespace WpfShell
                     Text = info.Label,
                     FontSize = 11,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new SolidColorBrush(Color.FromRgb(31, 41, 55))
+                    Foreground = (Brush)Application.Current.FindResource("InkBrush")
                 });
                 ComboBox modBox = new ComboBox
                 {
@@ -377,7 +377,32 @@ namespace WpfShell
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             };
             viewer.Unloaded += delegate { HudPrefs.Saved -= onPrefsSavedForPreview; };
-            return viewer;
+            var shell = new DockPanel();
+            var nav = new WrapPanel { Margin = new Thickness(0,0,0,10) };
+            DockPanel.SetDock(nav, Dock.Top);
+            shell.Children.Add(nav);
+            shell.Children.Add(viewer);
+            void Switch(int index)
+            {
+                for (int i = 0; i < sections.Children.Count; i++)
+                {
+                    sections.Children[i].Visibility = i == index ? Visibility.Visible : Visibility.Collapsed;
+                    var tab = (Button)nav.Children[i];
+                    tab.SetResourceReference(Control.BackgroundProperty, i == index ? "AccentBrush" : "SurfaceBrush");
+                    tab.SetResourceReference(Control.ForegroundProperty, i == index ? "PrimaryTextBrush" : "InkBrush");
+                }
+                viewer.ScrollToTop();
+            }
+            foreach (var label in DshExternalTools.L.IsEnglish ? new[] { "Content", "Appearance & preview", "Shortcuts" } :
+                new[] { "显示内容", "外观与实时预览", "快捷键" })
+            {
+                int index = nav.Children.Count;
+                var button = new Button { Content = label, MinWidth = 98, Height = 32, Margin = new Thickness(0,0,8,0) };
+                button.Click += delegate { Switch(index); };
+                nav.Children.Add(button);
+            }
+            Switch(0);
+            return shell;
         }
 
         private sealed class PreviewControls
@@ -470,7 +495,7 @@ namespace WpfShell
                 Text = text,
                 FontSize = 12,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(31, 41, 55)),
+                Foreground = (Brush)Application.Current.FindResource("InkBrush"),
                 Margin = new Thickness(0, 0, 0, 4)
             };
         }

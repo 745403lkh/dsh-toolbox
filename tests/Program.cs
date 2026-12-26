@@ -19,6 +19,9 @@ static void Reject(Action action, string name)
     throw new Exception("Not rejected: " + name);
 }
 
+Check(WebHost.LocalUrl("Listening http://127.0.0.1:3189/")=="http://127.0.0.1:3189/", "Web local address");
+Check(WebHost.LocalUrl("http://localhost:80@external.test/")==null && WebHost.LocalUrl("https://external.test:80/")==null &&
+    WebHost.LocalUrl("http://localhost:80/?token=test")==null,"Web ignores external and credential-bearing URLs");
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
 string largeLog = Path.Combine(root, "large.log");
