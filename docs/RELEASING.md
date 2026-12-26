@@ -23,17 +23,17 @@ releases/
    - `Strings.zh.xaml` / `Strings.en.xaml`：标题、页脚、关于页版本
    - `README.md`、`CHANGELOG.md`、`docs/RELEASE-<version>.md`
 
-2. 构建 WPF 单文件（示例版本 `1.3.2`）：
+2. 构建 WPF 单文件（以下用当前项目版本，发布前先完成第 1 步）：
 
    ```powershell
+   $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
    dotnet publish WpfFunctional.csproj -c Release -r win-x64 --self-contained true `
      -p:Platform=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-     -p:DebugType=None -p:Version=1.3.2 -p:FileVersion=1.3.2.0 -p:AssemblyVersion=1.3.2.0 `
-     -o releases\1.3.2
+     -p:DebugType=None -o "releases\$version"
    ```
 
 3. 整理 `releases\<version>\`：
-   - 主程序改名为 `DSH工具箱-<version>.exe`（稳定版用 `dsh-external-tools-<version>.exe`）
+   - 主程序改名为 `dsh-toolbox-<version>.exe`
    - 放 `启动-<version>.cmd`、`README.md`、`LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`
    - 删除 `publish*/`、`bin/x64`、`obj/`，避免重复占空间
    - 旧版本目录只留需要回滚的那一两个，其余删除
@@ -46,23 +46,32 @@ releases/
    - 退出 DSH 后修复一次真实会话，确认 DSH 能重新打开
 
 5. 发布物：
-   - 先运行 `dotnet run --project tests/Review.csproj`（退出 DSH）和 `node bridge/test/harness.mjs`；如 DSH 正在运行，使用 `dotnet run --project tests/Review.csproj -- --bridge-only` 验证桥接，说明未完成的全量复验。
+   - 在仓库根目录用 Node 20（最低版本）和 24（工作流版本）运行 `node bridge/test/harness.mjs`，再用 .NET 8 运行 `dotnet run --project tests/Loopback`。两项均使用回环 HTTP 和临时数据，可在 Linux 运行。
+   - Linux 可用 `dotnet build tests/Review.csproj -c Release -p:EnableWindowsTargeting=true` 交叉编译。Windows x64 上保存会话并正常退出 DSH 后运行 `dotnet run --project tests/Review.csproj` 和 `pwsh -NoProfile -File tests/cli.ps1`。遇到写入保护应停止并记录，禁止强制结束 DSH 或跳过保护。`--bridge-only` 仅覆盖离线安装、修复和卸载。
+   - 用测试 profile 从顶部菜单离线安装，启动 DSH 后核对状态、HUD 中文输入、在线设置与授权通知。等待授权时关闭通知，确认请求立即交回 DSH，旧通知不再生效。重启宿主后检查重连，完成后退出 DSH 再卸载。
    - 在 bridge 目录执行 `npm pack --pack-destination ../releases/<version>`，核对包内 manifest 及运行时版本和 EXE 一致。
    - GitHub Release 上传单文件 `dsh-toolbox-<version>.exe` 和配套 `dsh-toolbox-bridge-<version>.tgz`
    - 同时保留 `LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`
    - 预发布包只做本地测试，不上传 GitHub / npm
 
 6. GitHub Release（仅稳定版）：
-   - tag：`v1.3.2`（与版本号一致）
-   - 说明使用 `docs/RELEASE-1.3.2.md`，保留中文 / English 两段
+   - tag：`v<version>`（与版本号一致）
+   - 说明使用 `docs/RELEASE-<version>.md`，保留中文 / English 两段
 
 7. 不提交：
    - `bin/`、`obj/`、`publish*/`、`releases/`、`_local/`、临时截图、npm 缓存
    - 本机 profile 路径或 token
 
+## GitHub Actions 与 npm
+
+根目录包为私有包。[publish-npm.yml](../.github/workflows/publish-npm.yml) 只会尝试发布 `bridge/` 下的 `dsh-toolbox-bridge`。
+
+- 推送到 `main` 并命中工作流的路径过滤器，或手动运行时留空 `release_tag`，只会校验版本、运行 Node 测试和预览包内容。分支上的回归测试需单独运行。
+- **发布稳定 GitHub Release 会触发 npm 发布**。从 `main` 手动指定已发布的稳定标签也会进入发布流程。通过验证后工作流使用已验证的提交和 npm OIDC，将包发布到 `latest`。预发布不会执行发布任务。
+- 发布前请包维护者确认授权、npm 端的可信发布配置和目标版本可用性。工作流文件存在不能证明发布已成功。仅检查包内容时，在 `bridge/` 下执行 `npm pack --dry-run --ignore-scripts`。
+
 ## 备注
 
 - 最终 EXE 使用 `highestAvailable` manifest：管理员账号启动会走 UAC。
 - 没有安装器、服务或后台进程；删除 EXE 即卸载。
-- `package.json` 当前为 `"private": true`，不发布 npm 包；GitHub Release 是唯一正式分发渠道。
 - 会话修复会改写用户日志：必须保留 `.bak-时间` 备份，且修复后复验失败要拒绝覆盖。

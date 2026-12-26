@@ -245,8 +245,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\src-exe\build.ps1
 
 ## 已知限制
 
-- **Windows only**：EXE 是 .NET Framework 4.x WinForms 程序；CLI 后备是 PowerShell。macOS/Linux 需要另写外壳。
-- **需要 .NET Framework 4.x**：Windows 10/11 自带；极精简系统可能需要安装。
+- **Windows x64** 的单文件主程序基于 WPF，已内置 .NET 8 运行时。旧版 WinForms 才需要 .NET Framework 4.x。命令行后备使用 PowerShell。
 - **配置类修改需重启 DSH**：不热卸载插件。
 - **会话数据库/缓存损坏**：目前只提示，不自动删除；请先备份 profile 再手动处理。
 - **日志分析是启发式**：命中常见错误模式，不覆盖所有堆栈；最终以完整日志和复现为准。

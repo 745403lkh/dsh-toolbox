@@ -225,8 +225,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\src-exe\build.ps1
 
 ## Known limitations
 
-- **Windows only**: the EXE is .NET Framework 4.x WinForms; the CLI fallback is PowerShell. macOS/Linux need separate shells.
-- **Requires .NET Framework 4.x**: included with Windows 10/11; very stripped systems may need it installed.
+- The **Windows x64** WPF executable includes the .NET 8 runtime. Only the legacy WinForms build requires .NET Framework 4.x. The fallback CLI uses PowerShell.
 - **Configuration changes need a DSH restart**: plugins are not hot-unloaded.
 - **Session database/cache corruption**: currently only reported, not deleted automatically; back up the profile before manual repair.
 - **Log analysis is heuristic**: it matches common patterns, not every stack trace; use full logs and reproduction for final judgment.

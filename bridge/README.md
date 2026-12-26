@@ -4,10 +4,12 @@ DSH 工具箱（DSH Toolbox）的宿主侧桥接插件。它和工具箱版本�
 
 - `lib/index.js`：Cordis 宿主插件，开一个只绑定 `127.0.0.1` 的 HTTP 服务
 - 令牌写到 `%LOCALAPPDATA%\dsh-toolbox\bridge.json`（port / token / version / pid）
-- 监听 `agent/assistant-stream`（文本增量、`end` 帧）和 `approval/request`
+- 工具箱先通过无令牌的 `GET /health` 核对名称、版本和 PID。回环请求禁用代理和重定向。请勿分享含令牌的 `bridge.json`。
+- 监听 `agent/assistant-stream` 的文本增量，以 `session/event` 中的 `turn/end` 判断一轮结束。
 - `POST /send` 调用 `sessionController.prompt` 把一行文字送进指定会话
-- `approval/request` 仅在工具箱最近 15 秒内轮询、通知已启用且有会话 ID、工具名和完整命令时接管；接管后有 12 秒租约，
-  到期无人处理时通过 `next()` 交回 DSH。宿主撤回请求时返回取消。选择“查看并确认”后需核对工作区、会话和完整命令，确认后只允许本次操作。
+- `approval/request` 仅在工具箱最近 15 秒内通过鉴权轮询 `GET /events`、通知已启用且有会话 ID、工具名和完整命令时接管；接管后有 12 秒租约，
+  租约到期或关闭通知时通过 `next()` 交回 DSH。迟到或重复的答复返回 HTTP 404。宿主撤回请求时返回取消。选择“查看并确认”后需核对工作区、会话和完整命令，确认后只允许本次操作。
+- POST 请求体须为 JSON 对象，格式错误返回 HTTP 400，超过 1 MiB 返回 HTTP 413。
 - 版本号与工具箱一致：`1.5.2`；在线设置支持协议 1。
 
 ## 安装
@@ -19,8 +21,7 @@ DSH 工具箱（DSH Toolbox）的宿主侧桥接插件。它和工具箱版本�
 powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
-脚本会把插件复制到 `~/.dsh/profiles/desktop/node_modules/dsh-toolbox-bridge`，
-在 `package.json` 里登记依赖和 `dsh.profile.bundles`，并先备份 package.json。
+脚本先备份 profile 的 `package.json`，将插件复制到 `%LOCALAPPDATA%\dsh-toolbox\bridge`，在 profile 的 `node_modules` 中创建目录联接，再登记依赖和 `dsh.profile.bundles`。
 **然后重启 DSH**。卸载用 `uninstall.ps1`。
 
 ## 本地测试
@@ -32,4 +33,4 @@ node test\harness.mjs
 ```
 
 覆盖：令牌鉴权、发送、流式事件、授权事件、允许/拒绝、重复应答、
-12 秒租约交回 `next()`、abort 取消、dispose 清理 bridge.json。
+超时与关闭通知交回 `next()`、abort 取消、请求体校验及 dispose 清理。测试将租约缩短到 1.5 秒。
