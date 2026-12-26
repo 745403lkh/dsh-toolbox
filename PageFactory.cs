@@ -1677,14 +1677,6 @@ namespace WpfShell
                 page.Children.Add(Card(failed));
                 return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             }
-            if (workspaces.Count == 0)
-            {
-                StackPanel none = new StackPanel();
-                none.Children.Add(Hint(T("没有找到工作区。请先在 DSH 里打开过会话。", "No workspaces found. Open a session in DSH first.")));
-                page.Children.Add(Card(none));
-                return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-            }
-
             Button tabSessions = new Button
             {
                 Content = T("会话编辑", "Session editor"),
@@ -1782,6 +1774,18 @@ namespace WpfShell
                 try { list.ItemsSource = service.History(); dialog.ShowDialog(); }
                 catch (Exception ex) { MessageBox.Show(ex.Message); }
             }));
+            if (workspaces.Count == 0)
+            {
+                var empty = new StackPanel();
+                bool hasIndex = File.Exists(service.WorkspaceJsonPath);
+                empty.Children.Add(Hint(hasIndex
+                    ? T("没有找到工作区。可从回收站恢复会话，或在 DSH 中打开会话。",
+                        "No workspaces found. Restore a deleted session or open a session in DSH.")
+                    : T("没有找到工作区索引。请先在 DSH 中打开会话。", "No workspace index found. Open a session in DSH first.")));
+                if (hasIndex) empty.Children.Add(utilities);
+                page.Children.Add(Card(empty));
+                return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+            }
             page.Children.Add(new Border { Child = dock, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 8), Margin = new Thickness(0, 0, 0, 10) });
 
             page.Children.Add(sessionEditTab == 1

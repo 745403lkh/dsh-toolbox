@@ -66,6 +66,7 @@ namespace WpfShell
             RejectLinkedDirectory(stash);
             InventoryProject(stash, default);
             JsonObject previous = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "workspace.json"))).AsObject();
+            WorkspaceFormat.Validate(previous);
             var matches = GetWorkspacesTable(previous).Where(x => x.Value is JsonObject w &&
                 ReadStringList(w["sessionIds"]).Contains(id)).ToList();
             if (matches.Count != 1) throw new InvalidDataException("无法确定原工作区。");
@@ -93,12 +94,24 @@ namespace WpfShell
             string path = WorkspacePath(root, ws);
             if (string.IsNullOrEmpty(path) || path != WorkspacePath(previous, matches[0].Value.AsObject()))
                 throw new InvalidOperationException("原工作区路径已改变，停止恢复。");
-            if (table.Any(pair => pair.Value is JsonObject w && ReadStringList(w["sessionIds"]).Contains(id)))
-                throw new InvalidOperationException("该会话已存在。");
+            // A process can exit after moving the directory but before committing the index.
+            // Only repair the missing directory if the entire original index is still in place.
+            bool indexed = table.Any(pair => pair.Value is JsonObject w && ReadStringList(w["sessionIds"]).Contains(id));
+            if (indexed && !JsonNode.DeepEquals(root, previous))
+                throw new InvalidOperationException("该会话已存在，且工作区索引已变化。");
             var ids = ws["sessionIds"]?.AsArray() ?? throw new InvalidDataException("会话索引无效。");
             string target = Path.Combine(sessionsRoot, EncodeWorkspacePath(path), id);
+            RejectLinkedDirectory(Path.GetDirectoryName(target), allowMissing: true);
             if (Path.Exists(target)) throw new IOException("目标会话目录已存在。");
             VerifyCopiedSession(Path.Combine(stash, "session.v4.jsonl.zstd"), id);
+            if (indexed)
+            {
+                CheckIndexUnchanged(root);
+                MoveDirectory(stash, target);
+                try { CheckIndexUnchanged(root); }
+                catch { MoveDirectory(target, stash); throw; }
+                return;
+            }
             BackupIndex("restore-session");
             ids.Insert(0, id);
             foreach (string flag in new[] { "pinnedSessionIds", "archivedSessionIds" })

@@ -8,6 +8,15 @@ if (args is ["--schedule-child", var state])
     return BackupSchedule.LastError == null ? 0 : 1;
 }
 
+if (args is ["--interrupt-delete", var fixture])
+{
+    // Only the private synthetic home created by SessionChecks is used here.
+    var editor = new SessionEditorService(Path.Combine(fixture, "home"), Path.Combine(fixture, "history"));
+    if (!File.Exists(Path.Combine(fixture, "interrupt-fixture"))) return 1;
+    editor.DeleteWorkspace("a", (_, _) => Environment.Exit(42));
+    return 1;
+}
+
 var root = Directory.CreateTempSubdirectory("dsh-storage-").FullName;
 string Dir(string relative) => Directory.CreateDirectory(Path.Combine(root, relative)).FullName;
 string Put(string relative, string text)

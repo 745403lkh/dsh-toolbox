@@ -525,12 +525,25 @@ namespace WpfShell
         private string BackupIndex(string label)
         {
             RejectLinkedDirectory(backupRoot, allowMissing: true);
-            string dir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + label);
-            if (Directory.Exists(dir)) throw new IOException("备份目录已存在，请重试。");
+            // Legacy trash readers require the exact 19-character timestamp before "-delete-".
+            string dir;
+            for (int attempt = 0; ; attempt++)
+            {
+                dir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + label);
+                if (!Path.Exists(dir)) break;
+                if (attempt >= 20) throw new IOException("备份目录已存在，请重试。");
+                Thread.Sleep(1);
+            }
             Directory.CreateDirectory(dir);
             RejectLinkedDirectory(dir);
             File.Copy(workspaceJsonPath, Path.Combine(dir, "workspace.json"), false);
             return dir;
+        }
+
+        private void CheckIndexUnchanged(JsonObject root)
+        {
+            if (!originals.TryGetValue(root, out string expected) || File.ReadAllText(workspaceJsonPath) != expected)
+                throw new IOException("工作区已变化，请刷新后重试。");
         }
 
         private void SaveIndex(JsonObject root)
@@ -541,8 +554,7 @@ namespace WpfShell
             try
             {
                 File.WriteAllText(temp, json, new UTF8Encoding(false));
-                if (!originals.TryGetValue(root, out string expected) || File.ReadAllText(workspaceJsonPath) != expected)
-                    throw new IOException("工作区已变化，请刷新后重试。");
+                CheckIndexUnchanged(root);
                 File.Replace(temp, workspaceJsonPath, null, true);
             }
             catch

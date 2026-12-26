@@ -3,6 +3,23 @@ using System.Diagnostics;
 using WpfShell;
 using DshExternalTools;
 
+static class StorageChild
+{
+    internal static ProcessStartInfo StartInfo(string command, string root)
+    {
+        var start = new ProcessStartInfo(Environment.ProcessPath)
+        {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
+        };
+        if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+            start.ArgumentList.Add(typeof(StorageChild).Assembly.Location);
+        start.ArgumentList.Add(command);
+        start.ArgumentList.Add(root);
+        return start;
+    }
+
+}
+
 static class ScheduleChecks
 {
     public static void Run(string root, Action<bool, string> check)
@@ -32,14 +49,7 @@ static class ScheduleChecks
         check(!Directory.Exists(folder), "schedule defers while DSH is running");
         ManifestStore.Running = 0;
         // Pause another instance after it has read the due schedule.
-        var start = new ProcessStartInfo(Environment.ProcessPath)
-        {
-            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
-        };
-        if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
-            start.ArgumentList.Add(typeof(ScheduleChecks).Assembly.Location);
-        start.ArgumentList.Add("--schedule-child");
-        start.ArgumentList.Add(root);
+        var start = StorageChild.StartInfo("--schedule-child", root);
         using (var child = Process.Start(start))
         {
             try

@@ -103,6 +103,38 @@ static class SessionChecks
         catch (OperationCanceledException) { }
         check(blocked && File.Exists(log) && File.ReadAllBytes(log).SequenceEqual(bytes) && editor.ListWorkspaces().Single().SessionCount == 1,
             "another instance cannot purge the only rollback copy during deletion");
+        string before = File.ReadAllText(editor.WorkspaceJsonPath);
+        File.WriteAllText(Path.Combine(root, "interrupt-fixture"), "");
+        using (var child = System.Diagnostics.Process.Start(StorageChild.StartInfo("--interrupt-delete", root)))
+        {
+            if (!child.WaitForExit(15000)) { child.Kill(); throw new TimeoutException(); }
+            check(child.ExitCode == 42 && !File.Exists(log) && File.ReadAllText(editor.WorkspaceJsonPath) == before,
+                "process exit after stashing data leaves original workspace index");
+        }
+        bin = editor.DeletedSessions().Single();
+        var conflicting = JsonNode.Parse(before);
+        conflicting["tables"]["workspaces"]["a"]["title"] = "another edit";
+        File.WriteAllText(editor.WorkspaceJsonPath, conflicting.ToJsonString());
+        check(Refused(() => other.RestoreDeleted(bin)) && editor.DeletedSessions().Contains(bin) && !File.Exists(log),
+            "a conflicting index blocks interrupted deletion recovery");
+        File.WriteAllText(editor.WorkspaceJsonPath, before);
+        bool recovered = !Refused(() => other.RestoreDeleted(bin));
+        check(recovered && File.ReadAllBytes(log).SequenceEqual(bytes) && editor.DeletedSessions().Length == 0 &&
+            File.ReadAllText(editor.WorkspaceJsonPath) == before, "restore interrupted deletion without duplicating IDs or changing index");
+        if (!recovered) return;
+        editor.DeleteWorkspace("a", null);
+        check(editor.ListWorkspaces().Count == 0, "deleting last workspace leaves an empty table");
+        other.RestoreDeleted(other.DeletedSessions().Single());
+        check(editor.ListWorkspaces().Single().Id == "a" && File.ReadAllBytes(log).SequenceEqual(bytes),
+            "restore a session after deleting the last workspace");
+
+        for (int i = 0; i < 4; i++)
+        {
+            editor.DeleteSession("a", "s");
+            editor.RestoreDeleted(editor.DeletedSessions().Single());
+        }
+        check(editor.History().Count(name => name.EndsWith("-restore-session")) == 6,
+            "rapid repeated restores retain distinct legacy history entries");
         editor.MigrateWorkspace(editor.ListWorkspaces().Single(), parent, default);
         var movedLog = Path.Combine(Store(target), "s", Log);
         check(editor.ListWorkspaces().Single().Path == target && File.Exists(log) &&
