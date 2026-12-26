@@ -69,7 +69,7 @@ namespace WpfShell
             empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
             listArea.Children.Add(empty);
             panel.Children.Add(listArea);
-            dialog.Content = panel;
+            dialog.Content = Theme.DialogFrame(panel);
             var matches = commands.ToArray();
             void Filter()
             {

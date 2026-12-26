@@ -134,13 +134,22 @@ namespace WpfShell
             return stack;
         }
 
+        internal static Border DialogFrame(UIElement content)
+        {
+            var edge = new Border { Child = content, BorderThickness = new Thickness(1), SnapsToDevicePixels = true };
+            edge.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            edge.SetResourceReference(Border.BackgroundProperty, "PageBrush");
+            return edge;
+        }
+
         internal static Button FramelessClose(Window window)
         {
             window.WindowStyle = WindowStyle.None;
             WindowChrome.SetWindowChrome(window, new WindowChrome
             {
                 CaptionHeight = 11, ResizeBorderThickness = new Thickness(5),
-                GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
+                // Keep a narrow DWM frame for the system shadow without a native caption.
+                GlassFrameThickness = new Thickness(1), CornerRadius = new CornerRadius(0),
                 UseAeroCaptionButtons = false
             });
             var label = DshExternalTools.L.IsEnglish ? "Close" : "关闭";

@@ -245,7 +245,7 @@ namespace WpfShell
                 Motion.Enter(body);
             };
             categories.SelectedIndex = 0;
-            Content = shell;
+            Content = Theme.DialogFrame(shell);
             loading = false;
         }
 
