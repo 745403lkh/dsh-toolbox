@@ -6,13 +6,33 @@ using System.Windows.Media;
 
 namespace WpfShell
 {
-    internal enum ThemeKind { BA, Classic, MC, Whale }
+    internal enum ThemeKind { BA, Classic, MC, Whale, Dark, SystemDefault }
 
     internal static class Theme
     {
         private static string FilePath => Path.Combine(BridgeClient.StateDirectory, "theme.txt");
         private static readonly ResourceDictionary theme = new ResourceDictionary();
         internal static ThemeKind Current { get; private set; }
+
+        internal static ThemeKind Preference { get; private set; }
+
+        private static ThemeKind SystemTheme()
+        {
+            try
+            {
+                if (Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "AppsUseLightTheme", 1) is int light && light == 0) return ThemeKind.Dark;
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException) { }
+            return ThemeKind.Classic;
+        }
+
+        internal static bool RefreshSystem()
+        {
+            if (Preference != ThemeKind.SystemDefault || Current == SystemTheme()) return false;
+            Apply(Preference);
+            return true;
+        }
 
         internal static void Load()
         {
@@ -22,6 +42,8 @@ namespace WpfShell
                 if (File.Exists(FilePath))
                     selected = File.ReadAllText(FilePath).Trim() switch
                     {
+                        "Dark" => ThemeKind.Dark,
+                        "SystemDefault" => ThemeKind.SystemDefault,
                         "Classic" => ThemeKind.Classic,
                         "MC" => ThemeKind.MC,
                         "Whale" => ThemeKind.Whale,
@@ -36,6 +58,9 @@ namespace WpfShell
 
         internal static void Apply(ThemeKind selected)
         {
+            Preference = selected;
+            if (selected == ThemeKind.SystemDefault) selected = SystemTheme();
+            bool dark = selected == ThemeKind.Dark;
             var palette = new ResourceDictionary
             {
                 Source = new Uri("Theme" + selected + ".xaml", UriKind.Relative)
@@ -43,6 +68,15 @@ namespace WpfShell
             NavigationArt.AddTo(palette, selected);
             foreach (ThemeKind kind in Enum.GetValues<ThemeKind>())
                 palette[kind + "Visibility"] = selected == kind ? Visibility.Visible : Visibility.Collapsed;
+            palette["SurfaceBrush"] = dark ? palette["ModuleSurface"] : Brushes.White;
+            if (dark)
+            {
+                palette["ClassicVisibility"] = Visibility.Visible;
+                palette[SystemColors.WindowBrushKey] = palette["ModuleSurface"];
+                palette[SystemColors.WindowTextBrushKey] = palette["InkBrush"];
+                palette[SystemColors.ControlBrushKey] = palette["PageBrush"];
+                palette[SystemColors.ControlTextBrushKey] = palette["InkBrush"];
+            }
             bool mc = selected == ThemeKind.MC;
             bool whale = selected == ThemeKind.Whale;
             palette["WideVisibility"] = mc || whale ? Visibility.Visible : Visibility.Collapsed;
@@ -53,7 +87,7 @@ namespace WpfShell
             palette["CardSymbolFill"] = whale ? new SolidColorBrush(Color.FromRgb(231,241,255)) : Brushes.Transparent;
             palette["CardSymbolEdge"] = new Thickness(0,0,mc ? 1 : 0,0);
             palette["StandardVisibility"] = mc || whale ? Visibility.Collapsed : Visibility.Visible;
-            palette["IconVisibility"] = selected == ThemeKind.Classic ? Visibility.Collapsed : Visibility.Visible;
+            palette["IconVisibility"] = dark || selected == ThemeKind.Classic ? Visibility.Collapsed : Visibility.Visible;
             palette["ModuleRadius"] = new CornerRadius(mc ? 0 : 10);
             palette["PillRadius"] = new CornerRadius(mc ? 0 : 12);
             palette["ModuleIconInset"] = new Thickness(mc ? 2 : 14, 0, 0, 0);
@@ -92,7 +126,7 @@ namespace WpfShell
 
         internal static void StyleDialog(Window window)
         {
-            if (Current != ThemeKind.Whale) return;
+            if (Current != ThemeKind.Whale && Current != ThemeKind.Dark) return;
             window.SetResourceReference(Window.BackgroundProperty, "PageBrush");
             window.SetResourceReference(Window.ForegroundProperty, "InkBrush");
             window.Resources[typeof(Button)] = window.FindResource("ActionStyle");
@@ -101,7 +135,7 @@ namespace WpfShell
         internal static void Save()
         {
             Directory.CreateDirectory(BridgeClient.StateDirectory);
-            File.WriteAllText(FilePath, Current.ToString());
+            File.WriteAllText(FilePath, Preference.ToString());
         }
     }
 }

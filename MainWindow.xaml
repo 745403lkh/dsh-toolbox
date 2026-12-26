@@ -42,7 +42,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel x:Name="Navigation" Margin="12,6,12,0">
                 <StackPanel Orientation="Horizontal" Margin="8,12,0,14" Visibility="{DynamicResource ClassicVisibility}">
-                    <Border Width="34" Height="34" CornerRadius="8" ClipToBounds="True" Background="White">
+                    <Border Width="34" Height="34" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
                         <Image Source="app-256.png" Stretch="UniformToFill" />
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
@@ -194,13 +194,13 @@
                 </Border>
                 <Grid Visibility="{DynamicResource StandardVisibility}" x:Name="StatsGrid" Grid.Row="1" Margin="0,14,10,12">
                     <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition /><ColumnDefinition /></Grid.ColumnDefinitions>
-                    <Border Grid.Column="0" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,6,0">
+                    <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,6,0">
                         <StackPanel><TextBlock Text="{DynamicResource StatDsh}" FontSize="12" Foreground="{DynamicResource MutedBrush}" /><TextBlock x:Name="StatDshValue" Text="—" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0" /></StackPanel>
                     </Border>
-                    <Border Grid.Column="1" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="3,0,3,0">
+                    <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="3,0,3,0">
                         <StackPanel><TextBlock Text="{DynamicResource StatBackup}" FontSize="12" Foreground="{DynamicResource MutedBrush}" /><TextBlock x:Name="StatBackupValue" Text="—" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0" /></StackPanel>
                     </Border>
-                    <Border Grid.Column="2" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="6,0,0,0">
+                    <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="12" Margin="6,0,0,0">
                         <StackPanel><TextBlock Text="{DynamicResource StatSafety}" FontSize="12" Foreground="{DynamicResource MutedBrush}" /><TextBlock x:Name="StatSafetyValue" Text="—" FontSize="18" FontWeight="SemiBold" Margin="0,3,0,0" /></StackPanel>
                     </Border>
                 </Grid>
@@ -349,7 +349,7 @@
                         <TextBlock Text="{DynamicResource AboutSubtitle}" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0" />
                     </StackPanel>
                 </Grid>
-                <Border Grid.Row="1" Background="White" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="20">
+                <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10" Padding="20">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">

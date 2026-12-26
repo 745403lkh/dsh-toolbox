@@ -202,7 +202,7 @@ namespace WpfShell
                 HeadersVisibility = DataGridHeadersVisibility.Column,
                 GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
                 RowHeight = 28,
-                Background = Brushes.White,
+                Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                 BorderBrush = Line,
                 BorderThickness = new Thickness(1),
                 CanUserResizeRows = false
@@ -350,7 +350,7 @@ namespace WpfShell
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 FontFamily = new FontFamily("Consolas"),
                 FontSize = 12,
-                Background = Brushes.White,
+                Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                 BorderBrush = Line,
                 Text = BuildPluginDetails(bundle)
             };
@@ -981,7 +981,7 @@ namespace WpfShell
         private static FrameworkElement DiagnosePage(MainForm controller, Action refresh)
         {
             StackPanel page = Page();
-            TextBox report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.White, BorderBrush = Line };
+            TextBox report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), BorderBrush = Line };
             WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal };
             async Task RunDiagnosis()
             {
@@ -1060,8 +1060,8 @@ namespace WpfShell
         {
             StackPanel page = Page();
             ComboBox files = new ComboBox { Height = 30, Margin = new Thickness(0, 0, 8, 8), MinWidth = 260, MaxWidth = 420 };
-            TextBox content = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("Consolas"), FontSize = 11, Height = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.White, BorderBrush = Line };
-            ListBox findings = new ListBox { Height = 120, Background = Brushes.White, BorderBrush = Line };
+            TextBox content = new TextBox { IsReadOnly = true, AcceptsReturn = true, FontFamily = new FontFamily("Consolas"), FontSize = 11, Height = 360, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), BorderBrush = Line };
+            ListBox findings = new ListBox { Height = 120, Background = (Brush)Application.Current.FindResource("SurfaceBrush"), BorderBrush = Line };
             List<LogFinding> results = new List<LogFinding>();
             List<string> paths = ManifestStore.FindLogFiles(controller.Store == null ? null : controller.Store.ProfileDir) ?? new List<string>();
             foreach (string path in paths) files.Items.Add(path);
@@ -1203,7 +1203,7 @@ namespace WpfShell
                     {
                         HorizontalContentAlignment = HorizontalAlignment.Left,
                         HorizontalAlignment = HorizontalAlignment.Stretch,
-                        Background = Brushes.White,
+                        Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                         BorderBrush = Line,
                         BorderThickness = new Thickness(1),
                         Padding = new Thickness(12),
@@ -1321,7 +1321,7 @@ namespace WpfShell
                     }
                     else
                     {
-                        b.Background = Brushes.White;
+                        b.Background = (Brush)Application.Current.FindResource("SurfaceBrush");
                         b.SetResourceReference(Control.ForegroundProperty, "InkBrush");
                         b.SetResourceReference(Control.BorderBrushProperty, "LineBrush");
                     }
@@ -2026,7 +2026,7 @@ namespace WpfShell
                     BorderBrush = Line,
                     BorderThickness = new Thickness(isSource || isTarget ? 2 : 1),
                     CornerRadius = new CornerRadius(4),
-                    Background = Brushes.White,
+                    Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                     AllowDrop = true,
                     Cursor = System.Windows.Input.Cursors.Hand
                 };
@@ -2214,7 +2214,7 @@ namespace WpfShell
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 ResizeMode = ResizeMode.NoResize,
                 ShowInTaskbar = false,
-                Background = Brushes.White,
+                Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                 FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI")
             };
             if (Application.Current != null && Application.Current.MainWindow != null)

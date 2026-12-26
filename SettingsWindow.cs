@@ -48,9 +48,9 @@ namespace WpfShell
                 VerticalContentAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 0, 16),
                 ItemsSource = L.IsEnglish
-                    ? new[] { "Blue Archive", "Classic", "Minecraft (MC)", "DeepSeek Whale" }
-                    : new[] { "蔚蓝档案（BA）", "原版", "方块像素（MC）", "蓝鲸娘（DeepSeek）" },
-                SelectedIndex = (int)Theme.Current
+                    ? new[] { "Blue Archive", "Classic", "Minecraft (MC)", "DeepSeek Whale", "Dark", "Follow Windows" }
+                    : new[] { "蔚蓝档案（BA）", "原版", "方块像素（MC）", "蓝鲸娘（DeepSeek）", "深色", "跟随系统" },
+                SelectedIndex = (int)Theme.Preference
             };
             themeBox.SelectionChanged += delegate
             {
@@ -65,6 +65,17 @@ namespace WpfShell
                 }
             };
             root.Children.Add(themeBox);
+            var scale = new ComboBox {
+                ItemsSource = L.IsEnglish ? new[] { "Compact · 90%", "Standard · 100%", "Large · 110%", "Large · 125%" }
+                    : new[] { "紧凑 · 90%", "标准 · 100%", "大字 · 110%", "大字 · 125%" },
+                SelectedIndex = DisplayOptions.Index, Height = 30, Margin = new Thickness(0,0,0,12)
+            };
+            root.Children.Add(Hint(new TextBlock { Text = L.IsEnglish ? "Main window scale" : "主窗口缩放" }));
+            root.Children.Add(scale);
+            scale.SelectionChanged += delegate {
+                if (Application.Current.MainWindow is MainWindow window && scale.SelectedIndex >= 0)
+                    DisplayOptions.Apply(window, scale.SelectedIndex);
+            };
             var live = new Button { Content = L.IsEnglish ? "DSH live settings · Models, permissions, MCP" : "DSH 在线设置 · 模型、权限与 MCP", Height = 34, Margin = new Thickness(0,0,0,12) };
             live.Click += delegate { new LiveSettingsWindow { Owner = this }.ShowDialog(); };
             root.Children.Add(live);

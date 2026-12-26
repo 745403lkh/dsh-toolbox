@@ -19,6 +19,8 @@ namespace WpfShell
         public MainWindow()
         {
             InitializeComponent();
+            DisplayOptions.Restore(this);
+            Activated += delegate { if (Theme.RefreshSystem()) { ApplyTheme(); SetActive(activeId); } };
             PreviewKeyDown += (sender, e) =>
             {
                 if (e.Key != System.Windows.Input.Key.K ||
@@ -506,6 +508,7 @@ namespace WpfShell
 
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
+            DisplayOptions.Save(this);
             if (!exiting)
             {
                 e.Cancel = true;
