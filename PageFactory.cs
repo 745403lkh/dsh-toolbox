@@ -1153,51 +1153,62 @@ namespace WpfShell
             void DisplayFindings(List<DiagItem> items)
             {
                 issues.Children.Clear();
+                if (items.Count == 0)
+                {
+                    issues.Children.Add(DiagnosticCard(Heading(T("未获得诊断数据，请检查配置目录。", "No diagnostic data. Check the profile."))));
+                    return;
+                }
                 var summary = new DiagnosisSummary(items);
-                var problems = items.Where(i => i.Level == "WARN" || i.Level == "ERROR").OrderBy(i => i.Level == "ERROR" ? 0 : 1);
-                int passed = items.Count - summary.Errors - summary.Warnings;
-                var total = new WrapPanel();
-                foreach (var (label, count, color) in new[] {
-                    (T("错误", "Errors"), summary.Errors, Danger),
-                    (T("警告", "Warnings"), summary.Warnings, Theme.Current == ThemeKind.Dark ? (Brush)Brushes.Gold : Brushes.DarkGoldenrod),
-                    (T("其他检查", "Other checks"), passed, Accent) })
+                var checks = items.OrderBy(i => i.Level == "ERROR" ? 0 : i.Level == "WARN" ? 1 : 2).ToArray();
+                var rows = Page();
+                var filters = new WrapPanel();
+                var options = new List<Button>();
+                void Select(int index)
                 {
-                    total.Children.Add(new TextBlock { Text = label + "   " + count, Foreground = count == 0 ? Muted : color,
-                        FontSize = 17, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,0,30,0) });
-                }
-                issues.Children.Add(Card(total));
-                if (items.Count == 0) issues.Children.Add(Card(Heading(T("未获得诊断数据，请检查配置目录。", "No diagnostic data. Check the profile."))));
-                else if (!problems.Any()) issues.Children.Add(Card(Heading(T("未发现错误或警告", "No errors or warnings"))));
-                foreach (var item in problems)
-                {
-                    var line = new DockPanel();
-                    string route = new DiagnosisSummary(new[] { item }).Routes.FirstOrDefault();
-                    if (route != null)
+                    for (int i = 0; i < options.Count; i++)
                     {
-                        var jump = Btn(route switch {
-                            "plugin" => T("查看插件", "Plugins"), "safety" => T("安全模式", "Safe mode"),
-                            "backup" => T("查看备份", "Backups"), "log" => T("查看日志", "Logs"),
-                            _ => T("修复工具", "Repair tools") }, () => (Window.GetWindow(page) as MainWindow)?.NavigateToTool(route));
-                        DockPanel.SetDock(jump, Dock.Right);
-                        line.Children.Add(jump);
+                        var option = options[i];
+                        option.SetResourceReference(Control.BackgroundProperty, i == index ? "RowSelection" : "SurfaceBrush");
+                        option.SetResourceReference(Control.BorderBrushProperty, i == index ? "AccentInkBrush" : "LineBrush");
+                        option.SetResourceReference(Control.ForegroundProperty, i == index ? "AccentInkBrush" : "MutedBrush");
+                        option.FontWeight = i == index ? FontWeights.Bold : FontWeights.Normal;
                     }
-                    var content = Page();
-                    content.Children.Add(Heading((item.Level == "ERROR" ? T("错误", "Error") : T("警告", "Warning")) + "   ·   " + L.T(item.Title),14));
-                    var detail = Hint(item.Detail);
-                    detail.Margin = new Thickness(0,0,12,0);
-                    content.Children.Add(detail);
-                    line.Children.Add(content);
-                    var card = Card(line);
-                    card.BorderThickness = new Thickness(4,0,0,0);
-                    card.BorderBrush = item.Level == "ERROR" ? Danger : Brushes.DarkGoldenrod;
-                    issues.Children.Add(card);
+                    rows.Children.Clear();
+                    foreach (var item in checks)
+                    {
+                        int type = item.Level == "ERROR" ? 1 : item.Level == "WARN" ? 2 : 3;
+                        if (index == 0 ? type == 3 : type != index) continue;
+                        rows.Children.Add(FindingCard(item, page));
+                    }
+                    if (rows.Children.Count == 0)
+                        rows.Children.Add(DiagnosticCard(Heading(T("未发现错误或警告", "No errors or warnings"))));
                 }
+                void AddFilter(string label, int count)
+                {
+                    int key = options.Count;
+                    var option = Btn(label + "   " + count, () => Select(key));
+                    option.IsEnabled = count > 0 || key == 0;
+                    options.Add(option);
+                    filters.Children.Add(option);
+                }
+                AddFilter(T("全部问题", "All issues"), summary.Errors + summary.Warnings);
+                AddFilter(T("错误", "Errors"), summary.Errors);
+                AddFilter(T("警告", "Warnings"), summary.Warnings);
+                AddFilter(T("其他检查", "Other checks"), items.Count - summary.Errors - summary.Warnings);
+                issues.Children.Add(filters);
+                issues.Children.Add(rows);
+                Select(0);
             }
             async Task RunDiagnosis()
             {
                 toolbar.IsEnabled = false;
                 issues.Children.Clear();
-                issues.Children.Add(Card(Heading(T("正在检查配置和依赖…", "Checking configuration…"))));
+                var loading = Page();
+                loading.Children.Add(Heading(T("正在检查配置和依赖…", "Checking configuration…"), 14));
+                var progress = new ProgressBar { Height = 4, IsIndeterminate = SystemParameters.ClientAreaAnimation, Value = 50 };
+                progress.SetResourceReference(Control.ForegroundProperty, "AccentBrush");
+                loading.Children.Add(progress);
+                issues.Children.Add(DiagnosticCard(loading));
                 while (toolbar.Children.Count > 3) toolbar.Children.RemoveAt(3);
                 report.Text = T("正在检查配置和依赖…", "Checking profile and dependencies…");
                 ManifestStore store = controller.Store;
@@ -1233,14 +1244,14 @@ namespace WpfShell
                 {
                     report.Text = ex.Message;
                     issues.Children.Clear();
-                    issues.Children.Add(Card(Hint(ex.Message)));
+                    issues.Children.Add(DiagnosticCard(Hint(ex.Message)));
                 }
                 finally { toolbar.IsEnabled = true; }
             }
             toolbar.Children.Add(Btn(T("重新诊断", "Run again"), async delegate { await RunDiagnosis(); }, true));
             toolbar.Children.Add(Btn(T("复制脱敏报告", "Copy redacted report"), delegate
             {
-                try { Clipboard.SetText(DiagnosticPrivacy.Redact(report.Text)); }
+                try { Clipboard.SetText(DiagnosticPrivacy.Redact(report.Text)); MainWindow.Notify(T("已复制脱敏报告", "Redacted report copied")); }
                 catch (Exception ex) { MessageBox.Show(ex.Message); }
             }));
             toolbar.Children.Add(Btn(T("导出诊断报告", "Export report"), delegate
@@ -1255,7 +1266,7 @@ namespace WpfShell
             page.Children.Add(toolbar);
             page.Children.Add(Hint(T("复制和导出会隐藏常见凭据及用户主目录。分享前仍请检查内容。", "Copy and export mask common secrets and your home folder. Review before sharing.")));
             page.Children.Add(issues);
-            page.Children.Add(Card(reportPanel));
+            page.Children.Add(DiagnosticCard(reportPanel));
             _ = RunDiagnosis();
             return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }

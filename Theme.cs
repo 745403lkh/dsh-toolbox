@@ -69,6 +69,11 @@ namespace WpfShell
             foreach (ThemeKind kind in Enum.GetValues<ThemeKind>())
                 palette[kind + "Visibility"] = selected == kind ? Visibility.Visible : Visibility.Collapsed;
             palette["SurfaceBrush"] = dark ? palette["ModuleSurface"] : Brushes.White;
+            palette["ErrorTint"] = new SolidColorBrush(dark ? Color.FromRgb(74,40,50) : Color.FromRgb(255,235,236));
+            palette["ErrorInk"] = new SolidColorBrush(dark ? Color.FromRgb(255,169,174) : Color.FromRgb(176,40,54));
+            palette["WarningTint"] = new SolidColorBrush(dark ? Color.FromRgb(73,57,29) : Color.FromRgb(255,244,217));
+            palette["WarningInk"] = new SolidColorBrush(dark ? Color.FromRgb(255,211,119) : Color.FromRgb(139,83,5));
+            palette["InfoInk"] = palette["AccentInkBrush"];
             if (dark)
             {
                 palette["ClassicVisibility"] = Visibility.Visible;
@@ -90,6 +95,7 @@ namespace WpfShell
             palette["FieldRadius"] = new CornerRadius(mc ? 0 : 6);
             palette["RowSelection"] = dark ? palette["SelectionBrush"] : new SolidColorBrush(
                 mc ? Color.FromRgb(221, 238, 206) : Color.FromRgb(226, 241, 255));
+            palette["InfoTint"] = palette["RowSelection"];
             palette["ModuleRadius"] = new CornerRadius(mc ? 0 : 10);
             palette["PillRadius"] = new CornerRadius(mc ? 0 : 12);
             palette["ModuleIconInset"] = new Thickness(mc ? 2 : 14, 0, 0, 0);
