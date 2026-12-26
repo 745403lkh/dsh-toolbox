@@ -1296,19 +1296,22 @@ namespace DshExternalTools
         }
 
         // A null original means the destination must not exist.
-        private static void WriteChecked(string path, string text, string original)
+        private void WriteChecked(string path, string text, string original)
         {
             string temporary = path + ".dshx-" + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
                 using (var writer = new StreamWriter(file, Utf8NoBom)) writer.Write(text);
-                RejectLink(path);
-                if (original == null) File.Move(temporary, path);
-                else
+                using (ToolboxWriteLock.Profile(ProfileDir))
                 {
-                    if (File.ReadAllText(path) != original) throw new IOException("文件已变化，请重新检查：" + path);
-                    File.Replace(temporary, path, null);
+                    RejectLink(path);
+                    if (original == null) File.Move(temporary, path);
+                    else
+                    {
+                        if (File.ReadAllText(path) != original) throw new IOException("文件已变化，请重新检查：" + path);
+                        File.Replace(temporary, path, null);
+                    }
                 }
             }
             finally

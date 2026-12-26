@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics;
 using WpfShell;
 using DshExternalTools;
 
@@ -30,8 +31,39 @@ static class ScheduleChecks
         BackupSchedule.Tick();
         check(!Directory.Exists(folder), "schedule defers while DSH is running");
         ManifestStore.Running = 0;
+        // Pause another instance after it has read the due schedule.
+        var start = new ProcessStartInfo(Environment.ProcessPath)
+        {
+            UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
+        };
+        if (Path.GetFileNameWithoutExtension(Environment.ProcessPath) == "dotnet")
+            start.ArgumentList.Add(typeof(ScheduleChecks).Assembly.Location);
+        start.ArgumentList.Add("--schedule-child");
+        start.ArgumentList.Add(root);
+        using (var child = Process.Start(start))
+        {
+            try
+            {
+                if (child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(15)).GetAwaiter().GetResult() != "loaded")
+                    throw new Exception("Schedule child did not load");
+                BackupSchedule.Tick();
+            }
+            finally
+            {
+                child.StandardInput.Close();
+                if (!child.WaitForExit(15000)) { child.Kill(); throw new TimeoutException(); }
+            }
+            check(child.ExitCode == 0 && FullBackupService.ListBackups(profile, folder).Count == 1,
+                "two running instances create one scheduled snapshot without orphans");
+        }
         BackupSchedule.Tick();
+        var stale = BackupSchedule.Load();
+        plan.UpdateSettings(profile, folder, 2, 1, 0, 0);
+        try { stale.UpdateSettings(profile, folder, 3, 1, 0, 0); }
+        catch (IOException) { }
         plan = BackupSchedule.Load();
+        check(plan.Hours == 2 && plan.Automatic.Count == 1 && plan.Last != default,
+            "stale dialog cannot overwrite settings and recent run history survives a save");
         var first = plan.Automatic.Single();
         check(Directory.Exists(first) && !plan.Due(DateTimeOffset.Now), "scheduled snapshot saved and tracked");
         plan.Last = default;

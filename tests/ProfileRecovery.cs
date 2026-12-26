@@ -48,6 +48,22 @@ static class ProfileRecovery
             "profile history retains previous and latest backup reasons");
         Check(Refused(() => store.WriteManifest("{}", "stale")) && File.ReadAllText(store.ManifestPath) == valid &&
             !Directory.EnumerateFiles(store.ProfileDir, "*.tmp").Any(), "stale writes preserve disk state and clean staging");
+        // Large original keeps the final read open long enough to exercise competing writers.
+        var original = valid + new string(' ', 2 * 1024 * 1024);
+        File.WriteAllText(store.ManifestPath, original);
+        using (var ready = new Barrier(2))
+        {
+            Task<bool> Writer(string value) => Task.Factory.StartNew(() =>
+            {
+                var instance = new ManifestStore(store.ProfileDir);
+                if (!ready.SignalAndWait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+                return !Refused(() => instance.WriteManifest(value, original));
+            }, TaskCreationOptions.LongRunning);
+            var first = Writer(valid);
+            var second = Writer(valid + Environment.NewLine);
+            Check(first.Result != second.Result && File.ReadAllText(store.ManifestPath) == (first.Result ? valid : valid + Environment.NewLine) &&
+                !Directory.EnumerateFiles(store.ProfileDir, "*.tmp").Any(), "one winner when two editors commit the same revision");
+        }
         store.SetEnabled("extra", false, false);
         store.RestoreBackup(one, false);
         Check(store.GetBundles(store.ReadDoc()).SequenceEqual(["@deepseek-ai/dsh-base","extra"]),

@@ -55,7 +55,11 @@ namespace WpfShell
         internal static BackupSchedule Load()
         {
             if (!File.Exists(FileName)) return new BackupSchedule();
-            return JsonSerializer.Deserialize<BackupSchedule>(File.ReadAllText(FileName)) ?? new BackupSchedule();
+            var plan = JsonSerializer.Deserialize<BackupSchedule>(File.ReadAllText(FileName));
+            if (plan == null || plan.Automatic == null || plan.Locations == null || plan.Keep < 1 ||
+                plan.Hours < 0 || plan.Days < 0 || plan.LimitMB < 0 || string.IsNullOrWhiteSpace(plan.Folder))
+                throw new InvalidDataException("定时备份配置无效，请检查 " + FileName);
+            return plan;
         }
 
         private void Save()
@@ -71,6 +75,8 @@ namespace WpfShell
             if (!Monitor.TryEnter(Gate)) return;
             try
             {
+                if (!File.Exists(FileName)) return;
+                using var lease = ToolboxWriteLock.Acquire(BridgeClient.StateDirectory, "schedule.lock");
                 var schedule = Load();
                 if (!schedule.Due(DateTimeOffset.Now) || string.IsNullOrWhiteSpace(schedule.Profile)) return;
                 var profile = schedule.Profile;
@@ -101,6 +107,23 @@ namespace WpfShell
             }
             catch (Exception ex) { LastError = ex.Message; }
             finally { Monitor.Exit(Gate); }
+        }
+
+        internal void UpdateSettings(string profile, string folder, int hours, int keep, int days, int limitMB)
+        {
+            using var lease = ToolboxWriteLock.Acquire(BridgeClient.StateDirectory, "schedule.lock");
+            var updated = Load();
+            // Merge the latest run history, but never overwrite another dialog's settings.
+            if (updated.Profile != Profile || updated.Folder != Folder || updated.Hours != Hours ||
+                updated.Keep != Keep || updated.Days != Days || updated.LimitMB != LimitMB)
+                throw new IOException("计划已被修改，请重新打开设置。");
+            if (updated.Profile != profile || updated.Folder != folder) updated.Last = default;
+            updated.Profile = profile;
+            updated.Folder = folder;
+            if (!updated.Locations.Contains(folder)) updated.Locations.Add(folder);
+            updated.Hours = hours; updated.Keep = keep; updated.Days = days; updated.LimitMB = limitMB;
+            updated.Save();
+            LastError = null;
         }
 
 #if WPF_SHELL
@@ -153,13 +176,7 @@ namespace WpfShell
                 if (!Monitor.TryEnter(Gate)) { MessageBox.Show(T("正在备份，请稍后再试。", "Backup in progress. Retry shortly.")); return; }
                 try
                 {
-                    var updated = Load();
-                    if (updated.Profile != profile || updated.Folder != (string)folder.Content) updated.Last = default;
-                    updated.Profile = profile;
-                    updated.Folder = (string)folder.Content;
-                    if (!updated.Locations.Contains(updated.Folder)) updated.Locations.Add(updated.Folder);
-                    updated.Hours = h; updated.Keep = k; updated.Days = d; updated.LimitMB = m;
-                    updated.Save();
+                    s.UpdateSettings(profile, (string)folder.Content, h, k, d, m);
                     dialog.DialogResult = true;
                 }
                 catch (Exception ex) { MessageBox.Show(ex.Message); }

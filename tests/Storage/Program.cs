@@ -1,5 +1,13 @@
 using WpfShell;
 
+if (args is ["--schedule-child", var state])
+{
+    BridgeClient.StateDirectory = state;
+    DshExternalTools.ManifestStore.BeforeCheck = () => { Console.WriteLine("loaded"); Console.ReadLine(); };
+    BackupSchedule.Tick();
+    return BackupSchedule.LastError == null ? 0 : 1;
+}
+
 var root = Directory.CreateTempSubdirectory("dsh-storage-").FullName;
 string Dir(string relative) => Directory.CreateDirectory(Path.Combine(root, relative)).FullName;
 string Put(string relative, string text)
@@ -47,6 +55,9 @@ try
     Check(service.PreviewRestore(saved.Manifest, saved.Path, default).Unchanged == 5, "full custom selection roundtrip");
     File.WriteAllText(plugin, "newer");
     var preview = service.PreviewRestore(saved.Manifest, saved.Path, default);
+    using (DshExternalTools.ToolboxWriteLock.Profile(profile))
+        Check(Rejected(() => service.Restore(saved.Manifest, saved.Path, default, null, preview)) &&
+            File.ReadAllText(plugin) == "newer", "restore respects another profile writer");
     using var cancel = new CancellationTokenSource();
     Check(Rejected(() => service.Restore(saved.Manifest, saved.Path, cancel.Token, new CancelAtEnd(cancel), preview))
         && File.ReadAllText(plugin) == "newer", "cancel on final file rolls back replacement");
@@ -106,7 +117,12 @@ namespace WpfShell
 }
 namespace DshExternalTools
 {
-    static class ManifestStore { public static int Running; public static int DshProcessCount() => Running; }
+    static class ManifestStore
+    {
+        public static int Running;
+        public static Action BeforeCheck;
+        public static int DshProcessCount() { BeforeCheck?.Invoke(); return Running; }
+    }
     static class Program { public const string DisplayVersion = "test"; }
     static class DshEnvironment { public const string InstalledVersion = "test"; }
 }
