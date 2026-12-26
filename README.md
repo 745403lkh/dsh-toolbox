@@ -1,14 +1,14 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.4.0/dsh-toolbox-1.4.0.exe) · [1.4.0 发布说明](docs/RELEASE-1.4.0.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.5.2/dsh-toolbox-1.5.2.exe) · [1.5.2 发布说明](docs/RELEASE-1.5.2.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
-> **本地开发版 1.5.2** · [界面精修说明](docs/UI-1.5.0.md) · 上方下载链接仍指向已发布的 1.4.0。新功能和适用范围见 [1.4.1 使用与验收清单](docs/RELEASE-1.4.1.md)。点击工具箱顶部的桥接状态可离线安装内置的 1.4.1 插件，安装后重启 DSH。
+> **正式版 1.5.2** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
 
 ## 快速开始
 
-1. 下载并运行 `dsh-toolbox-1.4.0.exe`。首页显示 DSH 进程数、配置备份数和安全模式状态。
+1. 下载并运行 `dsh-toolbox-1.5.2.exe`。首页显示 DSH 进程数、配置备份数和安全模式状态。需要悬浮窗、通知或在线设置时，点击顶部桥接状态并离线安装。
 2. 打开 **一键诊断**，先查看错误、警告和处理建议。
 3. 如果 DSH 无法启动，尝试 **安全模式**。若能正常启动，回到 **插件控制** 逐个启用插件排查。
 4. 在 **备份恢复** 中选择备份范围、估算大小并创建备份。恢复备份或修复会话前请退出 DSH。
@@ -68,13 +68,13 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 
 ### 安装桥接插件
 
-悬浮窗与通知使用 [1.4.0 桥接包](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.4.0/dsh-toolbox-bridge-1.4.0.tgz)。如需从源码安装，请在对应版本的仓库根目录运行以下命令。
+推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立 1.5.2 桥接包](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.5.2/dsh-toolbox-bridge-1.5.2.tgz) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.4.0.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
+脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.5.2.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
 
 ## 为什么需要它
 
@@ -311,7 +311,7 @@ dsh-toolbox/
 
 - GitHub：https://github.com/745403lkh/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 发布说明：[docs/RELEASE-1.4.0.md](docs/RELEASE-1.4.0.md)
+- 发布说明：[docs/RELEASE-1.5.2.md](docs/RELEASE-1.5.2.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)
 
 ## 许可

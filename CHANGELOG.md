@@ -1,24 +1,27 @@
 # 更新日志 / Changelog
 
-## 1.5.2 · 本地开发版 / Unreleased
+## [1.5.2] - 2026-12-26
 
-- 单文件 EXE 内置 1.4.1 桥接插件。点击顶部桥接状态可离线安装、更新、修复或卸载。
-- The single-file EXE bundles bridge 1.4.1. Open the bridge status menu to install, update, repair or uninstall it offline.
+- 单文件 EXE 内置同版本 1.5.2 桥接插件。点击顶部桥接状态可离线安装、更新、修复或卸载。
+- The single-file EXE bundles the matching 1.5.2 bridge. Open the bridge status menu to install, update, repair or uninstall it offline.
 
-## 1.5.1 · 本地开发版 / Unreleased
+- [发布说明 / Release notes](docs/RELEASE-1.5.2.md)
+- 此正式版包含自 1.4.0 以来的 1.4.1、1.5.0、1.5.1 开发功能。 / Includes the intermediate 1.4.1, 1.5.0 and 1.5.1 development changes since 1.4.0.
+
+## 1.5.1 · 开发记录 / Development history
 
 - 主窗口隐藏系统标题，保留系统拖动和缩放操作。顶部可置顶、最小化、最大化或隐藏到托盘。
 - 一键诊断使用状态图标与可点击的分类筛选。快速搜索、滚动条、菜单、提示与选择控件跟随主题。
 - 设置 → 外观与布局 → 界面动效，可关闭页面过渡和按钮反馈。系统关闭动画时也会停用。
 - The main window now uses a themed caption with a pin button. Filter diagnosis by severity, and adjust motion in Appearance. Bridge 1.4.1 remains compatible.
 
-## 1.5.0 · 本地开发版 / Unreleased
+## 1.5.0 · 开发记录 / Development history
 
 - [界面精修与入口说明 / UI guide](docs/UI-1.5.0.md)
 - 新增折叠导航、主题预览、插件详情侧栏、会话阅读模式、备份分区、诊断卡片、日志着色和 Web 进程管理。沿用 1.4.1 桥接协议。
 - Compact navigation, theme previews, plugin inspector, session reader, backup tabs, diagnostic cards, log highlighting and local Web controls. Uses bridge 1.4.1.
 
-## 1.4.1 · 本地开发版 / Unreleased
+## 1.4.1 · 开发记录 / Development history
 
 - 工作区迁移与回收站、启动配置及在线设置、诊断修复和定时备份。新增深色主题、缩放、快捷搜索及悬浮窗交互优化。
 - Workspace migration and recovery, offline and live settings, diagnostics, scheduled snapshots, dark mode, scaling, quick search and HUD improvements.

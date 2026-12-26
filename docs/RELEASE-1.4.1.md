@@ -1,6 +1,6 @@
 # DSH 工具箱 1.4.1 · 本地测试版
 
-本版没有上传 GitHub 或 npm。首页截图使用模拟数据。可独立运行 Windows x64 单文件程序。需要在线设置时，退出 DSH，再从本版源码运行 `bridge/install.ps1 -Profile <目标配置目录>`，重启 DSH 后打开「设置 → DSH 在线设置」。旧桥接仍可用于其支持的功能。
+本版曾作为未独立发布的开发版本；相关功能已纳入 [1.5.2 正式版](RELEASE-1.5.2.md)。本页保留开发记录。首页截图使用模拟数据。可独立运行 Windows x64 单文件程序。需要在线设置时，退出 DSH，再从本版源码运行 `bridge/install.ps1 -Profile <目标配置目录>`，重启 DSH 后打开「设置 → DSH 在线设置」。旧桥接仍可用于其支持的功能。
 
 ## 开发清单与使用边界
 
@@ -33,6 +33,6 @@ dotnet publish WpfFunctional.csproj -c Release -r win-x64
 
 ## English
 
-This is a local Windows x64 build. Close DSH before editing files or installing the matching bridge. From this source tree, run `bridge/install.ps1 -Profile <profile-directory>`, restart DSH and open Settings → DSH live settings. Live changes apply to the connected host, one field at a time. Network overrides and startup profile edits are offline operations.
+This page documents the historical development build. Its features are included in the [1.5.2 stable release](RELEASE-1.5.2.md). Close DSH before editing files or installing the matching bridge. From this source tree, run `bridge/install.ps1 -Profile <profile-directory>`, restart DSH and open Settings → DSH live settings. Live changes apply to the connected host, one field at a time. Network overrides and startup profile edits are offline operations.
 
 Use Ctrl+K to find tools. Relink an already moved project or migrate it from the workspace editor. Cross-volume moves retain an archive. Restore deleted conversations from the recycle bin. Direct undo is limited to renames with an unchanged index. Scheduled configuration snapshots require a running toolbox and a stopped DSH. Review exported events before sharing. The tests above use isolated data and mocked host services.

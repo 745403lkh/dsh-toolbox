@@ -21,6 +21,7 @@ Old packages removed from the workspace are listed below with their hashes, so a
 | 1.3.2 | `dsh-toolbox-1.3.2.exe` | 75,297,055 | `A100313DD5643E409EF66C329CFF2D85D44DD7BD4FDCA50D23A2E6E1363F1DF6` | 保留在 `releases/1.3.2/`（正式版，含 `dsh-toolbox-bridge-1.3.2.tgz`） |
 | 1.3.3 | `dsh-toolbox-1.3.3.exe` | 75,270,263 | `C8484567CE92A8C0D92D165966E659016931412FB2DB6CECC81A71A865C27844` | 保留在 `releases/1.3.3/`（正式版，含 `dsh-toolbox-bridge-1.3.3.tgz`） |
 | 1.4.0 | `dsh-toolbox-1.4.0.exe` | 75,322,487 | `3258BC733F45D2A0F9581BC1F232AAD6E5976E354AEA1658FA802F774394705E` | 保留在 `releases/1.4.0/`（正式版，含 `dsh-toolbox-bridge-1.4.0.tgz`） |
+| 1.5.2 | `dsh-toolbox-1.5.2.exe` | 75,719,967 | `71312ED8C208AF3FAFB3BE51FF28426F26B6FBF61AEDCCC154BBBA0C9523E6A4` | 正式版，配套 `dsh-toolbox-bridge-1.5.2.tgz`（SHA-256: `4886A9614FA7AE2D7F6B3AFF5C659876DA06767C77D8705846FCA23F822AFB8C`） |
 
 约定 / Rules：
 

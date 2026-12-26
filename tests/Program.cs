@@ -29,7 +29,8 @@ static void TestEmbeddedBridge(string root)
     var original = """{"dsh":{"profile":{"bundles":["keep"]}},"dependencies":{"keep":"1"}}""";
     File.WriteAllText(bridgeManifest, original);
     Check(BridgeInstaller.Install(bridgeProfile, out var note), "offline bridge install " + note);
-    Check(BridgeInstaller.IsInstalled(bridgeProfile) && BridgeInstaller.Intact(bridgeProfile), "embedded bridge files");
+    Check(BridgeInstaller.IsInstalled(bridgeProfile) && BridgeInstaller.Intact(bridgeProfile)
+        && BridgeInstaller.InstalledVersion(bridgeProfile) == BridgeClient.ExpectedVersion, "embedded bridge files and version");
     Check(Directory.GetFiles(bridgeProfile, "*.bak-toolbox-*").Any(f => File.ReadAllText(f) == original), "bridge backup");
     File.WriteAllText(Path.Combine(link, "lib", "settings.js"), "damaged");
     Check(!BridgeInstaller.Intact(bridgeProfile), "detect damaged bridge");

@@ -34,6 +34,9 @@ for (let i = 0; i < 40; i++) {
   await sleep(100);
 }
 if (!bridge) throw new Error('bridge.json was not written');
+const bridgeManifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+if (bridge.version !== bridgeManifest.version) throw new Error('Bridge runtime version differs from package.json');
+console.log('PASS runtime version matches package');
 console.log('bridge port', bridge.port, 'version', bridge.version);
 const base = `http://127.0.0.1:${bridge.port}`;
 const h = { 'x-toolbox-token': bridge.token };
