@@ -17,7 +17,6 @@ static class StorageChild
         start.ArgumentList.Add(root);
         return start;
     }
-
 }
 
 static class ScheduleChecks
@@ -39,10 +38,27 @@ static class ScheduleChecks
             "retention compares instants across DST fallback");
         check(plan.Expired([older, newer, unknown, manual], DateTimeOffset.Now).SequenceEqual([older]),
             "unknown dates neither displace valid snapshots nor qualify for cleanup");
+        plan.Keep = 10;
+        plan.LimitMB = 1;
+        newer.TotalBytes = older.TotalBytes = long.MaxValue;
+        check(plan.Expired([older, newer, manual], DateTimeOffset.Now).SequenceEqual([older]),
+            "size limit keeps newest even when totals exceed a signed 64-bit counter");
+        var legacy = new BackupManifest { BackupFolder = "old", CreatedAt = "2025-08-01" };
+        plan.LimitMB = 0;
+        plan.Days = 30;
+        check(plan.Expired([legacy, newer, manual], DateTimeOffset.Parse("2025-11-03T12:00:00Z")).SequenceEqual([legacy]),
+            "age limit handles legacy date-only manifests and ignores manual backups");
+        plan.Keep = 1;
+        plan.Days = 0;
         plan.Automatic.Clear();
         void Save() => File.WriteAllText(file, JsonSerializer.Serialize(plan));
         const string good = """{"dsh":{"profile":{"bundles":[]}}}""";
         File.WriteAllText(package, good);
+        plan.Keep = 0;
+        Save();
+        BackupSchedule.Tick();
+        check(BackupSchedule.LastError != null && !Directory.Exists(folder), "invalid retention refuses to run");
+        plan.Keep = 1;
         Save();
         ManifestStore.Running = 1;
         BackupSchedule.Tick();

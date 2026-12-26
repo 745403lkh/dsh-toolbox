@@ -175,9 +175,12 @@ var migrated = editor.MigrateWorkspace(toMove,parentDir,default);
 Check(migrated.Archive==null && !Directory.Exists(newProject) && File.ReadAllText(Path.Combine(movedDir,"project.txt"))=="project" &&
     editor.ListWorkspaces().Single().Path==movedDir && editor.ListWorkspaces().Single().SessionCount==1,"same volume move preserves project and session");
 string secondVolume = Environment.GetEnvironmentVariable("DSH_TEST_SECOND_VOLUME");
-if (!string.IsNullOrEmpty(secondVolume) && Path.GetPathRoot(secondVolume) != Path.GetPathRoot(root))
+if (!string.IsNullOrEmpty(secondVolume))
 {
-    var remoteParent = Directory.CreateTempSubdirectory("dsh-move-");
+    Check(Path.IsPathFullyQualified(secondVolume) && Directory.Exists(secondVolume) &&
+        !string.Equals(Path.GetPathRoot(secondVolume), Path.GetPathRoot(root), StringComparison.OrdinalIgnoreCase),
+        "DSH_TEST_SECOND_VOLUME must be an existing absolute directory on another drive");
+    var remoteParent = Directory.CreateDirectory(Path.Combine(secondVolume, "dsh-move-" + Guid.NewGuid().ToString("N")));
     try
     {
         Check(Path.GetPathRoot(remoteParent.FullName)==Path.GetPathRoot(secondVolume),"test folder is on second drive");
