@@ -415,7 +415,7 @@ namespace WpfShell
                 }
                 BridgePill.SetResourceReference(Border.BackgroundProperty, "RowSelection");
                 BridgePillText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-                BridgeHint.Text = L.IsEnglish ? "Install dsh-toolbox-bridge in DSH" : "在 DSH 插件安装中搜索 dsh-toolbox-bridge";
+                BridgeHint.Text = L.IsEnglish ? "Click to install offline" : "点击左侧状态即可离线安装";
                 BridgeHint.Visibility = state == BridgeState.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
             }
             catch { }

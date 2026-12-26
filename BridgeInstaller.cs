@@ -32,21 +32,61 @@ namespace WpfShell
             }
         }
 
-        public static string FindSource()
+        private static readonly string[] Files =
+            { "package.json", "cordis.patch.yml", "README.md", "icon.png", "lib/index.js", "lib/settings.js" };
+
+        private static Stream Embedded(string file) =>
+            typeof(BridgeInstaller).Assembly.GetManifestResourceStream("Bridge." + Path.GetFileName(file))
+            ?? throw new InvalidDataException("Missing embedded bridge file: " + file);
+
+        public static string InstalledVersion(string profile)
         {
-            string beside = Path.Combine(AppContext.BaseDirectory, "bridge");
-            if (File.Exists(Path.Combine(beside, "package.json")) && File.Exists(Path.Combine(beside, "lib", "index.js")) && File.Exists(Path.Combine(beside, "lib", "settings.js"))) return beside;
             try
             {
-                DirectoryInfo dir = new DirectoryInfo(AppContext.BaseDirectory);
-                for (int i = 0; i < 5 && dir != null; i++, dir = dir.Parent)
-                {
-                    string candidate = Path.Combine(dir.FullName, "bridge");
-                    if (File.Exists(Path.Combine(candidate, "package.json")) && File.Exists(Path.Combine(candidate, "lib", "index.js")) && File.Exists(Path.Combine(candidate, "lib", "settings.js"))) return candidate;
-                }
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(profile, "node_modules", PackageName, "package.json")));
+                return doc.RootElement.GetProperty("name").GetString() == PackageName
+                    ? doc.RootElement.GetProperty("version").GetString() : null;
             }
-            catch { }
-            return null;
+            catch { return null; }
+        }
+
+        public static bool Intact(string profile)
+        {
+            string folder = Path.Combine(profile, "node_modules", PackageName);
+            try
+            {
+                string version = InstalledVersion(profile);
+                if (version == null) return false;
+                foreach (string file in new[] { "lib/index.js", "lib/settings.js", "cordis.patch.yml" })
+                {
+                    string path = Path.Combine(folder, file);
+                    if (!File.Exists(path)) return false;
+                    if (version != BridgeClient.ExpectedVersion) continue;
+                    using var expected = Embedded(file);
+                    using var actual = File.OpenRead(path);
+                    if (actual.Length != expected.Length ||
+                        !System.Security.Cryptography.SHA256.HashData(actual).AsSpan().SequenceEqual(
+                            System.Security.Cryptography.SHA256.HashData(expected))) return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        // Never write into the live package. Switch the junction only after extraction succeeds.
+        private static void Extract(string folder)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "lib"));
+            foreach (string file in Files)
+            {
+                using var input = Embedded(file);
+                using var output = new FileStream(Path.Combine(folder, file), FileMode.CreateNew, FileAccess.Write);
+                input.CopyTo(output);
+            }
+            using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "package.json")));
+            if (doc.RootElement.GetProperty("name").GetString() != PackageName ||
+                doc.RootElement.GetProperty("version").GetString() != BridgeClient.ExpectedVersion)
+                throw new InvalidDataException("Embedded bridge version mismatch.");
         }
 
         public static bool IsInstalled(string profile)
@@ -73,33 +113,15 @@ namespace WpfShell
             message = "";
             try
             {
-                string source = FindSource();
-                if (source == null) { message = "找不到 bridge 目录（应与工具箱放在同一目录）"; return false; }
                 string pkgPath = Path.Combine(profile, "package.json");
                 if (!File.Exists(pkgPath)) { message = "找不到 profile: " + pkgPath; return false; }
 
-                if (string.Equals(Path.GetFullPath(source), Path.GetFullPath(StoreDir), StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("桥接安装源与目标相同。");
                 string original = File.ReadAllText(pkgPath, Encoding.UTF8).TrimStart('\uFEFF');
                 JsonObject root = JsonNode.Parse(original) as JsonObject;
                 if (root?["dsh"]?["profile"]?["bundles"] is not JsonArray)
                     throw new InvalidDataException("无效的 profile 配置");
-                Directory.CreateDirectory(StoreDir);
-                foreach (string file in new[] { "package.json", "cordis.patch.yml", "README.md", "icon.png" })
-                {
-                    string from = Path.Combine(source, file);
-                    if (!File.Exists(from)) continue;
-                    string to = Path.Combine(StoreDir, file);
-                    if (File.Exists(to)) { File.SetAttributes(to, FileAttributes.Normal); File.Delete(to); }
-                    File.Copy(from, to, true);
-                }
-                string sourceLib = Path.Combine(source, "lib");
-                string targetLib = Path.Combine(StoreDir, "lib");
-                if (!Directory.Exists(sourceLib)) throw new DirectoryNotFoundException("bridge/lib 不存在");
-                Directory.CreateDirectory(targetLib);
-                if (new DirectoryInfo(targetLib).LinkTarget != null) throw new IOException("桥接目录不能是链接。");
-                foreach (var file in new[] { "settings.js", "index.js" })
-                    File.Copy(Path.Combine(sourceLib, file), Path.Combine(targetLib, file), true);
+                string target = Path.GetFullPath(Path.Combine(BridgeClient.StateDirectory, "bridge-packages",
+                    BridgeClient.ExpectedVersion + "-" + Guid.NewGuid().ToString("N")));
 
                 string modules = Path.Combine(profile, "node_modules");
                 Directory.CreateDirectory(modules);
@@ -112,7 +134,7 @@ namespace WpfShell
 
                 JsonObject dependencies = root["dependencies"] as JsonObject;
                 if (dependencies == null) { dependencies = new JsonObject(); root["dependencies"] = dependencies; }
-                dependencies[PackageName] = "link:" + StoreDir.Replace('\\', '/');
+                dependencies[PackageName] = "link:" + target.Replace('\\', '/');
 
                 JsonObject dsh = root["dsh"] as JsonObject;
                 if (dsh == null) { dsh = new JsonObject(); root["dsh"] = dsh; }
@@ -128,7 +150,26 @@ namespace WpfShell
                 if (!present) bundles.Add(PackageName);
 
                 string output = root.ToJsonString(WriteOptions);
-                CommitProfile(pkgPath, original, output, link, true);
+                try
+                {
+                    Extract(target);
+                    CommitProfile(pkgPath, original, output, link, target);
+                }
+                catch
+                {
+                    try
+                    {
+                        if (Directory.Exists(target) && !string.Equals(new DirectoryInfo(link).LinkTarget, target, StringComparison.OrdinalIgnoreCase))
+                        {
+                            foreach (string file in Files) File.Delete(Path.Combine(target, file));
+                            Directory.Delete(Path.Combine(target, "lib"));
+                            Directory.Delete(target);
+                        }
+                    }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                    throw;
+                }
 
                 message = "桥接插件已安装（版本 " + BridgeClient.ExpectedVersion + "）。\n重启 DSH 后生效；之后打开悬浮窗，标题栏显示「已连接」即可用。\n\n备份：" + backup;
                 return true;
@@ -164,7 +205,7 @@ namespace WpfShell
                 backup += "-" + Guid.NewGuid().ToString("N");
                 File.Copy(pkgPath, backup, false);
                 string output = root.ToJsonString(WriteOptions);
-                CommitProfile(pkgPath, original, output, link, false);
+                CommitProfile(pkgPath, original, output, link, null);
                 message = "桥接插件已移除，重启 DSH 后生效。";
                 return true;
             }
@@ -186,7 +227,7 @@ namespace WpfShell
                 throw new IOException("此处已有普通文件或目录，已保留: " + path);
         }
 
-        private static void CommitProfile(string path, string original, string output, string link, bool install)
+        private static void CommitProfile(string path, string original, string output, string link, string target)
         {
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -203,9 +244,9 @@ namespace WpfShell
                 bool created = false;
                 try
                 {
-                    if (install)
+                    if (target != null)
                     {
-                        RunCommand("cmd.exe", "/c mklink /J \"" + link + "\" \"" + StoreDir + "\"");
+                        CreateJunction(Path.GetFullPath(link), target);
                         created = true;
                     }
                     if (File.ReadAllText(path).TrimStart('\uFEFF') != original)
@@ -218,20 +259,28 @@ namespace WpfShell
                     if (moved) Directory.Move(previous, link);
                     throw;
                 }
-                if (moved) RemoveLinkOrDirectory(previous);
+                if (moved)
+                {
+                    try { RemoveLinkOrDirectory(previous); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
-        private static void RunCommand(string file, string arguments)
+        private static void CreateJunction(string link, string target)
         {
-            ProcessStartInfo info = new ProcessStartInfo(file, arguments)
+            ProcessStartInfo info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+                "/d /v:off /c mklink /J \"%DSH_LINK%\" \"%DSH_TARGET%\"")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
             };
+            info.Environment["DSH_LINK"] = link;
+            info.Environment["DSH_TARGET"] = target;
             using (Process process = Process.Start(info))
             {
                 if (!process.WaitForExit(15000))

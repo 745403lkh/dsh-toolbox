@@ -19,6 +19,34 @@ static void Reject(Action action, string name)
     throw new Exception("Not rejected: " + name);
 }
 
+static void TestEmbeddedBridge(string root)
+{
+    string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+    Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR",root);
+    var bridgeProfile = Dir("bridge profile & test");
+    var bridgeManifest = Path.Combine(bridgeProfile, "package.json");
+    var link = Path.Combine(bridgeProfile, "node_modules", BridgeInstaller.PackageName);
+    var original = """{"dsh":{"profile":{"bundles":["keep"]}},"dependencies":{"keep":"1"}}""";
+    File.WriteAllText(bridgeManifest, original);
+    Check(BridgeInstaller.Install(bridgeProfile, out var note), "offline bridge install " + note);
+    Check(BridgeInstaller.IsInstalled(bridgeProfile) && BridgeInstaller.Intact(bridgeProfile), "embedded bridge files");
+    Check(Directory.GetFiles(bridgeProfile, "*.bak-toolbox-*").Any(f => File.ReadAllText(f) == original), "bridge backup");
+    File.WriteAllText(Path.Combine(link, "lib", "settings.js"), "damaged");
+    Check(!BridgeInstaller.Intact(bridgeProfile), "detect damaged bridge");
+    Check(BridgeInstaller.Install(bridgeProfile, out _) && BridgeInstaller.Intact(bridgeProfile), "repair embedded bridge");
+    Check(BridgeInstaller.Uninstall(bridgeProfile, out _) && !Directory.Exists(link) && !BridgeInstaller.IsInstalled(bridgeProfile)
+        && File.ReadAllText(bridgeManifest).Contains("keep"), "remove bridge only");
+    Directory.CreateDirectory(link);
+    var before = File.ReadAllText(bridgeManifest);
+    Check(!BridgeInstaller.Install(bridgeProfile, out _) && Directory.Exists(link) && File.ReadAllText(bridgeManifest) == before, "preserve independent bridge directory");
+}
+
+if (args.Contains("--bridge-only"))
+{
+    TestEmbeddedBridge(Directory.CreateDirectory(Path.Combine("_local", "review-" + Guid.NewGuid().ToString("N"))).FullName);
+    return;
+}
+
 Check(WebHost.LocalUrl("Listening http://127.0.0.1:3189/")=="http://127.0.0.1:3189/", "Web local address");
 Check(WebHost.LocalUrl("http://localhost:80@external.test/")==null && WebHost.LocalUrl("https://external.test:80/")==null &&
     WebHost.LocalUrl("http://localhost:80/?token=test")==null,"Web ignores external and credential-bearing URLs");
@@ -345,7 +373,8 @@ var repaired=SessionRepairService.Repair(log);
 Check(repaired.Success && !SessionRepairService.Scan(log).HasIssues, "valid remap: "+repaired.Error);
 Check(SessionRepairService.RestoreBackup(log,repaired.BackupPath).Success,"session restore");
 
-Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR",root);
+TestEmbeddedBridge(root);
+
 using var listener = new TcpListener(IPAddress.Loopback,0);
 listener.Start();
 int port = ((IPEndPoint)listener.LocalEndpoint).Port;

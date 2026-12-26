@@ -23,7 +23,7 @@ namespace WpfShell
             if (state != BridgeState.Running)
             {
                 string body = state == BridgeState.NotInstalled
-                    ? "请安装或开启桥接插件。\n\n在插件安装输入 dsh-toolbox-bridge 即可安装桥接插件。\n安装后重启 DSH，并确认插件开关已打开。"
+                    ? "请安装或开启桥接插件。\n\n点击工具箱顶部的桥接状态，选择「离线安装」。\n安装后重启 DSH，并确认插件开关已打开。"
                     : "请安装或开启桥接插件。\n\n桥接插件已安装但没有运行：请确认 DSH 已启动、插件开关已打开，然后重试。";
                 MessageBox.Show(owner ?? Application.Current.MainWindow, body, "DSH 工具箱", MessageBoxButton.OK, MessageBoxImage.Information);
                 return false;
@@ -92,7 +92,7 @@ namespace WpfShell
             root.Children.Add(open);
             root.Children.Add(new TextBlock
             {
-                Text = (DshExternalTools.L.IsEnglish ? "Install dsh-toolbox-bridge in DSH for live data. Manage notifications in Settings." : "桥接插件提供数据（未安装时在 DSH 的插件安装里输入 dsh-toolbox-bridge）。通知开关在左侧「设置」里。"),
+                Text = (DshExternalTools.L.IsEnglish ? "Click the bridge status at the top to install offline. Manage notifications in Settings." : "点击顶部桥接状态可离线安装或管理插件。通知开关在左侧「设置」里。"),
                 FontSize = 11,
                 Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
                 TextWrapping = TextWrapping.Wrap,

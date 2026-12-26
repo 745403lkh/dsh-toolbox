@@ -1,5 +1,10 @@
 # 更新日志 / Changelog
 
+## 1.5.2 · 本地开发版 / Unreleased
+
+- 单文件 EXE 内置 1.4.1 桥接插件。点击顶部桥接状态可离线安装、更新、修复或卸载。
+- The single-file EXE bundles bridge 1.4.1. Open the bridge status menu to install, update, repair or uninstall it offline.
+
 ## 1.5.1 · 本地开发版 / Unreleased
 
 - 主窗口隐藏系统标题，保留系统拖动和缩放操作。顶部可置顶、最小化、最大化或隐藏到托盘。

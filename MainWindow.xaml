@@ -41,13 +41,21 @@
         <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition/></Grid.RowDefinitions>
         <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
             <DockPanel LastChildFill="False">
+                <Button x:Name="BridgeMenuButton" WindowChrome.IsHitTestVisibleInChrome="True"
+                        ToolTip="{DynamicResource ManageBridge}" AutomationProperties.Name="{DynamicResource ManageBridge}"
+                        Cursor="Hand" Click="ManageBridge_Click">
+                    <Button.Template><ControlTemplate TargetType="Button">
+                        <ContentPresenter/>
+                    </ControlTemplate></Button.Template>
                 <Border x:Name="BridgePill" Margin="12,5,0,4" Padding="9,2" CornerRadius="{DynamicResource PillRadius}"
                         Background="{DynamicResource RowSelection}" VerticalAlignment="Center" BorderThickness="0">
                     <StackPanel Orientation="Horizontal">
                         <Ellipse x:Name="BridgeDot" Width="7" Height="7" Fill="#9CA3AF" Margin="0,0,7,0"/>
                         <TextBlock x:Name="BridgePillText" Text="{DynamicResource BridgeChecking}" FontSize="11" Foreground="{DynamicResource InkBrush}"/>
+                        <TextBlock Text="⌄" Margin="6,-2,0,0" Foreground="{DynamicResource InkBrush}"/>
                     </StackPanel>
                 </Border>
+                </Button>
                 <TextBlock x:Name="BridgeHint" Margin="12,0" Visibility="Collapsed" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="PinWindow" Style="{StaticResource WindowAction}" Content="&#xE718;" ToolTip="{DynamicResource PinWindowLabel}" Click="Pin_Click"/>
