@@ -83,6 +83,16 @@ namespace WpfShell
                 order.SelectedIndex = 0;
                 tools.Children.Add(order);
                 tools.Children.Add(starred);
+                SearchShortcut(page, query);
+                var wide = new CheckBox { Content = T("列表", "List"), VerticalAlignment = VerticalAlignment.Center };
+                tools.Children.Add(wide);
+                void Resize()
+                {
+                    double width = Math.Max(180, cards.ActualWidth - 10);
+                    foreach (var entry in entries) entry.View.Width = wide.IsChecked == true ? width : Math.Min(230, width);
+                }
+                wide.Click += delegate { Resize(); };
+                cards.SizeChanged += delegate { Resize(); };
                 page.Children.Insert(1, tools);
                 query.TextChanged += delegate { Render(); };
                 order.SelectionChanged += delegate { Render(); };

@@ -139,6 +139,22 @@ namespace WpfShell
             return string.Join(" / ", notes.ToArray());
         }
 
+        private static string pluginQuery = "";
+        private static int pluginScope;
+        private static string lastPlugin;
+        private static bool browseSessions = true;
+
+        private static void SearchShortcut(FrameworkElement page, TextBox box)
+        {
+            page.PreviewKeyDown += (_, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.F || System.Windows.Input.Keyboard.Modifiers != System.Windows.Input.ModifierKeys.Control) return;
+                box.Focus();
+                box.SelectAll();
+                e.Handled = true;
+            };
+        }
+
         private static FrameworkElement PluginPage(MainForm controller, Action refresh)
         {
             controller.RefreshState();
@@ -180,11 +196,21 @@ namespace WpfShell
                     T("第三方", "Third-party"), T("缺失或冲突", "Missing / conflict") }, SelectedIndex = 0 };
             actions.Children.Add(scope);
             actions.Children.Add(Btn(T("刷新", "Refresh"), delegate { refresh(); }));
-            actions.Children.Add(Btn(T("检查更新", "Check update"), async delegate { await CheckSelectedUpdate(controller, grid, refresh); }));
-            actions.Children.Add(Btn(T("一键检查更新", "Check all updates"), async delegate { await CheckAllUpdates(controller, grid, refresh); }));
-            actions.Children.Add(Btn(T("一键更新", "Update all"), async delegate { await UpdateAllCompatible(controller, grid, refresh); }));
-            actions.Children.Add(Btn(T("更新插件", "Update"), delegate { UpdateSelected(controller, grid, refresh); }));
-            actions.Children.Add(Btn(T("打开 profile", "Open profile"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); }));
+            actions.Children.Add(Btn(T("检查全部更新", "Check updates"), async delegate { await CheckAllUpdates(controller, grid, refresh); }, true));
+            var more = Btn(T("更多  ▾", "More  ▾"), delegate { });
+            var menu = new ContextMenu { PlacementTarget = more, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            void Option(string label, RoutedEventHandler handler)
+            {
+                var option = new MenuItem { Header = label };
+                option.Click += handler;
+                menu.Items.Add(option);
+            }
+            Option(T("检查选中插件", "Check selected"), async delegate { await CheckSelectedUpdate(controller, grid, refresh); });
+            Option(T("更新选中插件", "Update selected"), delegate { UpdateSelected(controller, grid, refresh); });
+            Option(T("更新所有兼容插件", "Update compatible plugins"), async delegate { await UpdateAllCompatible(controller, grid, refresh); });
+            Option(T("打开配置目录", "Open profile"), delegate { if (controller.Store != null) controller.OpenFolder(controller.Store.ProfileDir); });
+            more.Click += delegate { menu.IsOpen = true; };
+            actions.Children.Add(more);
             top.Children.Add(actions);
             top.Children.Add(summary);
             pluginProgressPanel = new StackPanel { Visibility = Visibility.Collapsed, Margin = new Thickness(0, 0, 0, 6) };
@@ -203,7 +229,7 @@ namespace WpfShell
                 SelectionUnit = DataGridSelectionUnit.FullRow,
                 HeadersVisibility = DataGridHeadersVisibility.Column,
                 GridLinesVisibility = DataGridGridLinesVisibility.Horizontal,
-                RowHeight = 28,
+                RowHeight = 40,
                 Background = (Brush)Application.Current.FindResource("SurfaceBrush"),
                 BorderBrush = Line,
                 BorderThickness = new Thickness(1),
@@ -211,13 +237,22 @@ namespace WpfShell
             };
             grid.SetResourceReference(FrameworkElement.StyleProperty, "PluginGridStyle");
             grid.SetResourceReference(DataGrid.ColumnHeaderStyleProperty, "TableHeader");
+            grid.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty, "LineBrush");
             grid.Columns.Add(TextColumn(T("状态", "Status"), "Status", 78, "Status"));
             var nameColumn = TextColumn(T("插件", "Plugin"), "Name", new DataGridLength(1, DataGridLengthUnitType.Star), "PackageName");
-            nameColumn.MinWidth = 240;
+            nameColumn.MinWidth = 134;
             grid.Columns.Add(nameColumn);
             grid.Columns.Add(TextColumn(T("版本", "Version"), "Version", 110, "Version"));
-            grid.Columns.Add(TextColumn(T("更新", "Update"), "UpdateInfo", 190, "UpdateInfo"));
-            grid.Columns.Add(TextColumn(T("备注", "Notes"), "Notes", 248, "Notes"));
+            grid.Columns.Add(TextColumn(T("更新", "Update"), "UpdateInfo", 105, "UpdateInfo"));
+            grid.Columns[0].MinWidth = 78;
+            grid.Columns[2].MinWidth = 80;
+            grid.Columns[3].MinWidth = 85;
+            grid.BorderThickness = new Thickness(0);
+            grid.SetResourceReference(DataGrid.RowBackgroundProperty, "SurfaceBrush");
+            grid.Resources[SystemColors.HighlightBrushKey] = Application.Current.FindResource("RowSelection");
+            grid.Resources[SystemColors.InactiveSelectionHighlightBrushKey] = Application.Current.FindResource("RowSelection");
+            grid.Resources[SystemColors.HighlightTextBrushKey] = Ink;
+            grid.Resources[SystemColors.InactiveSelectionHighlightTextBrushKey] = Ink;
             grid.MouseDoubleClick += delegate { if (grid.SelectedItem != null) ShowSelectedDetails(grid); };
 
             WrapPanel bottomActions = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -238,7 +273,48 @@ namespace WpfShell
             DockPanel.SetDock(toolbar, Dock.Top);
             layout.Children.Add(toolbar);
             layout.Children.Add(bottomCard);
-            layout.Children.Add(Card(grid));
+            var inspector = Page();
+            var detail = Card(new ScrollViewer { Content = inspector, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+            detail.Width = 268;
+            detail.Margin = new Thickness(12,0,0,10);
+            DockPanel.SetDock(detail, Dock.Right);
+            layout.Children.Add(detail);
+            var table = new Grid();
+            table.Children.Add(grid);
+            var empty = Hint(T("没有匹配的插件，试试清空搜索或切换筛选条件。", "No matches. Clear the search or change the filter."));
+            empty.VerticalAlignment = VerticalAlignment.Center;
+            empty.HorizontalAlignment = HorizontalAlignment.Center;
+            table.Children.Add(empty);
+            layout.Children.Add(Card(table));
+            layout.SizeChanged += delegate { detail.Visibility = layout.ActualWidth >= 790 ? Visibility.Visible : Visibility.Collapsed; };
+            SearchShortcut(layout, filter);
+            layout.PreviewKeyDown += (_, e) => {
+                if (e.Key == System.Windows.Input.Key.F5 && !e.IsRepeat) { e.Handled = true; refresh(); }
+            };
+            void Inspect()
+            {
+                inspector.Children.Clear();
+                var rows = SelectedRows(grid);
+                bottomActions.IsEnabled = rows.Count > 0;
+                bottomHint.Text = T($"已选 {rows.Count} 项", $"{rows.Count} selected");
+                if (rows.Count != 1)
+                {
+                    inspector.Children.Add(Heading(T("插件详情", "Plugin details")));
+                    inspector.Children.Add(Hint(rows.Count == 0 ? T("选择插件查看版本和依赖。", "Select a plugin to view its dependencies.") :
+                        string.Join(Environment.NewLine, rows.Select(r => r.Name))));
+                    return;
+                }
+                var row = rows[0];
+                lastPlugin = row.PackageName;
+                inspector.Children.Add(Heading(row.Name));
+                inspector.Children.Add(Hint(row.Status + "  ·  " + row.Notes));
+                inspector.Children.Add(Btn(T("检查此插件", "Check update"), async delegate { await CheckSelectedUpdate(controller, grid, refresh); }));
+                inspector.Children.Add(Btn(T("更新此插件", "Update plugin"), delegate { UpdateSelected(controller, grid, refresh); }));
+                inspector.Children.Add(new TextBlock { Text = BuildPluginDetails(row.Bundle), Foreground = Ink, TextWrapping = TextWrapping.Wrap, LineHeight = 21 });
+            }
+            grid.SelectionChanged += delegate { Inspect(); };
+            filter.Text = pluginQuery;
+            scope.SelectedIndex = pluginScope;
 
             Action applyFilter = delegate
             {
@@ -255,8 +331,16 @@ namespace WpfShell
                         row.Bundle.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0 || row.Notes.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
                         visible.Add(row);
                 }
+                pluginQuery = filter.Text;
+                pluginScope = scope.SelectedIndex;
                 grid.ItemsSource = visible;
-                summary.Text = T("显示 " + visible.Count + " 个插件；选中后用下方按钮启用 / 禁用 / 详情 / 打开目录。", "Showing " + visible.Count + " plugins; enable / disable / details / open folder are below the list.");
+                grid.SelectedItem = visible.FirstOrDefault(r => r.PackageName == lastPlugin) ?? visible.FirstOrDefault();
+                empty.Visibility = visible.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+                Inspect();
+                int enabled = all.Count(r => r.Bundle.Enabled);
+                int conflicts = all.Count(r => r.Compatible == false || !r.Bundle.Installed && !r.Bundle.Builtin);
+                summary.Text = T($"共 {all.Count} 个   ·   启用 {enabled}   ·   待排查 {conflicts}   ·   当前显示 {visible.Count}",
+                    $"{all.Count} total   ·   {enabled} enabled   ·   {conflicts} need review   ·   {visible.Count} shown");
             };
             filter.TextChanged += delegate { applyFilter(); };
             scope.SelectionChanged += delegate { applyFilter(); };
@@ -1539,11 +1623,48 @@ namespace WpfShell
             right.Children.Add(rightCount);
             Grid.SetColumn(right, 2);
             panes.Children.Add(right);
+            var workspaceList = new ListBox { ItemsSource = workspaces, DisplayMemberPath = "Display", SelectedItem = initLeft,
+                Margin = new Thickness(0,0,10,0), VerticalAlignment = VerticalAlignment.Top, Height = 340 };
+            panes.ColumnDefinitions.Insert(0, new ColumnDefinition { Width = new GridLength(0) });
+            Grid.SetColumn(left, 1);
+            Grid.SetColumn(right, 3);
+            panes.Children.Add(workspaceList);
+            ScrollViewer.SetHorizontalScrollBarVisibility(workspaceList, ScrollBarVisibility.Disabled);
+            workspaceList.SelectionChanged += delegate { if (workspaceList.SelectedItem != null) leftCombo.SelectedItem = workspaceList.SelectedItem; };
+            leftCombo.SelectionChanged += delegate { workspaceList.SelectedItem = leftCombo.SelectedItem; };
             body.Children.Add(panes);
+            var reader = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(14),
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontSize = 13, Height = 340, Margin = new Thickness(0,36,0,0), VerticalAlignment = VerticalAlignment.Top };
+            Grid.SetColumn(reader, 3);
+            panes.Children.Add(reader);
+            int reading = 0;
+            async void ReadSelection()
+            {
+                int ticket = ++reading;
+                if (!browseSessions) return;
+                if (leftList.SelectedItems.Count != 1 || leftList.SelectedItem is not SessionConversationInfo item)
+                {
+                    reader.Text = T("选择一条会话，在此阅读最近消息。", "Select one session to read recent messages.");
+                    return;
+                }
+                reader.Text = T("正在读取…", "Reading…");
+                try
+                {
+                    await Task.Delay(160);
+                    if (ticket != reading) return;
+                    var messages = await Task.Run(() => SessionRepairService.ReadRecentMessages(item.LogPath, 30));
+                    if (ticket != reading) return;
+                    reader.Text = messages.Count == 0 ? T("暂无文本消息", "No text messages") :
+                        string.Join("\n\n", messages.Select(m => m.Role + "\n" + m.Text));
+                    reader.ScrollToEnd();
+                }
+                catch (Exception ex) { if (ticket == reading) reader.Text = ex.Message; }
+            }
+            leftList.SelectionChanged += delegate { ReadSelection(); };
             var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var search = new TextBox { Width = 190, Padding = new Thickness(5), Margin = new Thickness(6,0,12,0) };
-            var since = new DatePicker { Width = 140 };
-            var until = new DatePicker { Width = 140 };
+            var search = new TextBox { Width = 146, Height = 30, VerticalAlignment = VerticalAlignment.Top, Padding = new Thickness(5), Margin = new Thickness(6,0,12,0) };
+            var since = new DatePicker { Width = 116, Height = 30, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.White, Foreground = Brushes.Black };
+            var until = new DatePicker { Width = 116, Height = 30, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.White, Foreground = Brushes.Black };
             filters.Children.Add(Hint(T("标题或 ID", "Title or ID")));
             filters.Children.Add(search);
             filters.Children.Add(Hint(T("修改时间", "Modified")));
@@ -1720,6 +1841,41 @@ namespace WpfShell
 
             var preview = Btn(T("预览与导出", "Preview & export"), delegate { });
             actions.Children.Add(preview);
+            SearchShortcut(body, search);
+            var mode = Btn("", delegate { });
+            filters.Children.Insert(0, mode);
+            void ArrangePanes()
+            {
+                bool wide = browseSessions && panes.ActualWidth >= 810;
+                workspaceList.Visibility = wide ? Visibility.Visible : Visibility.Collapsed;
+                panes.ColumnDefinitions[0].Width = new GridLength(wide ? 196 : 0);
+                leftCombo.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+                reader.Margin = new Thickness(0,wide ? 6 : 36,0,0);
+                double height = Math.Clamp((Window.GetWindow(body)?.ActualHeight ?? body.ActualHeight) - 430, 180, 570);
+                reader.Height = leftList.Height = rightList.Height = workspaceList.Height = height;
+            }
+            panes.SizeChanged += delegate { ArrangePanes(); };
+            body.Loaded += delegate { ArrangePanes(); };
+            void SetMode()
+            {
+                mode.Content = browseSessions ? T("双栏整理", "Organize") : T("阅读模式", "Read");
+                right.Visibility = copy.Visibility = move.Visibility = browseSessions ? Visibility.Collapsed : Visibility.Visible;
+                reader.Visibility = browseSessions ? Visibility.Visible : Visibility.Collapsed;
+                ArrangePanes();
+                rightList.UnselectAll();
+                sessionEditActiveSide = 0;
+                ReadSelection();
+            }
+            mode.Click += delegate { browseSessions = !browseSessions; SetMode(); };
+            SetMode();
+            foreach (var list in new[] { leftList, rightList })
+                list.PreviewKeyDown += (_, e) =>
+                {
+                    var button = e.Key == System.Windows.Input.Key.Delete ? delete : e.Key == System.Windows.Input.Key.Enter ? preview : null;
+                    if (button == null || !button.IsEnabled || e.IsRepeat || list.SelectedItems.Count == 0) return;
+                    e.Handled = true;
+                    button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                };
             preview.Click += async delegate
             {
                 var selection = chosen();
@@ -2278,6 +2434,13 @@ namespace WpfShell
                 menu.Items.Add(miDuplicate);
                 menu.Items.Add(miDelete);
                 card.ContextMenu = menu;
+                card.Focusable = true;
+                card.KeyDown += (_, e) =>
+                {
+                    if (e.IsRepeat) return;
+                    if (e.Key == System.Windows.Input.Key.F2) { e.Handled = true; rename(cardWs); }
+                    if (e.Key == System.Windows.Input.Key.Delete) { e.Handled = true; deleteWorkspace(cardWs); }
+                };
                 browser.Register(cardWs, card, content, menu, pathLabel);
             }
             browser.Start();
