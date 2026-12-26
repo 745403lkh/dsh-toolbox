@@ -49,6 +49,7 @@ namespace WpfShell
                 if (string.IsNullOrEmpty(start) || start == "home") { SetActive("home"); RefreshHome(); }
                 else OpenModule(start);
                 StartBridgePill();
+                BackupSchedule.Start(this);
             };
         }
 

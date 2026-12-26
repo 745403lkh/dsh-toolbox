@@ -536,6 +536,17 @@ namespace WpfShell
             head.Children.Add(Hint(T("配置、会话、附件、插件数据和可选工作区。默认不包含 node_modules、runtime、浏览器 engine 和缓存。", "Configuration, sessions, attachments, plugin data and optional workspaces. node_modules, runtime, browser engine and caches are excluded by default.")));
             head.Children.Add(new TextBlock { Text = T("凭据 .credentials.yaml 本版不包含。", ".credentials.yaml is not included in this release."), Foreground = Muted, FontSize = 10, Margin = new Thickness(0, 2, 0, 0) });
             head.Children.Add(new TextBlock { Text = T("备份位置：", "Backup location: ") + service.BackupRoot, Foreground = Muted, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            BackupSchedule schedule;
+            try { schedule = BackupSchedule.Load(); }
+            catch (Exception error) { schedule = new BackupSchedule(); head.Children.Add(Hint(error.Message)); }
+            head.Children.Add(Btn(T("定时配置快照…", "Schedule snapshots…"), delegate
+            {
+                try { BackupSchedule.Configure(profile); refresh(); }
+                catch (Exception error) { MessageBox.Show(error.Message); }
+            }));
+            if (schedule.Hours > 0)
+                head.Children.Add(Hint(T($"每 {schedule.Hours} 小时 · DSH 关闭后执行 · ", $"Every {schedule.Hours} hours · when DSH is closed · ") + schedule.Profile + " → " + schedule.Folder));
+            if (BackupSchedule.LastError != null) head.Children.Add(Hint(BackupSchedule.LastError));
             page.Children.Add(Card(head));
 
             StackPanel modeCard = new StackPanel();
@@ -771,11 +782,18 @@ namespace WpfShell
 
             StackPanel history = new StackPanel();
             history.Children.Add(Heading(T("备份时间线", "Backup history")));
-            List<BackupManifest> manifests = FullBackupService.ListBackups(profile);
+            var manifests = new List<BackupManifest>();
+            foreach (string location in schedule.Locations.Append(service.BackupRoot).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try { manifests.AddRange(FullBackupService.ListBackups(profile, location)); }
+                catch (Exception error) { history.Children.Add(Hint(error.Message)); }
+            }
+            manifests = manifests.OrderByDescending(m => m.CreatedAt).ToList();
             string lastDay = null;
             if (manifests.Count == 0) history.Children.Add(Hint(T("还没有全量备份。", "No full backups yet.")));
             foreach (BackupManifest manifest in manifests)
             {
+                var restoreService = new FullBackupService(profile, FullBackupService.DetectDshHome(profile), Path.GetDirectoryName(manifest.BackupFolder));
                 bool dated = DateTimeOffset.TryParse(manifest.CreatedAt, out var created);
                 string day = dated ? created.ToLocalTime().ToString("yyyy-MM-dd") : T("日期未知", "Undated");
                 if (day != lastDay) { history.Children.Add(Heading(day, 13)); lastDay = day; }
@@ -783,7 +801,7 @@ namespace WpfShell
                 row.ColumnDefinitions.Add(new ColumnDefinition());
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 StackPanel info = new StackPanel();
-                info.Children.Add(new TextBlock { Text = (dated ? created.ToLocalTime().ToString("HH:mm:ss") : "") + "   " + manifest.Mode + " · " + manifest.ProfileDir, Foreground = Ink, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = manifest.ProfileDir });
+                info.Children.Add(new TextBlock { Text = (dated ? created.ToLocalTime().ToString("HH:mm:ss") : "") + "   " + (schedule.Automatic.Contains(manifest.BackupFolder) ? T("定时快照", "Scheduled") : manifest.Mode) + " · " + manifest.ProfileDir, Foreground = Ink, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis, ToolTip = manifest.ProfileDir });
                 info.Children.Add(new TextBlock { Text = FormatBytes(manifest.TotalBytes) + " · " + manifest.FileCount + T(" 个文件", " files"), Foreground = Muted, FontSize = 10 });
                 StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 string backupPath = Path.Combine(service.BackupRoot, string.IsNullOrEmpty(manifest.BackupFolder) ? SafeFolderName(manifest.CreatedAt) : manifest.BackupFolder);
@@ -795,7 +813,7 @@ namespace WpfShell
                     setBusy(true);
                     status.Text = T("正在校验备份并对比文件…", "Verifying backup and comparing files…");
                     RestorePreview preview;
-                    try { preview = await Task.Run(() => service.PreviewRestore(manifest, backupPath, cts.Token)); }
+                    try { preview = await Task.Run(() => restoreService.PreviewRestore(manifest, backupPath, cts.Token)); }
                     catch (OperationCanceledException) { return; }
                     catch (Exception error) { MessageBox.Show(error.Message); return; }
                     finally { cts.Dispose(); cts = null; setBusy(false); status.Text = ""; }
@@ -821,7 +839,7 @@ namespace WpfShell
                     {
                         try
                         {
-                            RestoreResult result = service.Restore(manifest, backupPath, cts.Token, progress, preview);
+                            RestoreResult result = restoreService.Restore(manifest, backupPath, cts.Token, progress, preview);
                             Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                             {
                                 cts = null;
@@ -839,19 +857,7 @@ namespace WpfShell
                     if (MessageBox.Show(T("删除这个全量备份？", "Delete this full backup?") + "\n" + backupPath + "\n\n" + T("会连同该备份目录一起删除，无法恢复。", "The backup folder and its contents will be removed."), T("删除备份", "Delete backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                     try
                     {
-                        if (Directory.Exists(backupPath))
-                        {
-                            // Backups copy the ReadOnly attribute from the source (attachments, docs); clear it before deleting.
-                            foreach (string file in Directory.GetFiles(backupPath, "*", SearchOption.AllDirectories))
-                            {
-                                try { File.SetAttributes(file, FileAttributes.Normal); } catch { }
-                            }
-                            foreach (string dir in Directory.GetDirectories(backupPath, "*", SearchOption.AllDirectories))
-                            {
-                                try { File.SetAttributes(dir, FileAttributes.Normal); } catch { }
-                            }
-                            Directory.Delete(backupPath, true);
-                        }
+                        restoreService.RemoveSnapshot(manifest);
                         refresh();
                     }
                     catch (Exception error) { MessageBox.Show(error.Message); }

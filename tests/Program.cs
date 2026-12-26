@@ -101,6 +101,30 @@ var options = new BackupOptions { Mode = BackupMode.Custom, IncludeConfig = fals
 var service = new FullBackupService(profile, root, backup);
 var saved = service.CreateBackup(options, default, null);
 var manifest = FullBackupService.ListBackups(profile,backup).Single();
+var schedule = new BackupSchedule { Hours=6, Last=localTime, Keep=1, Automatic=new() {"recent","older"} };
+Check(!schedule.Due(localTime.AddHours(5)) && schedule.Due(localTime.AddHours(6)), "schedule interval");
+var scheduledItems = new[] {
+    new BackupManifest { BackupFolder="manual", CreatedAt="2025-01-01" },
+    new BackupManifest { BackupFolder="older", CreatedAt="2025-03-01", TotalBytes=1000000 },
+    new BackupManifest { BackupFolder="recent", CreatedAt="2025-04-01", TotalBytes=1000000 }
+};
+Check(schedule.Expired(scheduledItems,localTime).Single().BackupFolder=="older","retention preserves manual and latest");
+schedule.Keep=5; schedule.LimitMB=1;
+Check(schedule.Expired(scheduledItems,localTime).Single().BackupFolder=="older","schedule storage limit");
+schedule.LimitMB=0; schedule.Days=1;
+Check(schedule.Expired(scheduledItems,localTime).Single().BackupFolder=="older","schedule age limit");
+Reject(()=>service.RemoveSnapshot(new BackupManifest { BackupFolder=first, ProfileDir=profile }),"never remove unrelated folders");
+var disposableSnapshot = service.CreateBackup(options,default,null);
+var disposableRecord = FullBackupService.ListBackups(profile,backup).Single(m=>m.BackupFolder==disposableSnapshot.Path);
+File.WriteAllText(Path.Combine(disposableSnapshot.Path,"user.txt"),"test");
+Reject(()=>service.RemoveSnapshot(disposableRecord),"preserve user-added files");
+File.Delete(Path.Combine(disposableSnapshot.Path,"user.txt"));
+string tuckedAway = Path.Combine(disposableSnapshot.Path,"items","extra.txt");
+File.WriteAllText(tuckedAway,"added later");
+Reject(()=>service.RemoveSnapshot(disposableRecord),"retain untracked nested snapshot files");
+File.Delete(tuckedAway);
+service.RemoveSnapshot(disposableRecord);
+Check(!Directory.Exists(disposableSnapshot.Path) && Directory.Exists(saved.Path),"cleanup scoped to selected backup");
 Check(manifest.FileCount == 2 && manifest.Items.Select(x=>x.Id).Distinct().Count()==2, "separate IDs and no credentials");
 Check(FullBackupService.ListBackups(other,backup).Count == 0, "profile filter");
 Reject(()=>new FullBackupService(other,root,backup).Restore(manifest,saved.Path,default,null),"wrong profile");

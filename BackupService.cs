@@ -609,6 +609,35 @@ namespace WpfShell
             }
         }
 
+        public void RemoveSnapshot(BackupManifest manifest)
+        {
+            string folder = Full(manifest.BackupFolder);
+            if (!Same(Path.GetDirectoryName(folder), backupRoot) || !Same(manifest.ProfileDir, profileDir) ||
+                !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), @"^\d{8}-\d{6}-[a-f0-9]{32}$"))
+                throw new IOException("不是本配置创建的快照目录。");
+            CheckPath(folder);
+            var files = Inventory(folder, CancellationToken.None).ToArray();
+            if (manifest.SchemaVersion == 2)
+            {
+                var recorded = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var item in manifest.Items)
+                {
+                    if (item.Hashes == null) throw new IOException("缺少文件校验记录。");
+                    foreach (var pair in item.Hashes)
+                        recorded.Add(Path.Combine(folder, "items", item.Id, "files", pair.Key), pair.Value);
+                }
+                foreach (string file in files)
+                    if (!Same(file, Path.Combine(folder, "manifest.json")) &&
+                        (!recorded.TryGetValue(file, out string expected) || Hash(file) != expected))
+                        throw new IOException("快照中存在新增或已修改的文件，已停止清理。");
+            }
+            if (!files.Contains(Path.Combine(folder, "manifest.json")) || files.Any(path =>
+                !Same(path, Path.Combine(folder, "manifest.json")) && !ContainsPath(Path.Combine(folder, "items"), path)))
+                throw new IOException("目录中包含其他文件，已停止清理。");
+            foreach (string file in files) File.SetAttributes(file, FileAttributes.Normal);
+            Directory.Delete(folder, true);
+        }
+
         private static void Install(string source, string target, string expected)
         {
             CheckPath(target);
