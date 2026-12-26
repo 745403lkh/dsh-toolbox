@@ -1,5 +1,11 @@
 # 更新日志 / Changelog
 
+## 1.4.1 · 本地开发版 / Unreleased
+
+- 工作区迁移与回收站、启动配置及在线设置、诊断修复和定时备份。新增深色主题、缩放、快捷搜索及悬浮窗交互优化。
+- Workspace migration and recovery, offline and live settings, diagnostics, scheduled snapshots, dark mode, scaling, quick search and HUD improvements.
+- [使用范围与验收 / Scope and verification](docs/RELEASE-1.4.1.md)
+
 ## [1.4.0] - 2026-12-26
 
 ### 中文

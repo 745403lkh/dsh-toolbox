@@ -4,6 +4,8 @@
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
+> **本地开发版 1.4.1** · 上方下载链接仍指向已发布的 1.4.0。新功能和适用范围见 [1.4.1 使用与验收清单](docs/RELEASE-1.4.1.md)。在线设置需要配套的 1.4.1 桥接插件，安装后重启 DSH。
+
 ## 快速开始
 
 1. 下载并运行 `dsh-toolbox-1.4.0.exe`。首页显示 DSH 进程数、配置备份数和安全模式状态。
@@ -37,6 +39,13 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 <summary>原版</summary>
 
 ![原版](docs/preview-classic-zh.png)
+
+</details>
+
+<details>
+<summary>深色</summary>
+
+![深色](docs/preview-dark-zh.png)
 
 </details>
 
@@ -95,7 +104,7 @@ powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 
 ## 桌面界面
 
-在 **设置 → 工具箱主题** 中选择蔚蓝档案（BA）、原版、方块像素（MC）或蓝鲸娘（DeepSeek）。选择会在本机保存。MC 主题使用深木纹侧栏、浅石材卡片和低饱和像素图标，所有贴图都内嵌在单文件 EXE 中。首页是模块卡片网格，点卡片进入独立模块；每个模块顶部有 **← 返回**。
+在 **设置 → 工具箱主题** 中选择蔚蓝档案（BA）、原版、方块像素（MC）、蓝鲸娘（DeepSeek）、深色或跟随系统。选择会在本机保存。MC 主题使用深木纹侧栏、浅石材卡片和低饱和像素图标，所有贴图都内嵌在单文件 EXE 中。首页是模块卡片网格，点卡片进入独立模块；每个模块顶部有 **← 返回**。
 
 - **插件控制**：全部 bundle，可筛选、双击切换；显示插件名称（包名在 tooltip），底部可 **查看详情 / 更新插件 / 打开目录**；更新走 npm registry，先备份 package.json；本地 link 和官方内置插件不走 npm 更新。
 - **安全模式**：只保留核心 bundle，判断是不是插件导致 DSH 起不来；也包含 patch 重置和进程操作。
@@ -188,7 +197,7 @@ dshx.cmd where   [--profile <…>]
 1. **只改目标字段**：`dsh.profile.bundles`，或重置 `cordis.patch.yml`。依赖、其他配置、插件目录不动。
 2. **写前备份、写后校验**：备份保留最近 10 份；写入后重新解析并确认目标状态。
 3. **受保护插件**：`@deepseek-ai/dsh-base`、`dsh-web-app`、`dsh-sdk-app`、`dsh-sdk-minimal`、`dsh-headless`、`dsh-acp-app`、`dsh-plugin-manager` 拒绝禁用。
-4. **DSH 运行中默认拒绝写入**：EXE 和 CLI 都会先检查 `DeepSeek Harness` 进程；需要强制时必须在界面上显式勾选/确认。
+4. **DSH 运行中默认拒绝写入**：EXE 和 CLI 都会先检查 `DeepSeek Harness` 进程；允许强制写入的操作需要逐次确认。
 5. **页面接口只接受本机请求**：自定义请求头、回环 Host、同源 Origin；无 CORS；请求体上限 64 KiB。
 6. **不注册 Agent 工具**：启停/安全模式是用户动作，避免模型获得“关掉任意插件”的能力。
 7. 日志分析在本机完成。HUD 使用本机回环通信，主动更新插件或安装依赖会访问配置的包仓库。

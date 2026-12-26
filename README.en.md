@@ -4,6 +4,8 @@
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
+> **Local build 1.4.1** · The download above still points to the published 1.4.0 release. See the [1.4.1 guide](docs/RELEASE-1.4.1.md). Live settings require the matching 1.4.1 bridge and a DSH restart.
+
 ## Quick start
 
 1. Download and run `dsh-toolbox-1.4.0.exe`. The dashboard shows the DSH process count, configuration backup count and safe mode status.
@@ -37,6 +39,13 @@ Switch themes in **Settings → Toolbox theme**.
 <summary>Classic</summary>
 
 ![Classic](docs/preview-classic-en.png)
+
+</details>
+
+<details>
+<summary>Dark</summary>
+
+![Dark](docs/preview-dark-en.png)
 
 </details>
 
