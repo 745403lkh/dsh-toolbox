@@ -417,6 +417,41 @@ namespace WpfShell
             safeCard.Children.Add(Btn(safe ? T("退出安全模式", "Exit safe mode") : T("进入安全模式", "Enter safe mode"), delegate { try { controller.ToggleSafeMode(false); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }, true));
             safeCard.Children.Add(Btn(safe ? T("退出并启动", "Exit and start") : T("安全模式并启动", "Enter and start"), delegate { try { controller.ToggleSafeMode(true); refresh(); } catch (Exception e) { MessageBox.Show(e.Message); } }));
             page.Children.Add(Card(safeCard));
+            if (safe && controller.Store != null)
+            {
+                var bisect = new StackPanel();
+                bisect.Children.Add(Heading(T("插件二分排查", "Plugin bisect")));
+                try
+                {
+                    var test = new PluginBisect(controller.Store);
+                    if (test.Candidates.Length == 1)
+                        bisect.Children.Add(Hint(T("疑似插件（需单独验证）：", "Suspect (verify individually): ") + test.Candidates[0]));
+                    else
+                    {
+                        void Step(bool? failed)
+                        {
+                            try { test.Advance(failed); controller.RefreshState(); refresh(); }
+                            catch (Exception ex) { MessageBox.Show(ex.Message); }
+                        }
+                        bisect.Children.Add(Hint(test.Started
+                            ? T("启动 DSH 复测，退出 DSH 后反馈本轮结果。本轮启用：", "Test DSH, close it, then report the outcome. Enabled this round: ")
+                            : T("确认安全模式下故障消失后开始。首轮将启用：", "Start only if safe mode fixed the problem. First trial: ")));
+                        bisect.Children.Add(Hint(string.Join(", ", test.Trial)));
+                        var buttons = new WrapPanel();
+                        if (!test.Started) buttons.Children.Add(Btn(T("开始排查", "Start bisect"), () => Step(null), true));
+                        else
+                        {
+                            buttons.Children.Add(Btn(T("故障复现", "Issue reproduced"), () => Step(true)));
+                            buttons.Children.Add(Btn(T("运行正常", "Working normally"), () => Step(false)));
+                        }
+                        bisect.Children.Add(buttons);
+                    }
+                    bisect.Children.Add(Hint(T("适用于单个插件引起的稳定故障。退出安全模式可恢复原启动列表中仍已安装的插件。",
+                        "For a reproducible, single-plugin fault. Exit safe mode to restore previously enabled plugins that are still installed.")));
+                }
+                catch (Exception ex) { bisect.Children.Add(Hint(ex.Message)); }
+                page.Children.Add(Card(bisect));
+            }
 
             StackPanel config = new StackPanel();
             config.Children.Add(Heading(T("配置文件", "Configuration")));

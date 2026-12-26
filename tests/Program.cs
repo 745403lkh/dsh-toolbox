@@ -135,6 +135,18 @@ Reject(()=>store.RestoreBackup(invalid,true),"invalid profile");
 store.EnterSafeMode(true);
 store.ExitSafeMode(true);
 Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"safe mode order");
+foreach (bool reproduced in new[] { true, false })
+{
+    store.EnterSafeMode(true);
+    var initial = new PluginBisect(store);
+    initial.Advance(null);
+    Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins.Where(p => p != "two")), "bisect preserves core order");
+    Reject(()=>initial.Advance(null),"reject stale bisect step");
+    new PluginBisect(store).Advance(reproduced);
+    Check(new PluginBisect(store).Candidates.Single() == (reproduced ? "one" : "two"), "bisect result after reload");
+    store.ExitSafeMode(true);
+    Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"restore after bisect");
+}
 File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["custom","@deepseek-ai/dsh-sdk-app"]}}}""");
 store.EnterSafeMode(true);
 Check(store.GetBundles(store.ReadDoc()).Single()=="@deepseek-ai/dsh-sdk-app","retain SDK profile");
