@@ -8,11 +8,19 @@ if (args is ["--schedule-child", var state])
     return BackupSchedule.LastError == null ? 0 : 1;
 }
 
-if (args is ["--interrupt-delete", var fixture])
+if (args is ["--interrupt-delete" or "--interrupt-move", var fixture])
 {
     // Only the private synthetic home created by SessionChecks is used here.
     var editor = new SessionEditorService(Path.Combine(fixture, "home"), Path.Combine(fixture, "history"));
     if (!File.Exists(Path.Combine(fixture, "interrupt-fixture"))) return 1;
+    if (args[0] == "--interrupt-move")
+    {
+        // Exit at the final DSH check after rewriting session logs. No exception cleanup runs.
+        int checks = 0;
+        DshExternalTools.ManifestStore.BeforeCheck = () => { if (++checks == 2) Environment.Exit(43); };
+        editor.MigrateWorkspace(editor.ListWorkspaces().Single(), Path.Combine(fixture, "destination"), default);
+        return 1;
+    }
     editor.DeleteWorkspace("a", (_, _) => Environment.Exit(42));
     return 1;
 }

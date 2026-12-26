@@ -83,11 +83,7 @@ namespace WpfShell
                 throw new IOException("工作区已改变，或存在嵌套工作区。");
             token.ThrowIfCancellationRequested();
             if (string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(parent), StringComparison.OrdinalIgnoreCase))
-            {
-                Directory.Move(source, target);
-                try { return (RelinkCore(workspace, target, token), null); }
-                catch { Directory.Move(target, source); throw; }
-            }
+                return (RelinkCore(workspace, target, token, source), null);
 
             string suffix = Guid.NewGuid().ToString("N");
             string stage = target + ".staging-" + suffix;

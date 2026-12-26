@@ -122,10 +122,10 @@ namespace WpfShell
             return RelinkCore(expected, directory, default);
         }
 
-        private string RelinkCore(SessionEditWorkspace expected, string directory, CancellationToken token)
+        private string RelinkCore(SessionEditWorkspace expected, string directory, CancellationToken token, string moveSource = null)
         {
             token.ThrowIfCancellationRequested();
-            if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
+            if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(moveSource ?? directory))
                 throw new IOException("目标目录不可访问。");
             string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
             string key = EncodeWorkspacePath(target);
@@ -186,11 +186,25 @@ namespace WpfShell
                     WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, id, null, target);
                 }
                 token.ThrowIfCancellationRequested();
-                if (ids.Count > 0) { Directory.Move(stage, destination); published = true; }
-                if (DshExternalTools.ManifestStore.DshProcessCount() > 0)
+                if (ManifestStore.DshProcessCount() > 0)
                     throw new InvalidOperationException("请先退出 DSH。");
+                // Keep the indexed project in place throughout session staging and validation.
+                if (moveSource != null)
+                {
+                    RejectLinkedDirectory(moveSource);
+                    RejectLinkedDirectory(Path.GetDirectoryName(target));
+                    if (Path.Exists(target)) throw new IOException("目标已存在：" + target);
+                    CheckIndexUnchanged(root);
+                }
                 token.ThrowIfCancellationRequested();
-                SaveIndex(root);
+                if (ids.Count > 0) { Directory.Move(stage, destination); published = true; }
+                if (moveSource != null) Directory.Move(moveSource, target);
+                try { SaveIndex(root); }
+                catch
+                {
+                    if (moveSource != null) Directory.Move(target, moveSource);
+                    throw;
+                }
                 return backup;
             }
             catch

@@ -44,6 +44,10 @@ static class SessionChecks
         check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Intact() && Directory.Exists(Store(target)),
             "occupied session store rolls back the project move");
         Directory.Delete(Store(target));
+        using (File.Open(log, FileMode.Open, FileAccess.Read, FileShare.None))
+            check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Directory.Exists(project) &&
+                !Path.Exists(target) && !Path.Exists(Store(target)), "exclusive session lock prevents project publication");
+        check(Intact(), "locked log and original index survive migration failure");
         if (!OperatingSystem.IsWindows())
         {
             string storage = Path.GetDirectoryName(editor.WorkspaceJsonPath);
@@ -58,13 +62,31 @@ static class SessionChecks
             finally { File.SetUnixFileMode(storage, mode); }
         }
         using var cancel = new CancellationTokenSource();
-        ManifestStore.BeforeCheck = () => { if (Directory.Exists(target)) cancel.Cancel(); };
+        int checks = 0;
+        ManifestStore.BeforeCheck = () => { if (++checks == 2) cancel.Cancel(); };
         bool cancelled = false;
         try { editor.MigrateWorkspace(ws, parent, cancel.Token); }
         catch (OperationCanceledException) { cancelled = true; }
         finally { ManifestStore.BeforeCheck = null; }
-        check(cancelled && Intact() && !Path.Exists(Store(target)), "late cancellation rolls back published sessions and project");
+        check(cancelled && Intact() && !Path.Exists(Store(target)), "late cancellation leaves neither sessions nor project published");
         if (!cancelled) return;
+
+        checks = 0;
+        string concurrent = Path.Combine(target, "keep.txt");
+        ManifestStore.BeforeCheck = () =>
+        {
+            if (++checks != 2) return;
+            Directory.CreateDirectory(target);
+            File.WriteAllText(concurrent, "new owner");
+        };
+        try
+        {
+            check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Directory.Exists(project) &&
+                File.ReadAllText(concurrent) == "new owner" && !Path.Exists(Store(target)),
+                "destination created during staging survives without being merged or replaced");
+        }
+        finally { ManifestStore.BeforeCheck = null; }
+        Directory.Move(target, Path.Combine(parent, "occupied"));
 
         var changed = original + " ";
         check(Refused(() => editor.EditSessions("a", null, ["s"], false, (_, _) =>
@@ -135,7 +157,25 @@ static class SessionChecks
         }
         check(editor.History().Count(name => name.EndsWith("-restore-session")) == 6,
             "rapid repeated restores retain distinct legacy history entries");
+        string projectFile = Path.Combine(project, "notes.txt");
+        File.WriteAllText(projectFile, "original");
+        before = File.ReadAllText(editor.WorkspaceJsonPath);
+        using (var child = System.Diagnostics.Process.Start(StorageChild.StartInfo("--interrupt-move", root)))
+        {
+            if (!child.WaitForExit(15000)) { child.Kill(); throw new TimeoutException(); }
+            bool preserved = child.ExitCode == 43 && File.Exists(projectFile) && File.ReadAllText(projectFile) == "original" &&
+                !Path.Exists(target) && !Path.Exists(Store(target)) && File.ReadAllBytes(log).SequenceEqual(bytes) &&
+                File.ReadAllText(editor.WorkspaceJsonPath) == before;
+            check(preserved, "process exit at the final migration check preserves the original project and index");
+            if (!preserved) return;
+        }
+        var pending = Directory.GetDirectories(Path.Combine(home, "sessions"), Path.GetFileName(Store(target)) + ".tmp-*").Single();
+        var pendingLog = Path.Combine(pending, "s", Log);
+        var pendingBytes = File.ReadAllBytes(pendingLog);
         editor.MigrateWorkspace(editor.ListWorkspaces().Single(), parent, default);
+        check(File.ReadAllBytes(pendingLog).SequenceEqual(pendingBytes) &&
+            File.ReadAllText(Path.Combine(target, "notes.txt")) == "original",
+            "retry publishes the project without deleting or reusing a previous staging directory");
         var movedLog = Path.Combine(Store(target), "s", Log);
         check(editor.ListWorkspaces().Single().Path == target && File.Exists(log) &&
             SessionRepairService.ReadEventsForEdit(movedLog)[0]["cwd"].GetValue<string>() == target,
