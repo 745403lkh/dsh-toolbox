@@ -379,29 +379,36 @@ TestEmbeddedBridge(root);
 using var listener = new TcpListener(IPAddress.Loopback,0);
 listener.Start();
 int port = ((IPEndPoint)listener.LocalEndpoint).Port;
-void State(string token) => File.WriteAllText(BridgeClient.BridgeFile,JsonSerializer.Serialize(new {port,token}));
+var identity = new { ok = true, name = BridgeInstaller.PackageName, version = BridgeClient.ExpectedVersion, pid = Environment.ProcessId };
+void State(string token) => File.WriteAllText(BridgeClient.BridgeFile,
+    JsonSerializer.Serialize(new { port, token, identity.name, identity.version, identity.pid }));
 State("first");
 using var client=new BridgeClient();
 client.Start();
-async Task Poll(int since,int reply)
+async Task Respond(string path, object payload)
 {
     using var timeout = new CancellationTokenSource(15000);
     using var socket = await listener.AcceptTcpClientAsync(timeout.Token);
     using var stream = socket.GetStream();
     using var reader = new StreamReader(stream);
     var line = await reader.ReadLineAsync(timeout.Token);
-    Check(line.Contains("since="+since+" "), "poll cursor "+since);
+    Check(line.StartsWith($"GET {path} "), "bridge request " + path);
     while(!string.IsNullOrEmpty(await reader.ReadLineAsync(timeout.Token))) {}
-    if(reply<0) { await Task.Delay(8500); return; }
-    string body = JsonSerializer.Serialize(new {lastId=reply,events=Array.Empty<object>()});
+    if(payload == null) { await Task.Delay(8500); return; }
+    string body = JsonSerializer.Serialize(payload);
     await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
 }
+Task Poll(int since, int reply) => Respond("/events?since=" + since,
+    reply < 0 ? null : new { ok = true, lastId = reply, events = Array.Empty<object>() });
+await Respond("/health", identity);
 await Poll(0,12);
 await Poll(12,-1);
 Check(!client.Connected,"timeout disconnect");
+await Respond("/health", identity);
 await Poll(12,14);
 State("second");
 await Poll(14,-1);
+await Respond("/health", identity);
 await Poll(0,1);
 
 class CancelAfterWrite(CancellationTokenSource source): IProgress<BackupProgress>

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../BridgeClient.cs;../../BridgeInstaller.cs;../../Compat.cs;../../src-exe/L.cs;../../src-exe/L.en.cs" />
+  </ItemGroup>
+</Project>

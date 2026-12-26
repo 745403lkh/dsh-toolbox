@@ -10,6 +10,18 @@ using System.Threading.Tasks;
 
 namespace WpfShell
 {
+    internal sealed record BridgeEndpoint(string BaseUrl, string Token, string Version, int SettingsProtocol)
+    {
+        public override string ToString() => $"{BaseUrl} (v{Version})";
+
+        // Never forward the custom token header or a prompt to another endpoint.
+        public static HttpClient CreateClient(TimeSpan timeout) => new HttpClient(new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false
+        }) { Timeout = timeout };
+    }
+
     public class BridgeEvent
     {
         public long Id;
@@ -39,10 +51,9 @@ namespace WpfShell
     {
         public const string ExpectedVersion = "1.5.2";
 
-        private readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+        private readonly HttpClient http = BridgeEndpoint.CreateClient(TimeSpan.FromSeconds(8));
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
-        private string baseUrl;
-        private string token;
+        private volatile BridgeEndpoint endpoint;
         private long lastId;
         private string cursorToken;
         private int connected;
@@ -80,41 +91,19 @@ namespace WpfShell
             });
         }
 
-        private bool LoadBridge()
+        private async Task<bool> LoadBridgeAsync(CancellationToken stop)
         {
-            try
+            var peer = await BridgeProbe.DiscoverAsync(stop);
+            if (peer == null) return false;
+            if (cursorToken != peer.Token)
             {
-                if (!File.Exists(BridgeFile)) return false;
-                using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(BridgeFile, Encoding.UTF8)))
-                {
-                    JsonElement root = doc.RootElement;
-                    int port = root.GetProperty("port").GetInt32();
-                    string value = root.GetProperty("token").GetString();
-                    string version = root.TryGetProperty("version", out JsonElement v) ? v.GetString() : "";
-                    if (port <= 0 || string.IsNullOrEmpty(value)) return false;
-                    baseUrl = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture);
-                    if (cursorToken != value)
-                    {
-                        Interlocked.Exchange(ref lastId, 0);
-                        cursorToken = value;
-                    }
-                    token = value;
-                    BridgeVersion = version;
-                    SettingsProtocol = root.TryGetProperty("settingsProtocol", out var protocol) &&
-                        protocol.ValueKind == JsonValueKind.Number && protocol.TryGetInt32(out int n) ? n : 0;
-                    return true;
-                }
+                Interlocked.Exchange(ref lastId, 0);
+                cursorToken = peer.Token;
             }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private void Reset()
-        {
-            baseUrl = null;
-            token = null;
+            BridgeVersion = peer.Version;
+            SettingsProtocol = peer.SettingsProtocol;
+            endpoint = peer;
+            return true;
         }
 
         private void SetConnected(bool value, string note)
@@ -131,22 +120,23 @@ namespace WpfShell
             {
                 try
                 {
-                    if (baseUrl == null && !LoadBridge())
+                    if (endpoint == null && !await LoadBridgeAsync(stop))
                     {
                         SetConnected(false, "未连接：等待 DSH 加载桥接插件…");
                         await Task.Delay(1200, stop);
                         continue;
                     }
 
+                    var peer = endpoint;
                     using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get,
-                               baseUrl + "/events?since=" + Interlocked.Read(ref lastId).ToString(CultureInfo.InvariantCulture)))
+                               peer.BaseUrl + "/events?since=" + Interlocked.Read(ref lastId).ToString(CultureInfo.InvariantCulture)))
                     {
-                        request.Headers.Add("x-toolbox-token", token);
+                        request.Headers.Add("x-toolbox-token", peer.Token);
                         using (HttpResponseMessage response = await http.SendAsync(request, stop))
                         {
                             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
                             {
-                                Reset();
+                                endpoint = null;
                                 SetConnected(false, "未授权：令牌已失效，等待桥接插件重新写入");
                                 await Task.Delay(800, stop);
                                 continue;
@@ -179,7 +169,7 @@ namespace WpfShell
                 }
                 catch
                 {
-                    Reset();
+                    endpoint = null;
                     SetConnected(false, "未连接：等待桥接插件…");
                     try { await Task.Delay(1000, stop); } catch { break; }
                 }
@@ -219,7 +209,8 @@ namespace WpfShell
 
         public async Task<string> SendAsync(string sessionId, string text)
         {
-            if (baseUrl == null) return "桥接插件未连接";
+            var peer = endpoint;
+            if (peer == null) return "桥接插件未连接";
             try
             {
                 string body = JsonSerializer.Serialize(new Dictionary<string, object>
@@ -228,16 +219,16 @@ namespace WpfShell
                     { "text", text },
                     { "mode", "queue" }
                 });
-                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/send"))
+                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/send"))
                 {
-                    request.Headers.Add("x-toolbox-token", token);
+                    request.Headers.Add("x-toolbox-token", peer.Token);
                     request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                     using (HttpResponseMessage response = await http.SendAsync(request))
                     {
                         string json = await response.Content.ReadAsStringAsync();
                         using (JsonDocument doc = JsonDocument.Parse(json))
                         {
-                            if (doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean()) return null;
+                            if (response.IsSuccessStatusCode && doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean()) return null;
                             string error = doc.RootElement.TryGetProperty("error", out JsonElement e) ? e.GetString() : null;
                             return error ?? ("HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture));
                         }
@@ -252,7 +243,8 @@ namespace WpfShell
 
         public async Task<string> RespondApprovalAsync(string approvalId, string outcome)
         {
-            if (baseUrl == null) return "桥接插件未连接";
+            var peer = endpoint;
+            if (peer == null) return "桥接插件未连接";
             try
             {
                 string body = JsonSerializer.Serialize(new Dictionary<string, object>
@@ -260,16 +252,16 @@ namespace WpfShell
                     { "id", approvalId },
                     { "outcome", outcome }
                 });
-                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/approval"))
+                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/approval"))
                 {
-                    request.Headers.Add("x-toolbox-token", token);
+                    request.Headers.Add("x-toolbox-token", peer.Token);
                     request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                     using (HttpResponseMessage response = await http.SendAsync(request))
                     {
                         string json = await response.Content.ReadAsStringAsync();
                         using (JsonDocument doc = JsonDocument.Parse(json))
                         {
-                            if (doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean()) return null;
+                            if (response.IsSuccessStatusCode && doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean()) return null;
                             string error = doc.RootElement.TryGetProperty("error", out JsonElement e) ? e.GetString() : null;
                             return error ?? ("HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture));
                         }
@@ -291,13 +283,14 @@ namespace WpfShell
         /// <summary>Fetches the current task-tree view for a session (used when the HUD opens/switches).</summary>
         public async Task<string> FetchTimelineAsync(string sessionId)
         {
-            if (baseUrl == null) return null;
+            var peer = endpoint;
+            if (peer == null) return null;
             try
             {
                 using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get,
-                           baseUrl + "/timeline?sessionId=" + Uri.EscapeDataString(sessionId ?? "")))
+                           peer.BaseUrl + "/timeline?sessionId=" + Uri.EscapeDataString(sessionId ?? "")))
                 {
-                    request.Headers.Add("x-toolbox-token", token);
+                    request.Headers.Add("x-toolbox-token", peer.Token);
                     using (HttpResponseMessage response = await http.SendAsync(request))
                     {
                         if (!response.IsSuccessStatusCode) return null;
@@ -314,15 +307,15 @@ namespace WpfShell
             return null;
         }
 
-        /// <summary>Toolbox "notifications" switch: the bridge stops claiming approvals when off.</summary>
         public async Task<JsonElement> SettingsAsync(object payload)
         {
-            if (!Connected || baseUrl == null) throw new InvalidOperationException("Bridge offline");
-            if (SettingsProtocol != 1) throw new InvalidOperationException(DshExternalTools.L.IsEnglish
+            var peer = endpoint;
+            if (!Connected || peer == null) throw new InvalidOperationException("Bridge offline");
+            if (peer.SettingsProtocol != 1) throw new InvalidOperationException(DshExternalTools.L.IsEnglish
                 ? $"Bridge {BridgeVersion} does not advertise settings protocol 1. Install bridge {ExpectedVersion} and restart DSH."
                 : $"桥接插件 {BridgeVersion} 未声明设置协议 1，请安装 {ExpectedVersion} 版桥接插件并重启 DSH。");
-            using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/settings");
-            request.Headers.Add("x-toolbox-token", token);
+            using var request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/settings");
+            request.Headers.Add("x-toolbox-token", peer.Token);
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
             using var response = await http.SendAsync(request, cts.Token);
             if (!response.IsSuccessStatusCode)
@@ -336,22 +329,24 @@ namespace WpfShell
             return data.RootElement.Clone();
         }
 
+        /// <summary>When off, DSH handles approvals directly.</summary>
         public async Task<string> SetNotificationsAsync(bool enabled)
         {
-            if (baseUrl == null) return "桥接插件未连接";
+            var peer = endpoint;
+            if (peer == null) return "桥接插件未连接";
             try
             {
                 string body = JsonSerializer.Serialize(new Dictionary<string, object> { { "notifications", enabled } });
-                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/config"))
+                using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/config"))
                 {
-                    request.Headers.Add("x-toolbox-token", token);
+                    request.Headers.Add("x-toolbox-token", peer.Token);
                     request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                     using (HttpResponseMessage response = await http.SendAsync(request))
                     {
                         string json = await response.Content.ReadAsStringAsync();
                         using (JsonDocument doc = JsonDocument.Parse(json))
                         {
-                            if (doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean()) return null;
+                            if (response.IsSuccessStatusCode && doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean()) return null;
                             return "HTTP " + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
                         }
                     }
@@ -374,31 +369,56 @@ namespace WpfShell
     /// <summary>Read-only probe for the status capsule; /health does not mark a client as present.</summary>
     public static class BridgeProbe
     {
-        private static readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromMilliseconds(1500) };
+        private static readonly HttpClient http = CreateProbeClient();
+
+        private static HttpClient CreateProbeClient()
+        {
+            var client = BridgeEndpoint.CreateClient(TimeSpan.FromMilliseconds(1500));
+            client.MaxResponseContentBufferSize = 16 * 1024;
+            return client;
+        }
 
         public static async Task<BridgeState> CheckAsync(string profile)
         {
+            if (string.IsNullOrEmpty(profile) || !BridgeInstaller.IsInstalled(profile)) return BridgeState.NotInstalled;
+            return await DiscoverAsync(CancellationToken.None) != null ? BridgeState.Running : BridgeState.Stopped;
+        }
+
+        // A stale bridge.json may point at a reused port. Check the public identity
+        // before sending credentials. This is a consistency check, not authentication.
+        internal static async Task<BridgeEndpoint> DiscoverAsync(CancellationToken stop)
+        {
             try
             {
-                if (string.IsNullOrEmpty(profile) || !BridgeInstaller.IsInstalled(profile)) return BridgeState.NotInstalled;
-                if (!File.Exists(BridgeClient.BridgeFile)) return BridgeState.Stopped;
-                using (JsonDocument doc = JsonDocument.Parse(File.ReadAllText(BridgeClient.BridgeFile, Encoding.UTF8)))
-                {
-                    JsonElement root = doc.RootElement;
-                    int port = root.GetProperty("port").GetInt32();
-                    string token = root.GetProperty("token").GetString();
-                    using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Get,
-                               "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture) + "/health"))
-                    {
-                        if (!string.IsNullOrEmpty(token)) request.Headers.Add("x-toolbox-token", token);
-                        using (HttpResponseMessage response = await http.SendAsync(request))
-                            return response.IsSuccessStatusCode ? BridgeState.Running : BridgeState.Stopped;
-                    }
-                }
+                if (!File.Exists(BridgeClient.BridgeFile)) return null;
+                using var doc = JsonDocument.Parse(File.ReadAllText(BridgeClient.BridgeFile, Encoding.UTF8));
+                var state = doc.RootElement;
+                int port = state.GetProperty("port").GetInt32();
+                int pid = state.GetProperty("pid").GetInt32();
+                string version = state.GetProperty("version").GetString();
+                string token = state.GetProperty("token").GetString();
+                if (port is < 1 or > 65535 || pid <= 0 || string.IsNullOrWhiteSpace(token) ||
+                    string.IsNullOrWhiteSpace(version) || state.GetProperty("name").GetString() != BridgeInstaller.PackageName)
+                    return null;
+
+                string url = "http://127.0.0.1:" + port.ToString(CultureInfo.InvariantCulture);
+                using var response = await http.GetAsync(url + "/health", stop);
+                if (!response.IsSuccessStatusCode) return null;
+                using var health = JsonDocument.Parse(await response.Content.ReadAsStringAsync(stop));
+                var info = health.RootElement;
+                if (!info.GetProperty("ok").GetBoolean() || info.GetProperty("name").GetString() != BridgeInstaller.PackageName ||
+                    info.GetProperty("pid").GetInt32() != pid || info.GetProperty("version").GetString() != version)
+                    return null;
+
+                int protocol = state.TryGetProperty("settingsProtocol", out var value) &&
+                    value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out int n) ? n : 0;
+                return new BridgeEndpoint(url, token, version, protocol);
             }
-            catch
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { throw; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException
+                or InvalidOperationException or KeyNotFoundException or FormatException or HttpRequestException or OperationCanceledException)
             {
-                return BridgeState.Stopped;
+                return null;
             }
         }
     }
