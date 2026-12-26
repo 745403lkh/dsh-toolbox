@@ -826,37 +826,55 @@ namespace WpfShell
         {
             StackPanel page = Page();
             TextBox report = new TextBox { IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, FontFamily = new FontFamily("Consolas"), FontSize = 12, Height = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Background = Brushes.White, BorderBrush = Line };
-            report.Text = BuildDiagnosis(controller);
             WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal };
-            toolbar.Children.Add(Btn(T("重新诊断", "Run again"), delegate { report.Text = BuildDiagnosis(controller); }, true));
-            toolbar.Children.Add(Btn(T("复制报告", "Copy report"), delegate { Clipboard.SetText(report.Text); }));
+            async Task RunDiagnosis()
+            {
+                toolbar.IsEnabled = false;
+                report.Text = T("正在检查配置和依赖…", "Checking profile and dependencies…");
+                ManifestStore store = controller.Store;
+                try { report.Text = await Task.Run(() => BuildDiagnosis(store)); }
+                catch (Exception ex) { report.Text = ex.Message; }
+                finally { toolbar.IsEnabled = true; }
+            }
+            toolbar.Children.Add(Btn(T("重新诊断", "Run again"), async delegate { await RunDiagnosis(); }, true));
+            toolbar.Children.Add(Btn(T("复制脱敏报告", "Copy redacted report"), delegate
+            {
+                try { Clipboard.SetText(DiagnosticPrivacy.Redact(report.Text)); }
+                catch (Exception ex) { MessageBox.Show(ex.Message); }
+            }));
             toolbar.Children.Add(Btn(T("导出诊断报告", "Export report"), delegate
             {
                 Microsoft.Win32.SaveFileDialog dialog = new Microsoft.Win32.SaveFileDialog { Filter = "Text (*.txt)|*.txt", FileName = "dsh-diagnose.txt" };
-                if (dialog.ShowDialog() == true) File.WriteAllText(dialog.FileName, report.Text, new UTF8Encoding(false));
+                if (dialog.ShowDialog() == true)
+                {
+                    try { File.WriteAllText(dialog.FileName, DiagnosticPrivacy.Redact(report.Text), new UTF8Encoding(false)); }
+                    catch (Exception ex) { MessageBox.Show(ex.Message); }
+                }
             }));
             page.Children.Add(toolbar);
+            page.Children.Add(Hint(T("复制和导出会隐藏常见凭据及用户主目录。分享前仍请检查内容。", "Copy and export mask common secrets and your home folder. Review before sharing.")));
             page.Children.Add(Card(report));
+            _ = RunDiagnosis();
             return page;
         }
 
-        private static string BuildDiagnosis(MainForm controller)
+        private static string BuildDiagnosis(ManifestStore store)
         {
             StringBuilder builder = new StringBuilder();
             builder.AppendLine("DSH 工具箱 " + Program.DisplayVersion);
             builder.AppendLine(T("时间: ", "Time: ") + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
-            builder.AppendLine("profile: " + (controller.Store == null ? "" : controller.Store.ProfileDir));
-            builder.AppendLine("manifest: " + (controller.Store == null ? "" : controller.Store.ManifestPath));
+            builder.AppendLine("profile: " + (store == null ? "" : store.ProfileDir));
+            builder.AppendLine("manifest: " + (store == null ? "" : store.ManifestPath));
             builder.AppendLine(T("DSH 进程: ", "DSH processes: ") + ManifestStore.DshProcessCount());
-            if (controller.Store == null)
+            if (store == null)
             {
                 builder.AppendLine(T("还没有找到 profile。请在“修复工具”中选择包含 package.json 的目录。", "No profile found. Select a folder containing package.json in Repair tools."));
                 return builder.ToString();
             }
-            List<DiagItem> items = controller.Store.Diagnose();
+            List<DiagItem> items = store.Diagnose();
             int errors = 0, warnings = 0;
             builder.AppendLine();
-            foreach (DiagItem item in items)
+            foreach (DiagItem item in items.OrderBy(i => i.Level == "ERROR" ? 0 : i.Level == "WARN" ? 1 : 2))
             {
                 builder.AppendLine("[" + item.Level + "] " + L.T(item.Title) + ": " + item.Detail);
                 if (item.Level == "ERROR") errors++; else if (item.Level == "WARN") warnings++;

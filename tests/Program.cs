@@ -22,6 +22,8 @@ static void Reject(Action action, string name)
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
 string largeLog = Path.Combine(root, "large.log");
+var maskedReport = DiagnosticPrivacy.Redact("Authorization: Bearer hidden\nhttps://user:hidden@example.com/?api_key=hidden\n{\"access_token\":\"hidden\"}\nOK");
+Check(!maskedReport.Contains("hidden") && maskedReport.EndsWith("OK"), "mask diagnostic credentials without losing following lines");
 File.WriteAllText(largeLog, new string('x', 3 * 1024 * 1024) + "\n一\n二\n三");
 using (File.Open(largeLog, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
     Check(ManifestStore.ReadTail(largeLog, 2).SequenceEqual(new[] {"二","三"}), "live log bounded UTF8 tail");
