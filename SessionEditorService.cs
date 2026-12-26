@@ -93,6 +93,23 @@ namespace WpfShell
             return text.ToString();
         }
 
+        public void RenameWorkspace(SessionEditWorkspace expected, string title)
+        {
+            title = title?.Trim();
+            if (string.IsNullOrEmpty(title) || title.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
+                throw new InvalidOperationException("请输入有效的工作区名称。");
+            using var guard = new FileStream(workspaceJsonPath, FileMode.Open, FileAccess.Read,
+                FileShare.Read | FileShare.Delete);
+            JsonObject root = LoadIndex();
+            JsonObject ws = RequireWorkspace(GetWorkspacesTable(root), expected.Id);
+            if (ReadString(ws, "title") != expected.Title || WorkspacePath(root, ws) != expected.Path)
+                throw new InvalidOperationException("工作区已变化，请刷新后重试。");
+            if (expected.Title == title) return;
+            ws["title"] = title;
+            BackupIndex("rename-workspace");
+            SaveIndex(root);
+        }
+
         public List<SessionEditWorkspace> ListWorkspaces()
         {
             List<SessionEditWorkspace> result = new List<SessionEditWorkspace>();

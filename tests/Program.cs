@@ -21,6 +21,17 @@ static void Reject(Action action, string name)
 
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+var editor = new SessionEditorService(Dir("editor"), Dir("rename-backups"));
+Dir("editor/storages");
+var renameIndex = """{"tables":{"workspaces":{"a":{"title":"Old","defaultEnvironmentId":"env","sessionIds":["s"]}},"environments":{"env":{"resources":[{"kind":"dir","path":"C:/missing"}]}}}}""";
+File.WriteAllText(editor.WorkspaceJsonPath, renameIndex);
+var beforeRename = editor.ListWorkspaces().Single();
+Reject(() => editor.RenameWorkspace(beforeRename, " "), "reject empty title");
+editor.RenameWorkspace(beforeRename, " 新名称 ");
+var renamed = editor.ListWorkspaces().Single();
+Check(renamed.Title == "新名称" && renamed.Path == "C:/missing" && renamed.SessionCount == 1, "rename preserves workspace links");
+Check(File.ReadAllText(Directory.GetFiles(editor.BackupRoot, "workspace.json", SearchOption.AllDirectories).Single()) == renameIndex, "rename backup");
+Reject(() => editor.RenameWorkspace(beforeRename, "stale"), "reject stale rename");
 string profile = Dir("profiles/a"), other = Dir("profiles/b"), backup = Dir("backups");
 string first = Dir("A/demo"), second = Dir("B/demo");
 string a = Path.Combine(first,"file.txt"), b = Path.Combine(second,"file.txt");

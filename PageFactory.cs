@@ -1516,6 +1516,37 @@ namespace WpfShell
             };
             updateSelectedText();
 
+            Action<SessionEditWorkspace> rename = ws =>
+            {
+                var dialog = new Window {
+                    Title = T("重命名工作区", "Rename workspace"), Width = 420,
+                    Owner = Application.Current.MainWindow, SizeToContent = SizeToContent.Height,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false
+                };
+                var panel = new StackPanel { Margin = new Thickness(18) };
+                var input = new TextBox { Text = ws.Title, Margin = new Thickness(0, 12, 0, 12), Padding = new Thickness(6) };
+                panel.Children.Add(Hint(T("仅修改显示名称，目录和会话保持不变。", "Only the display name changes. Files and sessions stay in place.")));
+                panel.Children.Add(input);
+                var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                var save = Btn(T("保存", "Save"), () => dialog.DialogResult = true, true);
+                save.IsDefault = true;
+                save.IsEnabled = false;
+                input.TextChanged += delegate { save.IsEnabled = input.Text.Trim().Length > 0 && input.Text.Trim() != ws.Title; };
+                buttons.Children.Add(save);
+                buttons.Children.Add(Btn(T("取消", "Cancel"), () => dialog.Close()));
+                panel.Children.Add(buttons);
+                dialog.Content = panel;
+                dialog.Loaded += delegate { input.Focus(); input.SelectAll(); };
+                if (dialog.ShowDialog() != true) return;
+                if (ManifestStore.DshProcessCount() > 0)
+                {
+                    MessageBox.Show(T("请先退出 DSH 再重命名。", "Close DSH before renaming."));
+                    return;
+                }
+                try { service.RenameWorkspace(ws, input.Text); }
+                catch (Exception ex) { MessageBox.Show(ex.Message, dialog.Title); return; }
+                refresh();
+            };
             Action<SessionEditWorkspace> startDuplicate = delegate(SessionEditWorkspace ws)
             {
                 if (ws == null) return;
@@ -1650,6 +1681,7 @@ namespace WpfShell
             deleteWs.Click += delegate { deleteWorkspace(find(sessionEditWsSourceId)); };
             duplicate.Click += delegate { startDuplicate(find(sessionEditWsSourceId)); };
 
+            Action updateCards = updateSelectedText;
             foreach (SessionEditWorkspace ws in workspaces)
             {
                 SessionEditWorkspace cardWs = ws;
@@ -1685,12 +1717,51 @@ namespace WpfShell
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, 3, 0, 0)
                 });
+                card.Focusable = true;
+                updateCards += () =>
+                {
+                    bool source = cardWs.Id == sessionEditWsSourceId;
+                    bool target = cardWs.Id == sessionEditWsTargetId;
+                    card.BorderThickness = new Thickness(source || target ? 2 : 1);
+                    if (source || target) card.SetResourceReference(Border.BorderBrushProperty, "AccentInkBrush");
+                    else card.BorderBrush = Line;
+                    ((TextBlock)content.Children[0]).Text = (source ? T("【源】", "[Source] ") : target ? T("【目标】", "[Target] ") : "")
+                        + (string.IsNullOrEmpty(cardWs.Title) ? T("（无标题）", "(Untitled)") : cardWs.Title);
+                };
+                card.ToolTip = ws.Path;
+                card.KeyDown += (sender, e) =>
+                {
+                    if (e.Key != System.Windows.Input.Key.F2) return;
+                    e.Handled = true;
+                    rename(cardWs);
+                };
+                var pathLabel = (TextBlock)content.Children[1];
+                if (string.IsNullOrWhiteSpace(ws.Path))
+                    pathLabel.Text = T("未配置目录", "No directory configured");
+                else
+                    card.Loaded += async delegate
+                    {
+                        if (await Task.Run(() => Directory.Exists(cardWs.Path))) return;
+                        pathLabel.Text = T("目录不可访问 · ", "Unavailable · ") + cardWs.Path;
+                        pathLabel.Foreground = Brushes.DarkOrange;
+                    };
                 card.Child = content;
 
                 Point dragStart = new Point(0, 0);
                 bool mouseDown = false;
                 bool dragStarted = false;
-                card.MouseLeftButtonDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e) { dragStart = e.GetPosition(card); mouseDown = true; dragStarted = false; };
+                card.MouseLeftButtonDown += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e)
+                {
+                    card.Focus();
+                    if (e.ClickCount == 2 && cardWs.Id == sessionEditWsSourceId)
+                    {
+                        mouseDown = false;
+                        e.Handled = true;
+                        rename(cardWs);
+                        return;
+                    }
+                    dragStart = e.GetPosition(card); mouseDown = true; dragStarted = false;
+                };
                 card.MouseMove += delegate(object sender, System.Windows.Input.MouseEventArgs e)
                 {
                     if (!mouseDown || e.LeftButton != System.Windows.Input.MouseButtonState.Pressed) return;
@@ -1703,10 +1774,11 @@ namespace WpfShell
                 card.MouseLeftButtonUp += delegate(object sender, System.Windows.Input.MouseButtonEventArgs e)
                 {
                     if (dragStarted) { dragStarted = false; return; }
+                    if (!mouseDown) return;
                     mouseDown = false;
                     sessionEditWsSourceId = cardWs.Id;
                     if (sessionEditWsTargetId == cardWs.Id) sessionEditWsTargetId = null;
-                    refresh();
+                    updateCards();
                 };
                 card.DragOver += delegate(object sender, System.Windows.DragEventArgs e) { e.Effects = System.Windows.DragDropEffects.Move; e.Handled = true; };
                 card.Drop += delegate(object sender, System.Windows.DragEventArgs e)
@@ -1729,6 +1801,9 @@ namespace WpfShell
                 miDuplicate.Click += delegate { startDuplicate(cardWs); };
                 MenuItem miDelete = new MenuItem { Header = T("删除工作区", "Delete workspace") };
                 miDelete.Click += delegate { deleteWorkspace(cardWs); };
+                var miRename = new MenuItem { Header = T("重命名…", "Rename…"), InputGestureText = "F2" };
+                miRename.Click += delegate { rename(cardWs); };
+                menu.Items.Add(miRename);
                 menu.Items.Add(miSource);
                 menu.Items.Add(miTarget);
                 menu.Items.Add(new Separator());
