@@ -14,7 +14,7 @@ try {
     foreach ($initial in '[]','["demo"]','["demo","another"]') {
         [IO.File]::WriteAllText($file, $fixture.Replace('[]',$initial))
         foreach ($action in 'enable','enable','disable','disable') {
-            $output = & pwsh -NoProfile -File $cli $action extra --force --json
+            $output = & pwsh -NoProfile -File $cli $action extra --json
             if ($LASTEXITCODE) { throw ($output -join ' ') }
             $actual = ([IO.File]::ReadAllText($file) | ConvertFrom-Json).dsh.profile.bundles
             $expected = @($initial | ConvertFrom-Json)
@@ -25,12 +25,12 @@ try {
         Write-Output "PASS $initial"
     }
     $env:DSH_PROFILE_DIR = Join-Path $root missing
-    & pwsh -NoProfile -File $cli enable extra --force --json 2>$null | Out-Null
+    & pwsh -NoProfile -File $cli enable extra --json 2>$null | Out-Null
     if (!$LASTEXITCODE -or [IO.File]::ReadAllText($default) -cne $fixture) { throw 'Invalid profile fallback' }
-    & pwsh -NoProfile -File $cli enable extra --profile desktop --force --json | Out-Null
+    & pwsh -NoProfile -File $cli enable extra --profile desktop --json | Out-Null
     if ($LASTEXITCODE -or [IO.File]::ReadAllText($default) -notmatch '"bundles":\s*\[\s*"extra"') { throw 'Explicit profile failed' }
     $env:DSH_PROFILE_DIR = $null
-    & pwsh -NoProfile -File $cli disable extra --force --json | Out-Null
+    & pwsh -NoProfile -File $cli disable extra --json | Out-Null
     if ($LASTEXITCODE -or [IO.File]::ReadAllText($default) -notmatch '"bundles":\s*\[\s*\]') { throw 'Default profile failed' }
     Write-Output 'PASS profile precedence'
 } finally {
