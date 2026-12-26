@@ -110,6 +110,78 @@ namespace WpfShell
             SaveIndex(root);
         }
 
+        public string RelinkWorkspace(SessionEditWorkspace expected, string directory)
+        {
+            if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
+                throw new IOException("目标目录不可访问。");
+            string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+            string key = EncodeWorkspacePath(target);
+            string oldKey = EncodeWorkspacePath(expected.Path);
+            if (oldKey.Length == 0 || key.Equals(oldKey, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("原路径为空，或新旧路径映射到相同会话目录。");
+            using var guard = new FileStream(workspaceJsonPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            JsonObject root = LoadIndex();
+            JsonObject table = GetWorkspacesTable(root);
+            JsonObject ws = RequireWorkspace(table, expected.Id);
+            if (WorkspacePath(root, ws) != expected.Path || ReadString(ws, "title") != expected.Title ||
+                ws["sessionIds"] is not JsonArray ids || ids.Count != expected.SessionCount)
+                throw new InvalidOperationException("工作区已变化或格式不支持，请刷新后重试。");
+            string envId = ReadString(ws, "defaultEnvironmentId");
+            foreach (var item in table)
+            {
+                if (item.Key == expected.Id || item.Value is not JsonObject other) continue;
+                string otherKey = EncodeWorkspacePath(WorkspacePath(root, other));
+                if (otherKey.Equals(key, StringComparison.OrdinalIgnoreCase) ||
+                    otherKey.Equals(oldKey, StringComparison.OrdinalIgnoreCase) ||
+                    (!string.IsNullOrEmpty(envId) && ReadString(other, "defaultEnvironmentId") == envId))
+                    throw new InvalidOperationException("其他工作区已使用该目录或环境。");
+            }
+            if (!string.IsNullOrEmpty(envId))
+            {
+                if (root["tables"]?["environments"]?[envId]?["resources"] is not JsonArray resources ||
+                    resources.Count != 1 || resources[0] is not JsonObject resource ||
+                    ReadString(resource, "path") != expected.Path || ReadString(resource, "kind") != "dir")
+                    throw new InvalidOperationException("仅支持单一本地目录环境。");
+                resource["path"] = target;
+            }
+            if (ws.ContainsKey("path")) ws["path"] = target;
+            if (WorkspacePath(root, ws) != target) throw new InvalidDataException("路径校验失败。");
+            string destination = Path.Combine(sessionsRoot, key);
+            if (Path.Exists(destination)) throw new IOException("目标已存在会话数据，禁止覆盖。");
+            string backup = BackupIndex("relink");
+            string stage = destination + ".tmp-" + Guid.NewGuid().ToString("N");
+            bool published = false;
+            try
+            {
+                foreach (var node in ids)
+                {
+                    string id = node?.GetValue<string>();
+                    if (string.IsNullOrWhiteSpace(id) || id == "." || id.EndsWith('.') ||
+                        id.Trim() != id || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                        throw new InvalidDataException("无效会话 ID。");
+                    string source = Path.Combine(sessionsRoot, oldKey, id);
+                    string output = Path.Combine(stage, id);
+                    if (Directory.Exists(output)) throw new InvalidDataException("会话 ID 重复。");
+                    CopyTree(source, output, 0, null);
+                    string log = Path.Combine(output, "session.v4.jsonl.zstd");
+                    File.Delete(log);
+                    WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, null, target);
+                    VerifyCopiedSession(log, id);
+                }
+                if (ids.Count > 0) { Directory.Move(stage, destination); published = true; }
+                if (DshExternalTools.ManifestStore.DshProcessCount() > 0)
+                    throw new InvalidOperationException("请先退出 DSH。");
+                SaveIndex(root);
+                return backup;
+            }
+            catch
+            {
+                string pending = published ? destination : stage;
+                if (Directory.Exists(pending)) Directory.Delete(pending, true);
+                throw;
+            }
+        }
+
         public List<SessionEditWorkspace> ListWorkspaces()
         {
             List<SessionEditWorkspace> result = new List<SessionEditWorkspace>();

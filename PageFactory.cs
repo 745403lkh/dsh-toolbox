@@ -1804,6 +1804,30 @@ namespace WpfShell
                 var miRename = new MenuItem { Header = T("重命名…", "Rename…"), InputGestureText = "F2" };
                 miRename.Click += delegate { rename(cardWs); };
                 menu.Items.Add(miRename);
+                var relink = new MenuItem { Header = T("重新关联目录…", "Relink directory…") };
+                relink.Click += async delegate
+                {
+                    if (ManifestStore.DshProcessCount() > 0) { MessageBox.Show(T("请先退出 DSH。", "Close DSH first.")); return; }
+                    var picker = new Microsoft.Win32.OpenFolderDialog();
+                    if (picker.ShowDialog() != true) return;
+                    string folder = picker.FolderName;
+                    if (MessageBox.Show(cardWs.Path + "\n→ " + folder + "\n\n" + cardWs.SessionCount +
+                        T(" 个会话将复制到新路径对应的存储位置。保留原会话，不移动项目文件。继续？",
+                          " sessions will be copied to the new session store. Originals and project files stay in place. Continue?"),
+                        relink.Header.ToString(), MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                    setBusy(true);
+                    cards.IsEnabled = false;
+                    status.Text = T("正在重新关联…", "Relinking…");
+                    try
+                    {
+                        string backup = await Task.Run(() => service.RelinkWorkspace(cardWs, folder));
+                        MessageBox.Show(T("已重新关联。索引备份位于\n", "Relinked. Index backup at\n") + backup);
+                        refresh();
+                    }
+                    catch (Exception ex) { MessageBox.Show(ex.Message, relink.Header.ToString()); }
+                    finally { cards.IsEnabled = true; setBusy(false); status.Text = ""; }
+                };
+                menu.Items.Add(relink);
                 menu.Items.Add(miSource);
                 menu.Items.Add(miTarget);
                 menu.Items.Add(new Separator());

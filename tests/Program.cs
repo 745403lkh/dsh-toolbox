@@ -32,6 +32,22 @@ var renamed = editor.ListWorkspaces().Single();
 Check(renamed.Title == "新名称" && renamed.Path == "C:/missing" && renamed.SessionCount == 1, "rename preserves workspace links");
 Check(File.ReadAllText(Directory.GetFiles(editor.BackupRoot, "workspace.json", SearchOption.AllDirectories).Single()) == renameIndex, "rename backup");
 Reject(() => editor.RenameWorkspace(beforeRename, "stale"), "reject stale rename");
+string oldSession = Dir(Path.Combine("editor", "sessions", SessionEditorService.EncodeWorkspacePath(renamed.Path), "s"));
+string newProject = Dir("newProject");
+string newStore = Path.Combine(editor.DshHome,"sessions",SessionEditorService.EncodeWorkspacePath(newProject));
+string sessionFile = "session.v4.jsonl.zstd";
+File.WriteAllText(Path.Combine(oldSession,sessionFile),"invalid");
+try { editor.RelinkWorkspace(renamed,newProject); throw new Exception("accepted invalid log"); }
+catch(Exception e) when (e is IOException or InvalidDataException or ZstdException or InvalidOperationException) {}
+Check(!Directory.Exists(newStore) && editor.ListWorkspaces().Single().Path == renamed.Path,"rollback invalid relink");
+using (var encoder = new Compressor(3))
+    File.WriteAllBytes(Path.Combine(oldSession,sessionFile),encoder.Wrap(Encoding.UTF8.GetBytes("{\"type\":\"session\",\"id\":\"s\",\"cwd\":\"C:/missing\"}\n")).ToArray());
+editor.RelinkWorkspace(renamed,newProject);
+using (var decoder = new Decompressor())
+{
+    var header = JsonDocument.Parse(Encoding.UTF8.GetString(decoder.Unwrap(File.ReadAllBytes(Path.Combine(newStore,"s",sessionFile)))));
+    Check(header.RootElement.GetProperty("cwd").GetString()==newProject && editor.ListWorkspaces().Single().Path==newProject && File.Exists(Path.Combine(oldSession,sessionFile)), "relink preserves original and updates cwd");
+}
 string profile = Dir("profiles/a"), other = Dir("profiles/b"), backup = Dir("backups");
 string first = Dir("A/demo"), second = Dir("B/demo");
 string a = Path.Combine(first,"file.txt"), b = Path.Combine(second,"file.txt");
