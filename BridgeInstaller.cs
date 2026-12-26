@@ -98,7 +98,8 @@ namespace WpfShell
                 if (!Directory.Exists(sourceLib)) throw new DirectoryNotFoundException("bridge/lib 不存在");
                 Directory.CreateDirectory(targetLib);
                 if (new DirectoryInfo(targetLib).LinkTarget != null) throw new IOException("桥接目录不能是链接。");
-                File.Copy(Path.Combine(sourceLib, "index.js"), Path.Combine(targetLib, "index.js"), true);
+                foreach (var file in new[] { "settings.js", "index.js" })
+                    File.Copy(Path.Combine(sourceLib, file), Path.Combine(targetLib, file), true);
 
                 string modules = Path.Combine(profile, "node_modules");
                 Directory.CreateDirectory(modules);

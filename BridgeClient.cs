@@ -312,6 +312,24 @@ namespace WpfShell
         }
 
         /// <summary>Toolbox "notifications" switch: the bridge stops claiming approvals when off.</summary>
+        public async Task<JsonElement> SettingsAsync(object payload)
+        {
+            if (!Connected || baseUrl == null) throw new InvalidOperationException("Bridge offline");
+            using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/settings");
+            request.Headers.Add("x-toolbox-token", token);
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+            using var response = await http.SendAsync(request, cts.Token);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException((int)response.StatusCode switch
+                {
+                    404 or 501 => DshExternalTools.L.IsEnglish ? "Update the bridge or enable DSH settings support." : "请更新桥接插件并确认 DSH 提供设置服务。",
+                    409 => DshExternalTools.L.IsEnglish ? "Settings changed. Refresh first." : "设置或桥接实例已变化，请刷新。",
+                    _ => DshExternalTools.L.IsEnglish ? "DSH rejected this setting." : "DSH 拒绝了此操作，请检查参数。"
+                });
+            using var data = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return data.RootElement.Clone();
+        }
+
         public async Task<string> SetNotificationsAsync(bool enabled)
         {
             if (baseUrl == null) return "桥接插件未连接";

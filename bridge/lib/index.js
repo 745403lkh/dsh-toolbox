@@ -22,6 +22,7 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { settingsRequest } from './settings.js';
 
 export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
@@ -293,6 +294,7 @@ export function apply(ctx, config = {}) {
   };
 
   // ---- loopback HTTP API --------------------------------------------------
+  const settingsInstance = randomUUID();
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -304,6 +306,18 @@ export function apply(ctx, config = {}) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
       }
       lastClientSeen = Date.now();
+
+      if (url.pathname === '/settings' && req.method === 'POST') {
+        try {
+          const body = await readJson(req);
+          if (body.action !== 'list' && body.instance !== settingsInstance)
+            return sendJson(res, 409, { ok: false, error: 'host-changed' });
+          const [status, response] = await settingsRequest(ctx, body);
+          return sendJson(res, status, { ...response, instance: settingsInstance });
+        } catch {
+          return sendJson(res, 400, { ok: false, error: 'settings-rejected' });
+        }
+      }
 
       if (url.pathname === '/events' && req.method === 'GET') {
         const since = Number(url.searchParams.get('since') || 0) || 0;

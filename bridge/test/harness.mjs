@@ -45,6 +45,35 @@ check('health without token', (await fetch(base + '/health')).status === 200);
 check('events without token is 401', (await fetch(base + '/events')).status === 401);
 let ev = await fetch(base + '/events?since=0', { headers: h }).then(j);
 check('events authorized', ev.ok === true);
+const settingsCall = (data, headers = h) => fetch(base + '/settings', {
+  method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(data),
+});
+check('settings authentication', (await settingsCall({action:'list'}, {})).status === 401);
+check('optional settings service', (await settingsCall({action:'list'})).status === 501);
+const writes = [];
+const fallbackGet = ctx.get;
+const settings = {
+  describe(options) {
+    if (!options.redactSecrets) throw new Error('unredacted read');
+    return [
+      { ns:'agent-default-model', revision:2, value:{ model:'test', provider:'mock', token:'never-show' }, user:{model:'test'} },
+      { ns:'llm-deepseek', revision:4, value:{ baseURL:'https://example.org/?key=never-show' } },
+      { ns:'mcp-manager', revision:3, value:{servers:{demo:{enabled:true,command:'never-show'}}} },
+    ];
+  },
+  async mutate(ns, ops, rev) { writes.push({ns, ops, rev}); },
+};
+ctx.get = key => key === 'settings' ? settings : key === 'mcpManager' ?
+  { list:()=>[{name:'demo',status:{state:'ready'}}], probe:async name=>({ok:name==='demo'}) } : fallbackGet(key);
+const form = await settingsCall({ action:'list' }).then(j);
+check('allowlisted settings only', form.protocol===1 && !JSON.stringify(form).includes('never-show'));
+const update = {action:'set',instance:form.instance,ns:'agent-default-model',revision:2,path:['model'],value:'next'};
+check('reject stale host', (await settingsCall({...update,instance:'stale'})).status===409);
+check('reject stale form', (await settingsCall({...update,revision:0})).status===409);
+check('refuse unlisted field', (await settingsCall({...update,path:['token']})).status===409 && !writes.length);
+check('model mutation', (await settingsCall(update)).ok && writes[0].ops[0].value==='next' && writes[0].rev===2);
+check('reset inherited value', (await settingsCall({...update,action:'reset'})).ok && writes[1].ops[0].op==='unset');
+check('MCP connectivity probe', (await settingsCall({...update,action:'probe',ns:'mcp-manager',revision:3,path:['servers','demo','enabled']}).then(j)).connected);
 
 let sent = await fetch(base + '/send', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'session-test', text: '你好 DSH' }) }).then(j);
 check('send ok', sent.ok === true && prompts.length === 1);
