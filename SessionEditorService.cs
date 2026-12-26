@@ -43,7 +43,7 @@ namespace WpfShell
     /// </summary>
     public partial class SessionEditorService
     {
-        private static readonly JsonSerializerOptions IndexWriteOptions = new JsonSerializerOptions
+        private static readonly JsonSerializerOptions IndexWriteOptions = new JsonSerializerOptions(JsonSerializerOptions.Default)
         {
             WriteIndented = true,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -449,8 +449,10 @@ namespace WpfShell
                 cmpNew.StartsWith(fullSource + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
                 fullSource.StartsWith(cmpNew + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("新目录不能和原目录相同，也不能互相包含。");
-            if (Directory.Exists(fullNew) && Directory.GetFileSystemEntries(fullNew).Length > 0)
-                throw new InvalidOperationException("目标目录已存在且不是空的：" + fullNew);
+            fullNew = cmpNew;
+            string finalSessions = Path.Combine(sessionsRoot, EncodeWorkspacePath(fullNew));
+            if (Path.Exists(fullNew) || Path.Exists(finalSessions))
+                throw new InvalidOperationException("目标目录或会话存储已存在，请指定新目录：" + fullNew);
 
             string title = string.IsNullOrWhiteSpace(newTitle)
                 ? (ReadString(sourceWs, "title") + " 副本")
@@ -458,17 +460,23 @@ namespace WpfShell
             List<string> sourceIds = ReadStringList(sourceWs["sessionIds"]);
             string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath));
 
-            BackupIndex("copy-workspace");
-            int totalFiles = 0;
-            try { totalFiles = Directory.GetFiles(sourcePath, "*", SearchOption.AllDirectories).Length; } catch { }
-            CopyTree(sourcePath, fullNew, totalFiles, progress);
-
+            string backup = BackupIndex("copy-workspace");
+            if (!JsonNode.DeepEquals(root, JsonNode.Parse(File.ReadAllText(Path.Combine(backup, "workspace.json")))))
+                throw new IOException("工作区已变化，请刷新后重试。");
+            string suffix = ".tmp-" + Guid.NewGuid().ToString("N");
+            string stage = fullNew + suffix;
+            string sessionStage = finalSessions + suffix;
+            bool published = false, sessionsPublished = false;
             string newWsId = Guid.NewGuid().ToString();
             string newEnvId = Guid.NewGuid().ToString();
             string now = Now();
             try
             {
-                JsonObject root2 = LoadIndex();
+                var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
+                int totalFiles = 0;
+                foreach (string file in Directory.EnumerateFiles(sourcePath, "*", options)) totalFiles++;
+                CopyTree(sourcePath, stage, totalFiles, progress);
+                JsonObject root2 = root;
                 JsonObject w2 = GetWorkspacesTable(root2);
                 JsonObject tables2 = root2["tables"] as JsonObject;
                 JsonObject envs = tables2 == null ? null : tables2["environments"] as JsonObject;
@@ -494,39 +502,35 @@ namespace WpfShell
                     wids.Add(newWsId);
                     global["workspaceIds"] = ToStringArray(wids);
                 }
-                SaveIndex(root2);
-
                 int copied = 0;
                 foreach (string id in sourceIds)
                 {
-                    if (!File.Exists(Path.Combine(Path.Combine(sourceFold, id), "session.v4.jsonl.zstd"))) continue;
-                    CopySession(sourceWorkspaceId, newWsId, id);
+                    if (string.IsNullOrWhiteSpace(id) || id.EndsWith('.') || id.Trim() != id || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                        throw new InvalidDataException("无效会话 ID。");
+                    string newId = "session-" + Guid.NewGuid().ToString();
+                    string source = Path.Combine(sourceFold, id);
+                    string output = Path.Combine(sessionStage, newId);
+                    CopyTree(source, output, 0, null);
+                    string log = Path.Combine(output, "session.v4.jsonl.zstd");
+                    File.Delete(log);
+                    WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, newId, fullNew);
+                    w2[newWsId]["sessionIds"].AsArray().Add(newId);
                     copied++;
                     if (progress != null) progress(copied, sourceIds.Count);
                 }
-                JsonObject root3 = LoadIndex();
-                JsonObject ws3 = GetWorkspacesTable(root3)[newWsId] as JsonObject;
-                if (ws3 != null) { ws3["updatedAt"] = Now(); SaveIndex(root3); }
-                return new SessionEditResult { Count = copied, NewWorkspaceId = newWsId, BackupDir = BackupRoot };
+                using var guard = new FileStream(workspaceJsonPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                if (File.ReadAllText(workspaceJsonPath) != File.ReadAllText(Path.Combine(backup, "workspace.json")))
+                    throw new IOException("复制期间索引已变化，请刷新后重试。");
+                Directory.Move(stage, fullNew);
+                published = true;
+                if (copied > 0) { Directory.Move(sessionStage, finalSessions); sessionsPublished = true; }
+                SaveIndex(root2);
+                return new SessionEditResult { Count = copied, NewWorkspaceId = newWsId, BackupDir = backup };
             }
             catch
             {
-                try
-                {
-                    JsonObject undo = LoadIndex();
-                    JsonObject uw = GetWorkspacesTable(undo);
-                    if (uw[newWsId] != null)
-                    {
-                        RemoveWorkspaceRecord(undo, newWsId);
-                        JsonObject te = undo["tables"] as JsonObject;
-                        JsonObject ee = te == null ? null : te["environments"] as JsonObject;
-                        if (ee != null) ee.Remove(newEnvId);
-                        SaveIndex(undo);
-                    }
-                }
-                catch { }
-                try { DeleteTree(Path.Combine(sessionsRoot, EncodeWorkspacePath(fullNew))); } catch { }
-                try { DeleteTree(fullNew); } catch { }
+                try { DeleteTree(sessionsPublished ? finalSessions : sessionStage); }
+                finally { DeleteTree(published ? fullNew : stage); }
                 throw;
             }
         }
