@@ -105,11 +105,12 @@ namespace WpfShell
         private class PluginRow
         {
             public BundleInfo Bundle;
+            public bool? Compatible;
             public string Status { get { return Bundle.Enabled ? T("启用", "Enabled") : T("禁用", "Disabled"); } }
             public string PackageName => Bundle.Name;
             public string Name { get { return string.IsNullOrEmpty(Bundle.DisplayName) ? Bundle.Name : Bundle.DisplayName; } }
             public string Version { get { return Bundle.Version ?? ""; } }
-            public string Notes { get { return PluginNotes(Bundle); } }
+            public string Notes => (Compatible == false ? T("版本冲突 · ", "Incompatible · ") : "") + PluginNotes(Bundle);
             public string UpdateInfo
             {
                 get
@@ -143,7 +144,20 @@ namespace WpfShell
             List<PluginRow> all = new List<PluginRow>();
             if (snapshot != null && snapshot.Bundles != null)
             {
-                foreach (BundleInfo bundle in snapshot.Bundles) all.Add(new PluginRow { Bundle = bundle });
+                foreach (BundleInfo bundle in snapshot.Bundles)
+                {
+                    var row = new PluginRow { Bundle = bundle };
+                    if (!string.IsNullOrEmpty(bundle.PackagePath))
+                    {
+                        try
+                        {
+                            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(bundle.PackagePath, "package.json")));
+                            row.Compatible = DshCompatible(manifest.RootElement, DshEnvironment.InstalledVersion);
+                        }
+                        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or InvalidOperationException) { }
+                    }
+                    all.Add(row);
+                }
             }
 
             DataGrid grid = null;
@@ -159,6 +173,10 @@ namespace WpfShell
             search.Children.Add(placeholder);
             System.Windows.Automation.AutomationProperties.SetName(filter, placeholder.Text);
             actions.Children.Add(search);
+            var scope = new ComboBox { Width = 130, Height = 30, Margin = new Thickness(0,0,8,8),
+                ItemsSource = new[] { T("全部插件", "All plugins"), T("已启用", "Enabled"), T("已禁用", "Disabled"),
+                    T("第三方", "Third-party"), T("缺失或冲突", "Missing / conflict") }, SelectedIndex = 0 };
+            actions.Children.Add(scope);
             actions.Children.Add(Btn(T("刷新", "Refresh"), delegate { refresh(); }));
             actions.Children.Add(Btn(T("检查更新", "Check update"), delegate { CheckSelectedUpdate(controller, grid, refresh); }));
             actions.Children.Add(Btn(T("一键检查更新", "Check all updates"), delegate { CheckAllUpdates(controller, grid, refresh); }));
@@ -197,7 +215,7 @@ namespace WpfShell
             grid.Columns.Add(TextColumn(T("版本", "Version"), "Version", 110, "Version"));
             grid.Columns.Add(TextColumn(T("更新", "Update"), "UpdateInfo", 190, "UpdateInfo"));
             grid.Columns.Add(TextColumn(T("备注", "Notes"), "Notes", 248, "Notes"));
-            grid.MouseDoubleClick += delegate { if (grid.SelectedItem != null) ToggleRows(controller, grid, !((PluginRow)grid.SelectedItem).Bundle.Enabled, refresh); };
+            grid.MouseDoubleClick += delegate { if (grid.SelectedItem != null) ShowSelectedDetails(grid); };
 
             WrapPanel bottomActions = new WrapPanel { Orientation = Orientation.Horizontal };
             bottomActions.Children.Add(Btn(T("启用选中", "Enable selected"), delegate { ToggleRows(controller, grid, true, refresh); }));
@@ -226,6 +244,10 @@ namespace WpfShell
                 List<PluginRow> visible = new List<PluginRow>();
                 foreach (PluginRow row in all)
                 {
+                    if (scope.SelectedIndex == 1 && !row.Bundle.Enabled ||
+                        scope.SelectedIndex == 2 && row.Bundle.Enabled ||
+                        scope.SelectedIndex == 3 && row.Bundle.Official ||
+                        scope.SelectedIndex == 4 && row.Compatible != false && (row.Bundle.Installed || row.Bundle.Builtin)) continue;
                     if (term.Length == 0 || row.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0 ||
                         row.Bundle.Name.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0 || row.Notes.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0)
                         visible.Add(row);
@@ -234,6 +256,7 @@ namespace WpfShell
                 summary.Text = T("显示 " + visible.Count + " 个插件；选中后用下方按钮启用 / 禁用 / 详情 / 打开目录。", "Showing " + visible.Count + " plugins; enable / disable / details / open folder are below the list.");
             };
             filter.TextChanged += delegate { applyFilter(); };
+            scope.SelectionChanged += delegate { applyFilter(); };
             applyFilter();
             return layout;
         }
@@ -269,15 +292,19 @@ namespace WpfShell
         {
             List<PluginRow> rows = SelectedRows(grid);
             if (rows.Count == 0) { MessageBox.Show(T("请先选择插件。", "Select a plugin first.")); return; }
-            if (!controller.AllowWrite()) return;
             try
             {
-                foreach (PluginRow row in rows)
-                {
-                    if (row.Bundle.Protected) continue;
-                    if (row.Bundle.Self) continue;
-                    controller.SetBundle(row.Bundle.Name, enabled);
-                }
+                var changes = rows.Where(r => !r.Bundle.Protected && !r.Bundle.Self && r.Bundle.Enabled != enabled).ToArray();
+                if (changes.Length == 0) { MessageBox.Show(T("没有需要更改的可操作插件。", "No eligible changes.")); return; }
+                var change = ProfileChange.TogglePlugins(controller.Store, changes.Select(r => r.Bundle.Name).ToArray(), enabled);
+                var conflicts = changes.Where(r => r.Compatible == false).Select(r => r.Bundle.Name).ToArray();
+                string warning = enabled && conflicts.Length > 0 ? T("与 DSH 版本冲突：", "Incompatible with DSH: ") + string.Join(", ", conflicts) + "\n" : "";
+                string affected = string.Join("\n", changes.Select(r => r.Bundle.Name));
+                if (MessageBox.Show(warning + affected + T("\n\n写入前自动备份，重启 DSH 生效。", "\n\nBack up first. Restart DSH to apply."),
+                    enabled ? T("启用插件", "Enable plugins") : T("禁用插件", "Disable plugins"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                if (!controller.AllowWrite(out bool force)) return;
+                change.Apply(force);
+                controller.RefreshState();
                 refresh();
             }
             catch (Exception error) { MessageBox.Show(error.Message); }
@@ -347,6 +374,22 @@ namespace WpfShell
             builder.AppendLine(T("类型      ", "Kind      ") + PluginNotes(bundle));
             builder.AppendLine(T("安装路径  ", "Path      ") + (string.IsNullOrEmpty(bundle.PackagePath) ? T("未安装或内置", "not installed / built-in") : bundle.PackagePath));
             builder.AppendLine(T("依赖声明  ", "Spec      ") + (string.IsNullOrEmpty(bundle.DependencySpec) ? "—" : bundle.DependencySpec));
+            if (!string.IsNullOrEmpty(bundle.PackagePath))
+            {
+                try
+                {
+                    using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(bundle.PackagePath, "package.json")));
+                    var package = manifest.RootElement;
+                    builder.AppendLine("DSH       " + DshRequirementText(package));
+                    foreach (string key in new[] { "dependencies", "peerDependencies", "optionalDependencies" })
+                    {
+                        if (!package.TryGetProperty(key, out var deps) || deps.ValueKind != JsonValueKind.Object) continue;
+                        builder.AppendLine(key);
+                        foreach (var dep in deps.EnumerateObject()) builder.AppendLine("  " + dep.Name + "  " + dep.Value);
+                    }
+                }
+                catch (Exception ex) { builder.AppendLine(ex.Message); }
+            }
             if (!string.IsNullOrEmpty(bundle.Author)) builder.AppendLine(T("作者      ", "Author    ") + bundle.Author);
             if (!string.IsNullOrEmpty(bundle.License)) builder.AppendLine(T("许可      ", "License   ") + bundle.License);
             if (!string.IsNullOrEmpty(bundle.Repository)) builder.AppendLine(T("仓库      ", "Repo      ") + bundle.Repository);
@@ -2488,7 +2531,7 @@ namespace WpfShell
                 PluginUpdateState state;
                 if (!PluginUpdates.TryGetValue(bundle.Name ?? "", out state) || !state.Checked || !state.Updatable || !string.IsNullOrEmpty(state.Error)) continue;
                 if (!IsNpmUpdatable(bundle)) continue;
-                if (state.Compatible == false) { skipped.Add(bundle.Name); continue; }
+                if (state.Compatible != true) { skipped.Add(bundle.Name); continue; }
                 targets.Add(bundle);
             }
             if (targets.Count == 0)

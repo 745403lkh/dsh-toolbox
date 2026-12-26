@@ -601,7 +601,7 @@ namespace DshExternalTools
             return AllowWrite(out force);
         }
 
-        private bool AllowWrite(out bool force)
+        internal bool AllowWrite(out bool force)
         {
             force = false;
             if (ManifestStore.DshProcessCount() == 0) return true;

@@ -48,9 +48,27 @@ namespace WpfShell
                 Summary += L.IsEnglish ? "\nStartup order changed." : "\n启动顺序变化。";
         }
 
-        public void Apply()
+        public static ProfileChange TogglePlugins(ManifestStore store, string[] names, bool enabled)
         {
-            if (ManifestStore.DshProcessCount() != 0 || File.Exists(store.SafeModePath))
+            var before = File.ReadAllText(store.ManifestPath);
+            var root = JsonNode.Parse(before);
+            var list = root["dsh"]["profile"]["bundles"].AsArray();
+            var doc = store.ReadDoc();
+            foreach (string name in names.Distinct())
+            {
+                if (string.IsNullOrWhiteSpace(name) || store.IsProtected(name) || name == "dsh-external-tools")
+                    throw new InvalidOperationException("受保护组件：" + name);
+                if (enabled && !store.IsInstalled(doc, name)) throw new InvalidOperationException("插件未安装：" + name);
+                var item = list.FirstOrDefault(n => n?.GetValue<string>() == name);
+                if (enabled && item == null) list.Add(name);
+                else if (!enabled && item != null) list.Remove(item);
+            }
+            return new ProfileChange(store, before, root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true }));
+        }
+
+        public void Apply(bool force = false)
+        {
+            if ((!force && ManifestStore.DshProcessCount() != 0) || File.Exists(store.SafeModePath))
                 throw new InvalidOperationException(L.IsEnglish ? "Exit DSH and safe mode first." : "请先退出安全模式并关闭 DSH。");
             using var guard = new FileStream(store.ManifestPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             if (File.ReadAllText(store.ManifestPath) != before)

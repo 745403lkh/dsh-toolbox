@@ -196,6 +196,13 @@ string[] plugins = ["one","@deepseek-ai/dsh-base","two","@deepseek-ai/dsh-web-ap
 File.WriteAllText(package,JsonSerializer.Serialize(new { dependencies = new { one="1.0.0",two="1.0.0" },
     dsh = new { profile = new { bundles = plugins } } }));
 var store = new ManifestStore(profile);
+Reject(()=>ProfileChange.TogglePlugins(store,["one","@deepseek-ai/dsh-base"],false),"reject protected plugin in batch");
+Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"failed batch leaves list unchanged");
+ProfileChange.TogglePlugins(store,["one","two"],false).Apply();
+Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins.Where(store.IsProtected)) && store.ListBackups().Count==1,"batch disables in one snapshot");
+ProfileChange.TogglePlugins(store,["one","two"],true).Apply();
+Check(store.GetBundles(store.ReadDoc()).Count==4,"batch enable");
+File.WriteAllText(package, JsonSerializer.Serialize(new { dependencies = new { one="1.0.0",two="1.0.0" }, dsh = new { profile = new { bundles = plugins } } }));
 Check(store.BackupManifest()!=store.BackupManifest(),"unique snapshot paths");
 for(int i=0; i<12; ++i)
 {

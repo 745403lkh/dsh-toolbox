@@ -57,7 +57,7 @@ namespace WpfShell
             {
                 File.WriteAllText(temp, updated.ToJsonString());
                 store.BackupManifest("插件二分排查");
-                store.WriteManifest(doc.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+                store.WriteManifest(doc.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true }));
                 try { File.Replace(temp, store.SafeModePath, null); }
                 catch { store.WriteManifest(before); throw; }
             }
