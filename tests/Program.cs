@@ -22,6 +22,18 @@ static void Reject(Action action, string name)
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
 string largeLog = Path.Combine(root, "large.log");
+var replies = new ReplyHistory();
+replies.Record("a","first");
+replies.Record("a","second");
+Check(replies.Browse("a","draft",true)=="second" && replies.Browse("a","second",false)=="draft","HUD draft survives history");
+Check(replies.Browse("b","other",true)=="other","HUD history isolated by session");
+var localTime = new DateTimeOffset(2026,1,1,22,0,0,TimeSpan.FromHours(8));
+var alerts = new HudPrefs { QuietNight = true, MutedSessions = new() { "a" } };
+Check(!alerts.NotifyCompletion("b",localTime) && alerts.NotifyCompletion("b",localTime.AddHours(10)), "quiet hours cross midnight");
+Check(!alerts.NotifyCompletion("a",localTime.AddHours(10)),"mute one session only");
+alerts.QuietNight = false;
+alerts.QuietUntil = localTime.AddHours(1);
+Check(!alerts.NotifyCompletion("b",localTime) && alerts.NotifyCompletion("b",localTime.AddHours(1)), "mute expires on time");
 var health = new DiagnosisSummary(new[] {
     new DiagItem { Level = "WARN", Title = "安全模式" },
     new DiagItem { Level = "ERROR", Title = "缺失插件" },

@@ -20,7 +20,7 @@ namespace WpfShell
     /// conversation and carries a one-line prompt box. Text comes from the
     /// bridge plugin; the same bridge sends the line back into DSH.
     /// </summary>
-    public class HudWindow : Window
+    public partial class HudWindow : Window
     {
         [DllImport("user32.dll")] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
@@ -182,6 +182,11 @@ namespace WpfShell
             headerButtons.Add(through);
             headerButtons.Add(fullscreenButton);
             headerButtons.Add(close);
+            var more = SmallButton("⋯", ShowHudActions);
+            more.ToolTip = L.IsEnglish ? "Compact view, sessions and replies" : "迷你模式、多会话、快捷回复";
+            headerButtons.Add(more);
+            buttons.Children.Insert(0, more);
+            moreButton = more;
             Grid.SetColumn(buttons, 1);
             header.Children.Add(buttons);
             grid.Children.Add(header);
@@ -273,13 +278,14 @@ namespace WpfShell
 
             hintText = new TextBlock
             {
-                Text = "Enter 发送到当前会话 · 快捷键可在工具箱「设置」里调整 · 托盘可切换穿透",
+                Text = L.IsEnglish ? "Enter to send · ↑ ↓ history · ⋯ more actions" : "Enter 发送 · ↑ ↓ 输入历史 · ⋯ 迷你模式与快捷回复",
                 Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
                 FontSize = 10,
                 Margin = new Thickness(0, 4, 0, 0)
             };
             Grid.SetRow(hintText, 6);
             grid.Children.Add(hintText);
+            AttachMonitor(grid, timelineArea);
 
             shellBorder = new Border
             {
@@ -613,6 +619,13 @@ namespace WpfShell
 
         private void InputKeyDown(object sender, KeyEventArgs e)
         {
+            if ((e.Key == Key.Up || e.Key == Key.Down) && Keyboard.Modifiers == ModifierKeys.None && currentSessionId != null)
+            {
+                inputBox.Text = replies.Browse(currentSessionId, inputBox.Text, e.Key == Key.Up);
+                inputBox.CaretIndex = inputBox.Text.Length;
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
@@ -631,8 +644,14 @@ namespace WpfShell
             }
             inputBox.Text = "";
             AddEntry("你", text, true);
-            string error = await bridge.SendAsync(currentSessionId, text);
-            if (error != null) statusText.Text = "发送失败：" + error;
+            string recipient = currentSessionId;
+            string error = await bridge.SendAsync(recipient, text);
+            if (error != null)
+            {
+                statusText.Text = "发送失败：" + error;
+                if (recipient == currentSessionId && inputBox.Text.Length == 0) inputBox.Text = text;
+            }
+            else replies.Record(recipient, text);
         }
 
         private void OnBridgeEventThread(BridgeEvent ev)
@@ -644,7 +663,7 @@ namespace WpfShell
         private bool FollowSession(BridgeEvent ev)
         {
             if (string.IsNullOrEmpty(currentSessionId)) { currentSessionId = ev.SessionId; UpdateSessionLabel(); RequestTimelineForCurrent(); }
-            if (!manualSession && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
+            if (!manualSession && inputBox.Text.Length == 0 && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
             {
                 currentSessionId = ev.SessionId;
                 entries.Clear();
@@ -658,6 +677,7 @@ namespace WpfShell
         {
             try
             {
+                TrackActivity(ev);
                 if (ev.Type == "assistant-delta" || ev.Type == "reasoning-delta" || ev.Type == "tool-call" || ev.Type == "tool-result")
                 {
                     if (!FollowSession(ev)) return;
@@ -1277,7 +1297,7 @@ namespace WpfShell
                 prefs.Left = bounds.Left;
                 prefs.Top = bounds.Top;
                 prefs.Width = bounds.Width;
-                prefs.Height = bounds.Height;
+                prefs.Height = compact ? expandedHeight : bounds.Height;
                 prefs.Opacity = opacity;
                 prefs.FontSize = fontSize;
                 prefs.ClickThrough = clickThrough;

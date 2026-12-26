@@ -19,8 +19,9 @@ namespace WpfShell
         {
             Title = (L.IsEnglish ? "DSH Toolbox · Settings" : "DSH 工具箱 · 设置");
             Width = 480;
-            Height = 510;
-            ResizeMode = ResizeMode.NoResize;
+            Height = 600;
+            MinWidth = 420;
+            MinHeight = 380;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             ShowInTaskbar = false;
             Resources[typeof(Button)] = FindResource("ActionStyle");
@@ -33,7 +34,7 @@ namespace WpfShell
             root.Children.Add(Theme.DialogTitle(L.IsEnglish ? "Settings" : "设置", "settings"));
             root.Children.Add(Hint(new TextBlock
             {
-                Text = (L.IsEnglish ? "Changes are saved locally. Adjust appearance and hotkeys on the Floating HUD page." : "修改后立即生效，保存在本机。悬浮窗的外观、快捷键在总览「悬浮窗 HUD」里设置。"),
+                Text = (L.IsEnglish ? "Changes are saved locally. Use HUD settings for appearance and shortcuts." : "修改自动保存在本机。悬浮窗外观和快捷键可在侧栏「悬浮窗设置」中调整。"),
                 FontSize = 11,
                 TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0, 4, 0, 16)
@@ -84,6 +85,25 @@ namespace WpfShell
                 Margin = new Thickness(0, 0, 0, 16)
             }));
 
+            var night = new CheckBox { Content = L.IsEnglish ? "Mute completion alerts from 22:00 to 08:00" : "夜间免打扰（22:00 至次日 08:00，仅任务完成通知）", IsChecked = prefs.QuietNight };
+            night.Click += delegate { var current = HudPrefs.Load(); current.QuietNight = night.IsChecked == true; current.Save(); };
+            root.Children.Add(night);
+            var quiet = new Button { Margin = new Thickness(0,8,0,16), Height = 30 };
+            void LabelQuiet(HudPrefs current)
+            {
+                quiet.Content = current.QuietUntil > DateTimeOffset.Now
+                    ? (L.IsEnglish ? "Resume alerts · muted until " : "取消临时静音 · 静音至 ") + current.QuietUntil.Value.ToLocalTime().ToString("HH:mm")
+                    : (L.IsEnglish ? "Mute completion alerts for one hour" : "静音任务完成通知 1 小时");
+            }
+            LabelQuiet(prefs);
+            quiet.Click += delegate
+            {
+                var current = HudPrefs.Load();
+                current.QuietUntil = current.QuietUntil > DateTimeOffset.Now ? null : DateTimeOffset.Now.AddHours(1);
+                current.Save();
+                LabelQuiet(current);
+            };
+            root.Children.Add(quiet);
             root.Children.Add(Label((L.IsEnglish ? "Language" : "语言")));
             languageBox = new ComboBox
             {

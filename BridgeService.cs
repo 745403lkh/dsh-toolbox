@@ -67,13 +67,13 @@ namespace WpfShell
         {
             try
             {
-                if (ev.Type == "assistant-delta") return;
-                bool notify = HudPrefs.Load().Notify;
+                if (ev.Type != "turn-end" && ev.Type != "approval" && ev.Type != "approval-ended") return;
+                var prefs = HudPrefs.Load();
                 if (ev.Type == "turn-end")
                 {
                     string reason = string.IsNullOrEmpty(ev.Reason) ? "completed" : ev.Reason;
                     // Any conversation in DSH: every completed turn notifies, not only the one streaming into the HUD.
-                    if (reason == "completed" && notify)
+                    if (reason == "completed" && prefs.NotifyCompletion(ev.SessionId, DateTimeOffset.Now))
                     {
                         string sessionId = ev.SessionId;
                         Task.Run(delegate
@@ -89,7 +89,7 @@ namespace WpfShell
                 }
                 else if (ev.Type == "approval")
                 {
-                    if (!notify) return;
+                    if (!prefs.Notify) return;
                     if (string.IsNullOrWhiteSpace(ev.SessionId) || string.IsNullOrWhiteSpace(ev.Command) ||
                         string.IsNullOrEmpty(ev.ApprovalId) || ev.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;
                     pending[ev.ApprovalId] = ev;

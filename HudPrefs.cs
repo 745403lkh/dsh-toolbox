@@ -17,6 +17,13 @@ namespace WpfShell
         public double FontSize { get; set; } = 12;
         public bool ClickThrough { get; set; }
         public bool Notify { get; set; } = true;
+        public DateTimeOffset? QuietUntil { get; set; }
+        public bool QuietNight { get; set; }
+        public List<string> MutedSessions { get; set; } = new List<string>();
+
+        public bool NotifyCompletion(string session, DateTimeOffset localTime) =>
+            Notify && !(QuietUntil > localTime) && !(QuietNight && (localTime.Hour >= 22 || localTime.Hour < 8))
+            && MutedSessions?.Contains(session) != true;
         // 0 = concise (chat only), 1 = standard (+ thinking, tool names), 2 = detailed (+ arguments, results)
         public int Detail { get; set; } = 2;
         public Dictionary<string, HotkeySpec> Hotkeys { get; set; } = new Dictionary<string, HotkeySpec>();
