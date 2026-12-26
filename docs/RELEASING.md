@@ -62,6 +62,28 @@ releases/
    - `bin/`、`obj/`、`publish*/`、`releases/`、`_local/`、临时截图、npm 缓存
    - 本机 profile 路径或 token
 
+## 数据恢复回归
+
+在仓库根目录运行以下命令。使用临时 profile，不需要真实 DSH。运行 PowerShell 测试前请确认 DSH 已退出，保留进程保护。
+
+```powershell
+dotnet run --project tests/Storage
+node --test tests/profile-host.mjs
+pwsh -NoProfile -File tests/cli.ps1
+pwsh -NoProfile -File tests/cli-recovery.ps1
+```
+
+- `Storage` 使用生产备份服务，只替代来自 Windows 主程序的两个版本字段。核对自定义范围、最后一个文件取消后的回滚、重试、快照清理与链接处理。Linux 的符号链接测试不能替代 NTFS 联接测试。
+- `profile-host.mjs` 从根包的 `apply` 注册 HTTP 接口，验证启用、重复提交和重定向到其他目录的备份路径。它与 `bridge/test/harness.mjs` 覆盖不同入口。
+- CLI 测试检查临时配置、备份、退出码和 JSON。新版 PowerShell 可使用 `System.Text.Json.Nodes` 保留未编辑字段。Windows PowerShell 5.1 仍使用旧的 JSON 转换路径，需另做兼容性检查。
+
+### Windows x64 手工验收
+
+1. 退出 DSH 后运行完整 `dotnet run --project tests/Review.csproj`。确认 `ProfileRecovery` 的目录联接测试、配置备份说明、安全模式恢复和插件二分排查通过。若进程保护阻止运行，记录未完成项。
+2. 以临时 profile 打开 EXE 的「备份恢复」。自定义选择插件数据，取消工作区索引，检查估算和实际快照范围。恢复多个文件时，核对文件进度、取消、恢复前安全副本和重试。操作期间刷新、删除和重复恢复应不可用。
+3. 用测试目录检查 NTFS 联接、只读文件和文件占用。清单变动、缺少文件或不支持安全清理的旧快照应保留下来。确认手工快照不受定时清理影响。
+4. 分别从 `bin\dshx.cmd` 和 Windows PowerShell 5.1 调用 CLI。核对受保护插件退出码 3、DSH 运行时拒绝写入的退出码 2，以及损坏或缺失配置时仍能读取历史备份。
+
 ## GitHub Actions 与 npm
 
 根目录包为私有包。[publish-npm.yml](../.github/workflows/publish-npm.yml) 只会尝试发布 `bridge/` 下的 `dsh-toolbox-bridge`。

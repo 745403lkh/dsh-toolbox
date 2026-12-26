@@ -177,6 +177,8 @@ dshx.cmd where   [--profile <…>]
 - Writing is refused while DSH is running (exit code 2) to avoid clobbering the live instance; `--force` skips the check.
 - Backups go to `<profile>\.dsh-external-tools\backups\`; the file is re-read and verified after writing.
 - Protected plugins are refused (exit code 3).
+- If `package.json` is missing or damaged, use `dshx.cmd backups --profile <directory> --json` to list profile backups. Close DSH, preserve the current file and check the source before recovery.
+- If the profile changes during a write, refresh and review it again. Compare any retained `.previous` file with the current version. If the tool or backup directory is a link, check its destination before continuing.
 
 ## Security design
 
