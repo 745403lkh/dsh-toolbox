@@ -11,6 +11,11 @@ namespace DshExternalTools
             return Acquire(Path.Combine(profile, ".dsh-external-tools"), "profile.lock");
         }
 
+        internal static FileStream Workspace(string home)
+        {
+            return Acquire(Path.Combine(home, ".dsh-external-tools"), "workspace.lock");
+        }
+
         internal static FileStream Acquire(string directory, string name)
         {
             Directory.CreateDirectory(directory);

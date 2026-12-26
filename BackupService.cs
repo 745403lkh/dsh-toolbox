@@ -757,6 +757,9 @@ namespace WpfShell
                 return null;
             }
             using var profileLock = DshExternalTools.ToolboxWriteLock.Profile(profileDir);
+            using var workspaceLock = jobs.Keys.Any(path => ContainsPath(Path.Combine(dshHome, "sessions"), path) ||
+                Same(path, Path.Combine(dshHome, "storages", "workspace.json")))
+                ? DshExternalTools.ToolboxWriteLock.Workspace(dshHome) : null;
             if (expected != null)
             {
                 if (jobs.Count != expected.Files.Count) throw new IOException("恢复清单已变化。");

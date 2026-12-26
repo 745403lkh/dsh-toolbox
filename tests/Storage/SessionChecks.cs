@@ -1,0 +1,112 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using DshExternalTools;
+using WpfShell;
+
+static class SessionChecks
+{
+    const string Log = "session.v4.jsonl.zstd";
+    static bool Refused(Action act)
+    {
+        try { act(); return false; }
+        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException
+            or UnauthorizedAccessException or OperationCanceledException) { return true; }
+    }
+
+    public static void Run(string root, Action<bool, string> check)
+    {
+        string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+        string project = Dir("project"), parent = Dir("destination"), home = Dir("home"), history = Dir("history");
+        string target = Path.Combine(parent, "project");
+        string Store(string path) => Path.Combine(home, "sessions", SessionEditorService.EncodeWorkspacePath(path));
+        var editor = new SessionEditorService(home, history);
+        var other = new SessionEditorService(home, history);
+        Dir("home/storages");
+        var original = JsonSerializer.Serialize(new {
+            unit = new { name = "workspace", version = 2 },
+            global = new { workspaceIds = new[] { "a" }, pinnedSessionIds = new[] { "s" } },
+            tables = new { workspaces = new { a = new { path = project, title = "A", sessionIds = new[] { "s" } } } }
+        });
+        File.WriteAllText(editor.WorkspaceJsonPath, original);
+        string session = Directory.CreateDirectory(Path.Combine(Store(project), "s")).FullName;
+        string log = Path.Combine(session, Log);
+        SessionRepairService.WriteEventsForEdit(log, [new JsonObject { ["type"] = "session", ["id"] = "s", ["cwd"] = project }]);
+        var bytes = File.ReadAllBytes(log);
+        bool Intact() => File.Exists(log) && File.ReadAllBytes(log).SequenceEqual(bytes) &&
+            File.ReadAllText(editor.WorkspaceJsonPath) == original && Directory.Exists(project) && !Path.Exists(target);
+        var ws = editor.ListWorkspaces().Single();
+        ManifestStore.Running = 1;
+        check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Intact(), "migration waits for DSH");
+        ManifestStore.Running = 0;
+        check(Refused(() => editor.MigrateWorkspace(ws, parent, new CancellationToken(true))) && Intact(),
+            "cancel before migration makes no changes");
+        Directory.CreateDirectory(Store(target));
+        check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Intact() && Directory.Exists(Store(target)),
+            "occupied session store rolls back the project move");
+        Directory.Delete(Store(target));
+        if (!OperatingSystem.IsWindows())
+        {
+            string storage = Path.GetDirectoryName(editor.WorkspaceJsonPath);
+            var mode = File.GetUnixFileMode(storage);
+            try
+            {
+                File.SetUnixFileMode(storage, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                if (Environment.UserName != "root")
+                    check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Intact() && !Path.Exists(Store(target)),
+                        "permission failure at index commit rolls back project and published sessions");
+            }
+            finally { File.SetUnixFileMode(storage, mode); }
+        }
+        using var cancel = new CancellationTokenSource();
+        ManifestStore.BeforeCheck = () => { if (Directory.Exists(target)) cancel.Cancel(); };
+        bool cancelled = false;
+        try { editor.MigrateWorkspace(ws, parent, cancel.Token); }
+        catch (OperationCanceledException) { cancelled = true; }
+        finally { ManifestStore.BeforeCheck = null; }
+        check(cancelled && Intact() && !Path.Exists(Store(target)), "late cancellation rolls back published sessions and project");
+        if (!cancelled) return;
+
+        var changed = original + " ";
+        check(Refused(() => editor.EditSessions("a", null, ["s"], false, (_, _) =>
+            File.WriteAllText(editor.WorkspaceJsonPath, changed))) && File.Exists(log) &&
+            File.ReadAllText(editor.WorkspaceJsonPath) == changed, "external index change survives session rollback");
+        File.WriteAllText(editor.WorkspaceJsonPath, original);
+        editor.DeleteSession("a", "s");
+        string bin = editor.DeletedSessions().Single();
+        Directory.CreateDirectory(session);
+        check(Refused(() => editor.RestoreDeleted(bin)) && editor.DeletedSessions().Contains(bin),
+            "occupied session keeps the deleted copy recoverable");
+        Directory.Delete(session);
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.Delete(Store(project));
+            var outside = Dir("outside");
+            Directory.CreateSymbolicLink(Store(project), outside);
+            try
+            {
+                check(Refused(() => editor.RestoreDeleted(bin)) && !Directory.EnumerateFileSystemEntries(outside).Any()
+                    && editor.DeletedSessions().Contains(bin), "trash restore never writes through a linked session parent");
+            }
+            finally { Directory.Delete(Store(project)); }
+        }
+        editor.RestoreDeleted(bin);
+        check(File.Exists(log) && editor.DeletedSessions().Length == 0, "retry after conflict restores exactly one copy");
+        bool blocked = false;
+        try
+        {
+            editor.DeleteWorkspace("a", (_, _) =>
+            {
+                blocked = Refused(() => other.PurgeDeleted(other.DeletedSessions().Single()));
+                throw new OperationCanceledException();
+            });
+        }
+        catch (OperationCanceledException) { }
+        check(blocked && File.Exists(log) && File.ReadAllBytes(log).SequenceEqual(bytes) && editor.ListWorkspaces().Single().SessionCount == 1,
+            "another instance cannot purge the only rollback copy during deletion");
+        editor.MigrateWorkspace(editor.ListWorkspaces().Single(), parent, default);
+        var movedLog = Path.Combine(Store(target), "s", Log);
+        check(editor.ListWorkspaces().Single().Path == target && File.Exists(log) &&
+            SessionRepairService.ReadEventsForEdit(movedLog)[0]["cwd"].GetValue<string>() == target,
+            "retry migrates v2 path, preserves original log and updates compressed header");
+    }
+}

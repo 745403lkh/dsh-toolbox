@@ -32,6 +32,7 @@ bool Rejected(Action action)
 try
 {
     ScheduleChecks.Run(Dir("schedule"), Check);
+    SessionChecks.Run(Dir("session-tests"), Check);
     string home = Dir("dsh"), profile = Dir("dsh/profiles/demo"), output = Dir("snapshots");
     var service = new FullBackupService(profile, home, output);
     var index = Put("dsh/storages/workspace.json", "{}");

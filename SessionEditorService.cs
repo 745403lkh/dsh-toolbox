@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Threading;
+using DshExternalTools;
 
 namespace WpfShell
 {
@@ -78,8 +80,23 @@ namespace WpfShell
         /// <summary>DSH encodes a workspace path into the sessions subfolder name.</summary>
         public static string EncodeWorkspacePath(string path) => WorkspaceFormat.ProjectKey(path);
 
+        private FileStream LockWorkspace()
+        {
+            RejectLinkedDirectory(Path.GetDirectoryName(workspaceJsonPath));
+            if ((File.GetAttributes(workspaceJsonPath) & FileAttributes.ReparsePoint) != 0)
+                throw new IOException("工作区索引不能是链接。");
+            return ToolboxWriteLock.Workspace(dshHome);
+        }
+
+        private FileStream LockTrash()
+        {
+            RejectLinkedDirectory(backupRoot, allowMissing: true);
+            return ToolboxWriteLock.Acquire(backupRoot, "trash.lock");
+        }
+
         public void RenameWorkspace(SessionEditWorkspace expected, string title)
         {
+            using var lease = LockWorkspace();
             title = title?.Trim();
             if (string.IsNullOrEmpty(title) || title.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0)
                 throw new InvalidOperationException("请输入有效的工作区名称。");
@@ -101,6 +118,13 @@ namespace WpfShell
 
         public string RelinkWorkspace(SessionEditWorkspace expected, string directory)
         {
+            using var lease = LockWorkspace();
+            return RelinkCore(expected, directory, default);
+        }
+
+        private string RelinkCore(SessionEditWorkspace expected, string directory, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
             if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(directory))
                 throw new IOException("目标目录不可访问。");
             string target = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
@@ -146,6 +170,7 @@ namespace WpfShell
             {
                 foreach (var node in ids)
                 {
+                    token.ThrowIfCancellationRequested();
                     string id = node?.GetValue<string>();
                     if (string.IsNullOrWhiteSpace(id) || id == "." || id.EndsWith('.') ||
                         id.Trim() != id || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -154,23 +179,25 @@ namespace WpfShell
                     string output = Path.Combine(stage, id);
                     if (Directory.Exists(output)) throw new InvalidDataException("会话 ID 重复。");
                     RejectLinkedDirectory(source);
-                    InventoryProject(source, default);
-                    CopyTree(source, output, 0, null);
+                    InventoryProject(source, token);
+                    CopyTree(source, output, 0, null, token);
                     string log = Path.Combine(output, "session.v4.jsonl.zstd");
                     File.Delete(log);
                     WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, null, target);
                     VerifyCopiedSession(log, id);
                 }
+                token.ThrowIfCancellationRequested();
                 if (ids.Count > 0) { Directory.Move(stage, destination); published = true; }
                 if (DshExternalTools.ManifestStore.DshProcessCount() > 0)
                     throw new InvalidOperationException("请先退出 DSH。");
+                token.ThrowIfCancellationRequested();
                 SaveIndex(root);
                 return backup;
             }
             catch
             {
                 string pending = published ? destination : stage;
-                if (Directory.Exists(pending)) Directory.Delete(pending, true);
+                DeleteTree(pending);
                 throw;
             }
         }
@@ -215,6 +242,8 @@ namespace WpfShell
 
         public SessionEditResult EditSessions(string from, string to, IEnumerable<string> selection, bool copy, Action<int,int> progress = null)
         {
+            using var lease = LockWorkspace();
+            using var trash = to == null ? LockTrash() : null;
             if (from == to || (copy && to == null)) throw new InvalidOperationException("目标工作区无效。");
             var root = LoadIndex();
             var table = GetWorkspacesTable(root);
@@ -246,6 +275,7 @@ namespace WpfShell
                         string key = copy ? "session-" + Guid.NewGuid() : id;
                         string output = Path.Combine(sessionsRoot, EncodeWorkspacePath(path), key);
                         string stage = output + ".tmp-" + Guid.NewGuid().ToString("N");
+                        RejectLinkedDirectory(Path.GetDirectoryName(output), allowMissing: true);
                         Directory.CreateDirectory(Path.GetDirectoryName(output));
                         RejectLinkedDirectory(Path.GetDirectoryName(output));
                         try
@@ -321,6 +351,7 @@ namespace WpfShell
         /// </summary>
         public SessionEditResult DuplicateWorkspace(string sourceWorkspaceId, string newTitle, string newDir, Action<int, int> progress)
         {
+            using var lease = LockWorkspace();
             JsonObject root = LoadIndex();
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
@@ -426,7 +457,7 @@ namespace WpfShell
             }
         }
 
-        private static void CopyTree(string source, string target, int totalFiles, Action<int, int> progress)
+        private static void CopyTree(string source, string target, int totalFiles, Action<int, int> progress, CancellationToken token = default)
         {
             Directory.CreateDirectory(target);
             Stack<string> pending = new Stack<string>();
@@ -434,13 +465,15 @@ namespace WpfShell
             int done = 0;
             while (pending.Count > 0)
             {
+                token.ThrowIfCancellationRequested();
                 string dir = pending.Pop();
                 string rel = Path.GetRelativePath(source, dir);
                 string outDir = rel == "." ? target : Path.Combine(target, rel);
                 Directory.CreateDirectory(outDir);
                 foreach (string file in Directory.GetFiles(dir))
                 {
-                    File.Copy(file, Path.Combine(outDir, Path.GetFileName(file)), true);
+                    token.ThrowIfCancellationRequested();
+                    File.Copy(file, Path.Combine(outDir, Path.GetFileName(file)), false);
                     done++;
                     if (progress != null && (done % 20 == 0 || done == totalFiles))
                         progress(done, Math.Max(totalFiles, 1));
@@ -491,6 +524,7 @@ namespace WpfShell
 
         private string BackupIndex(string label)
         {
+            RejectLinkedDirectory(backupRoot, allowMissing: true);
             string dir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-" + label);
             if (Directory.Exists(dir)) throw new IOException("备份目录已存在，请重试。");
             Directory.CreateDirectory(dir);
@@ -504,9 +538,9 @@ namespace WpfShell
             WorkspaceFormat.Validate(root);
             string json = root.ToJsonString(IndexWriteOptions);
             string temp = workspaceJsonPath + ".tmp-" + Guid.NewGuid().ToString("N");
-            File.WriteAllText(temp, json, new UTF8Encoding(false));
             try
             {
+                File.WriteAllText(temp, json, new UTF8Encoding(false));
                 if (!originals.TryGetValue(root, out string expected) || File.ReadAllText(workspaceJsonPath) != expected)
                     throw new IOException("工作区已变化，请刷新后重试。");
                 File.Replace(temp, workspaceJsonPath, null, true);
@@ -652,6 +686,8 @@ namespace WpfShell
         private static void MoveDirectory(string source, string target)
         {
             if (Path.Exists(target)) throw new IOException("目标已存在：" + target);
+            RejectLinkedDirectory(source);
+            RejectLinkedDirectory(Path.GetDirectoryName(target), allowMissing: true);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             if (string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))
             {

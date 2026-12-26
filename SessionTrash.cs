@@ -17,6 +17,7 @@ namespace WpfShell
 
         public void UndoRename(string entry)
         {
+            using var lease = LockWorkspace();
             if (!History().Contains(entry) || !entry.EndsWith("-rename-workspace")) throw new InvalidOperationException("没有此重命名记录。");
             string folder = Path.Combine(backupRoot, entry);
             var record = JsonNode.Parse(File.ReadAllText(Path.Combine(folder, "rename.json")));
@@ -33,6 +34,7 @@ namespace WpfShell
 
         public void PurgeDeleted(string entry)
         {
+            using var trash = LockTrash();
             if (!DeletedSessions().Contains(entry)) throw new InvalidOperationException("回收站记录不存在。");
             string folder = Path.Combine(backupRoot, entry);
             RejectLinkedDirectory(folder);
@@ -54,12 +56,15 @@ namespace WpfShell
 
         public void RestoreDeleted(string entry)
         {
+            using var trash = LockTrash();
             if (!DeletedSessions().Contains(entry)) throw new InvalidOperationException("回收站记录不存在。");
+            using var lease = LockWorkspace();
             string id = entry.Substring(27);
             if (id.Length == 0 || id.EndsWith('.') || id.Trim() != id) throw new InvalidDataException("无效会话 ID。");
             string dir = Path.Combine(backupRoot, entry);
             string stash = Path.Combine(dir, id);
-            if ((File.GetAttributes(stash) & FileAttributes.ReparsePoint) != 0) throw new IOException("不支持链接目录。");
+            RejectLinkedDirectory(stash);
+            InventoryProject(stash, default);
             JsonObject previous = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "workspace.json"))).AsObject();
             var matches = GetWorkspacesTable(previous).Where(x => x.Value is JsonObject w &&
                 ReadStringList(w["sessionIds"]).Contains(id)).ToList();

@@ -5,6 +5,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../SessionEditorService.cs;../../SessionTrash.cs;../../SessionRepairService.cs;../../WorkspaceMigration.cs" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <Compile Include="../../src-exe/ToolboxWriteLock.cs;../../BackupSchedule.cs;../../BackupService.cs;../../WorkspaceFormat.cs" />
   </ItemGroup>
 </Project>
