@@ -183,8 +183,7 @@ namespace WpfShell
                     CopyTree(source, output, 0, null, token);
                     string log = Path.Combine(output, "session.v4.jsonl.zstd");
                     File.Delete(log);
-                    WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, null, target);
-                    VerifyCopiedSession(log, id);
+                    WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, id, null, target);
                 }
                 token.ThrowIfCancellationRequested();
                 if (ids.Count > 0) { Directory.Move(stage, destination); published = true; }
@@ -281,7 +280,7 @@ namespace WpfShell
                         try
                         {
                             Directory.CreateDirectory(stage);
-                            WriteEditedLog(log, Path.Combine(stage, "session.v4.jsonl.zstd"), copy ? key : null, path);
+                            WriteEditedLog(log, Path.Combine(stage, "session.v4.jsonl.zstd"), id, copy ? key : null, path);
                             CopyOtherFiles(dir, stage);
                             Directory.Move(stage, output);
                         }
@@ -435,7 +434,7 @@ namespace WpfShell
                     CopyTree(source, output, 0, null);
                     string log = Path.Combine(output, "session.v4.jsonl.zstd");
                     File.Delete(log);
-                    WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, newId, fullNew);
+                    WriteEditedLog(Path.Combine(source, Path.GetFileName(log)), log, id, newId, fullNew);
                     w2[newWsId]["sessionIds"].AsArray().Add(newId);
                     copied++;
                     if (progress != null) progress(copied, sourceIds.Count);
@@ -564,13 +563,14 @@ namespace WpfShell
             }
         }
 
-        private static void WriteEditedLog(string sourceLog, string destLog, string newId, string newCwd)
+        private static void WriteEditedLog(string sourceLog, string destLog, string expectedId, string newId, string newCwd)
         {
             List<JsonObject> events = SessionRepairService.ReadEventsForEdit(sourceLog);
             if (events.Count == 0 || ReadString(events[0], "type") != "session")
                 throw new InvalidDataException("会话日志第一条不是会话头（session）。");
             JsonObject header = events[0];
             string oldId = ReadString(header, "id");
+            if (oldId != expectedId) throw new InvalidDataException("会话头与工作区索引不匹配：" + expectedId);
             if (!string.IsNullOrEmpty(newId)) header["id"] = newId;
             header["cwd"] = newCwd;
             if (!string.IsNullOrEmpty(newId))
@@ -584,17 +584,17 @@ namespace WpfShell
                         JsonObject data = evt["data"] as JsonObject;
                         if (data != null) data["sessionId"] = newId;
                     }
-                    if (!string.IsNullOrEmpty(oldId)) RewriteSessionId(evt, oldId, newId);
+                    RewriteSessionId(evt, oldId, newId);
                 }
             }
             SessionRepairService.WriteEventsForEdit(destLog, events);
-            if (!string.IsNullOrEmpty(newId)) VerifyCopiedSession(destLog, newId);
+            VerifyCopiedSession(destLog, newId ?? expectedId);
         }
 
         private static void VerifyCopiedSession(string path, string expectedId)
         {
             List<JsonObject> events = SessionRepairService.ReadEventsForEdit(path);
-            if (events.Count == 0 || ReadString(events[0], "id") != expectedId)
+            if (events.Count == 0 || ReadString(events[0], "type") != "session" || ReadString(events[0], "id") != expectedId)
                 throw new InvalidDataException("复制后的会话头校验失败。");
             foreach (JsonObject evt in events)
             {

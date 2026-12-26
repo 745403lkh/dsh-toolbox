@@ -140,5 +140,35 @@ static class SessionChecks
         check(editor.ListWorkspaces().Single().Path == target && File.Exists(log) &&
             SessionRepairService.ReadEventsForEdit(movedLog)[0]["cwd"].GetValue<string>() == target,
             "retry migrates v2 path, preserves original log and updates compressed header");
+
+        string dest = Dir("other-project");
+        string v3 = JsonSerializer.Serialize(new {
+            unit = new { name = "workspace", version = 3 },
+            tables = new {
+                workspaces = new {
+                    a = new { defaultEnvironmentId = "one", sessionIds = new[] { "s" } },
+                    b = new { defaultEnvironmentId = "two", sessionIds = Array.Empty<string>() }
+                },
+                environments = new {
+                    one = new { resources = new[] { new { kind = "dir", path = target } } },
+                    two = new { resources = new[] { new { kind = "dir", path = dest } } }
+                }
+            }
+        });
+        File.WriteAllText(editor.WorkspaceJsonPath, v3);
+        var valid = File.ReadAllBytes(movedLog);
+        File.Delete(movedLog);
+        SessionRepairService.WriteEventsForEdit(movedLog, [new JsonObject { ["type"] = "session", ["id"] = "unrelated" }]);
+        check(Refused(() => editor.CopySession("a", "b", "s")) && File.ReadAllText(editor.WorkspaceJsonPath) == v3,
+            "copy refuses to relabel another session's log");
+        bool rejected = Refused(() => editor.MoveSession("a", "b", "s"));
+        check(rejected && File.ReadAllText(editor.WorkspaceJsonPath) == v3 && File.Exists(movedLog) &&
+            !Directory.EnumerateFileSystemEntries(Store(dest)).Any(), "move refuses a mismatched log without publishing data");
+        if (!rejected) return;
+        File.WriteAllBytes(movedLog, valid);
+        editor.MoveSession("a", "b", "s");
+        check(editor.ListWorkspaces().Single(w => w.Id == "b").SessionCount == 1 && !File.Exists(movedLog) &&
+            SessionRepairService.ReadEventsForEdit(Path.Combine(Store(dest), "s", Log))[0]["cwd"].GetValue<string>() == dest,
+            "valid v3 move updates the destination log and workspace index together");
     }
 }
