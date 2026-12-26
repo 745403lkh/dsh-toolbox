@@ -44,12 +44,24 @@ namespace WpfShell
             commands.Add((L.IsEnglish ? "Network settings" : "网络设置", "network proxy .env 代理 接口", () => NetworkOptions.ShowEditor(this)));
             var dialog = new Window { Owner = this, Title = S("QuickSearch"), Width = 480, Height = 420,
                 ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background };
+            Theme.StyleDialog(dialog);
             var panel = new DockPanel { Margin = new Thickness(16) };
+            var guide = new TextBlock { Text = L.IsEnglish ? "↑ ↓  Navigate      Enter  Open      Esc  Close" : "↑ ↓  选择功能      Enter  打开      Esc  关闭",
+                FontSize = 12, Margin = new Thickness(0,12,0,0) };
+            guide.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            DockPanel.SetDock(guide, Dock.Bottom);
+            panel.Children.Add(guide);
             var query = new TextBox { FontSize = 16, Padding = new Thickness(10), Margin = new Thickness(0,0,0,10) };
             DockPanel.SetDock(query, Dock.Top);
             panel.Children.Add(query);
             var results = new ListBox { FontSize = 15, Padding = new Thickness(4) };
-            panel.Children.Add(results);
+            var listArea = new Grid();
+            listArea.Children.Add(results);
+            var empty = new TextBlock { Text = L.IsEnglish ? "No matches. Try another keyword." : "没有匹配的功能，换个关键词试试。",
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            empty.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            listArea.Children.Add(empty);
+            panel.Children.Add(listArea);
             dialog.Content = panel;
             var matches = commands.ToArray();
             void Filter()
@@ -58,6 +70,7 @@ namespace WpfShell
                 matches = commands.Where(c => words.All(word =>
                     (c.Label + " " + c.Keywords).Contains(word, StringComparison.OrdinalIgnoreCase))).ToArray();
                 results.ItemsSource = matches.Select(x => x.Label).ToArray();
+                empty.Visibility = matches.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
                 results.SelectedIndex = matches.Length == 0 ? -1 : 0;
                 dialog.Title = matches.Length == 0 ? (L.IsEnglish ? "No matches" : "没有匹配的功能") : S("QuickSearch");
             }

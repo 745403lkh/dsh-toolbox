@@ -92,6 +92,7 @@ namespace WpfShell
             palette["CardSymbolEdge"] = new Thickness(0,0,mc ? 1 : 0,0);
             palette["StandardVisibility"] = mc || whale ? Visibility.Collapsed : Visibility.Visible;
             palette["IconVisibility"] = dark || selected == ThemeKind.Classic ? Visibility.Collapsed : Visibility.Visible;
+            palette["CheckRadius"] = new CornerRadius(mc ? 0 : 4);
             palette["FieldRadius"] = new CornerRadius(mc ? 0 : 6);
             palette["RowSelection"] = dark ? palette["SelectionBrush"] : new SolidColorBrush(
                 mc ? Color.FromRgb(221, 238, 206) : Color.FromRgb(226, 241, 255));

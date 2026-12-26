@@ -91,6 +91,7 @@ namespace WpfShell
             string home = DshEnvironment.HomeDir;
             var dialog = new Window { Owner = owner, Title = T("DSH 网络设置", "DSH network settings"), Width = 550,
                 SizeToContent = SizeToContent.Height, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            Theme.StyleDialog(dialog);
             var panel = new StackPanel { Margin = new Thickness(18) };
             dialog.Content = panel;
             panel.Children.Add(new TextBlock { Text = Path.Combine(home,".env") + "\n" +

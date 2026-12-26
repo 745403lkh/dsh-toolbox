@@ -100,6 +100,7 @@ namespace WpfShell
             var panel = new StackPanel { Margin = new Thickness(20) };
             var dialog = new Window { Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 Width = 540, SizeToContent = SizeToContent.Height, Content = panel, Title = T("定时配置快照", "Scheduled config snapshots") };
+            Theme.StyleDialog(dialog);
             panel.Children.Add(new TextBlock { Text = T("工具箱运行时每 5 分钟检查一次。DSH 退出后才执行。只清理本计划在所选位置创建的快照，至少保留最新一份。", "Checks every five minutes while the toolbox runs. Waits for DSH to close. Retention applies only to scheduled snapshots here. The newest is kept."), TextWrapping = TextWrapping.Wrap });
             panel.Children.Add(new TextBlock { Text = T("保存后使用此配置（替换原计划）", "Saving replaces the schedule with this profile") + "\n" + profile, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,10,0,6) });
             var folder = new Button { Content = s.Folder, Padding = new Thickness(6), ToolTip = T("选择存储目录", "Choose destination") };
