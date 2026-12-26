@@ -1765,8 +1765,16 @@ namespace DshExternalTools
         public static List<string> ReadTail(string path, int count)
         {
             Queue<string> lines = new Queue<string>();
-            using (StreamReader reader = new StreamReader(path, Encoding.UTF8, true))
+            if (count <= 0) return new List<string>();
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (StreamReader reader = new StreamReader(stream, Encoding.UTF8, true))
             {
+                const int window = 2 * 1024 * 1024;
+                if (stream.Length > window)
+                {
+                    stream.Seek(-window, SeekOrigin.End);
+                    reader.ReadLine();
+                }
                 string line;
                 while ((line = reader.ReadLine()) != null)
                 {

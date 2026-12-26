@@ -466,16 +466,6 @@ namespace DshExternalTools
 
         internal ManifestStore Store { get { return store; } }
         internal ProfileSnapshot Snapshot { get { return snapshot; } }
-        private bool forceWriteOverride;
-
-        internal bool ForceWrite { get { return forceWriteOverride || (forceCheck != null && forceCheck.Checked); } }
-
-        internal void SetForceWrite(bool value)
-        {
-            forceWriteOverride = value;
-            if (forceCheck != null) forceCheck.Checked = value;
-        }
-
         internal void LoadState()
         {
             try
@@ -607,23 +597,21 @@ namespace DshExternalTools
 
         internal bool AllowWrite()
         {
-            if (ManifestStore.DshProcessCount() == 0) return true;
-            if (!ForceWrite)
-            {
-                MessageBox.Show(this,
-                    L.IsEnglish
-                        ? "DSH is running. Completely exit DeepSeek Harness first,\nor tick \"Force write\" in the header."
-                        : "DSH 正在运行。请先完全退出 DeepSeek Harness，\n或在顶部勾选“DSH 运行时强制写入”。",
-                    L.T("DSH 正在运行"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
-            }
-            return MessageBox.Show(this,
-                L.IsEnglish
-                    ? "DSH is still running; a forced write may be overwritten by the running instance.\nContinue?"
-                    : "DSH 仍在运行，强制写入可能被运行中的实例覆盖。\n确定继续？",
-                L.T("强制写入"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+            bool force;
+            return AllowWrite(out force);
         }
 
+        private bool AllowWrite(out bool force)
+        {
+            force = false;
+            if (ManifestStore.DshProcessCount() == 0) return true;
+            force = MessageBox.Show(this,
+                L.IsEnglish
+                    ? "DSH is running. Changes may be overwritten or lost. Close DSH first if possible. Force this operation only?"
+                    : "DSH 正在运行，修改可能被覆盖或丢失。建议退出 DSH 后重试。仅本次强制写入？",
+                L.T("强制写入"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            return force;
+        }
         internal void SetBundle(string name, bool enabled)
         {
             BundleInfo bundle = FindBundle(name);
@@ -651,10 +639,10 @@ namespace DshExternalTools
             {
                 return;
             }
-            if (!AllowWrite()) return;
+            bool forceSetEnabled; if (!AllowWrite(out forceSetEnabled)) return;
             try
             {
-                bool changed = store.SetEnabled(name, enabled, ForceWrite);
+                bool changed = store.SetEnabled(name, enabled, forceSetEnabled);
                 RefreshState();
                 if (changed)
                 {
@@ -684,10 +672,10 @@ namespace DshExternalTools
             {
                 return;
             }
-            if (!AllowWrite()) return;
+            bool forceRestoreBackup; if (!AllowWrite(out forceRestoreBackup)) return;
             try
             {
-                store.RestoreBackup(backup.Path, ForceWrite);
+                store.RestoreBackup(backup.Path, forceRestoreBackup);
                 RefreshState();
                 MessageBox.Show(this, "已恢复备份。请重启 DSH 验证。", "完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -728,10 +716,10 @@ namespace DshExternalTools
                 {
                     return;
                 }
-                if (!AllowWrite()) return;
+                bool forceExitSafeMode; if (!AllowWrite(out forceExitSafeMode)) return;
                 try
                 {
-                    string message = store.ExitSafeMode(ForceWrite);
+                    string message = store.ExitSafeMode(forceExitSafeMode);
                     RefreshState();
                     MessageBox.Show(this, message, "已退出安全模式", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     if (startAfter) StartDsh();
@@ -749,10 +737,10 @@ namespace DshExternalTools
             {
                 return;
             }
-            if (!AllowWrite()) return;
+            bool forceEnterSafeMode; if (!AllowWrite(out forceEnterSafeMode)) return;
             try
             {
-                string message = store.EnterSafeMode(ForceWrite);
+                string message = store.EnterSafeMode(forceEnterSafeMode);
                 RefreshState();
                 MessageBox.Show(this, message + "\n\n现在可以启动 DSH 验证。", "已进入安全模式", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 if (startAfter) StartDsh();

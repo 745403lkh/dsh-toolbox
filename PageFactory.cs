@@ -875,11 +875,18 @@ namespace WpfShell
             List<LogFinding> results = new List<LogFinding>();
             List<string> paths = ManifestStore.FindLogFiles(controller.Store == null ? null : controller.Store.ProfileDir) ?? new List<string>();
             foreach (string path in paths) files.Items.Add(path);
-            files.SelectionChanged += delegate
+            int request = 0;
+            files.SelectionChanged += async delegate
             {
-                if (files.SelectedItem == null) return;
-                try { content.Text = File.ReadAllText((string)files.SelectedItem); }
-                catch (Exception error) { content.Text = error.Message; }
+                int current = ++request;
+                if (files.SelectedItem is not string path) return;
+                content.Text = T("读取中…", "Loading…");
+                try
+                {
+                    string preview = await Task.Run(() => string.Join(Environment.NewLine, ManifestStore.ReadTail(path, 2000)));
+                    if (current == request) { content.Text = preview; content.ScrollToEnd(); }
+                }
+                catch (Exception error) { if (current == request) content.Text = error.Message; }
             };
 
             WrapPanel toolbar = new WrapPanel { Orientation = Orientation.Horizontal };
@@ -891,18 +898,22 @@ namespace WpfShell
             }
             toolbar.Children.Add(files);
             toolbar.Children.Add(Btn(T("刷新", "Refresh"), delegate { refresh(); }));
-            toolbar.Children.Add(Btn(T("分析", "Analyze"), delegate
+            toolbar.Children.Add(Btn(T("分析", "Analyze"), async delegate
             {
-                results = LogAnalyzer.Analyze(paths);
+                toolbar.IsEnabled = false;
+                try { results = await Task.Run(() => LogAnalyzer.Analyze(paths)); }
+                catch (Exception ex) { MessageBox.Show(ex.Message); return; }
+                finally { toolbar.IsEnabled = true; }
                 List<string> labels = new List<string>();
                 foreach (LogFinding finding in results)
                     labels.Add("[" + finding.Severity + "] " + L.T(finding.Title) + " ×" + finding.Count);
                 findings.ItemsSource = labels;
                 if (labels.Count == 0) findings.ItemsSource = new[] { T("没有匹配到常见错误。", "No common errors matched.") };
             }, true));
-            toolbar.Children.Add(Btn(T("复制日志", "Copy log"), delegate { if (!string.IsNullOrEmpty(content.Text)) Clipboard.SetText(content.Text); }));
+            toolbar.Children.Add(Btn(T("复制预览", "Copy preview"), delegate { if (!string.IsNullOrEmpty(content.Text)) Clipboard.SetText(content.Text); }));
             toolbar.Children.Add(Btn(T("打开日志目录", "Open log folder"), delegate { controller.OpenLogFolder(files.SelectedItem as string); }));
             page.Children.Add(toolbar);
+            page.Children.Add(Hint(T("预览文件末尾 2 MiB 内的最近 2000 行。", "Preview shows up to 2,000 lines from the last 2 MiB.")));
             page.Children.Add(Card(content));
             page.Children.Add(Heading(T("分析", "Analysis"), 13));
             page.Children.Add(Card(findings));

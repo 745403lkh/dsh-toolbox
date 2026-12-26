@@ -75,7 +75,6 @@
                 </Button>
 
                 <Border Height="1" Background="{DynamicResource LineBrush}" Margin="6,8,6,6" />
-                <CheckBox x:Name="ForceWriteCheck" Foreground="{DynamicResource NavInk}" Content="{DynamicResource ForceWrite}" FontSize="10" Margin="8,0,0,6" Checked="ForceWrite_Changed" Unchecked="ForceWrite_Changed" />
                 <Button Height="30" Margin="0,0,0,3" Click="Settings_Click" AutomationProperties.Name="{DynamicResource SettingsLabel}">
                     <StackPanel Orientation="Horizontal">
                         <Image Visibility="{DynamicResource IconVisibility}" Source="{DynamicResource Icon.settings}" Width="20" Height="20" Margin="0,0,6,0"/>

@@ -89,11 +89,6 @@ namespace WpfShell
             }
         }
 
-        private void ForceWrite_Changed(object sender, RoutedEventArgs e)
-        {
-            controller.SetForceWrite(ForceWriteCheck.IsChecked == true);
-        }
-
         private void SetActive(string id)
         {
             activeId = id;

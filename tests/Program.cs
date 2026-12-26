@@ -21,6 +21,10 @@ static void Reject(Action action, string name)
 
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+string largeLog = Path.Combine(root, "large.log");
+File.WriteAllText(largeLog, new string('x', 3 * 1024 * 1024) + "\n一\n二\n三");
+using (File.Open(largeLog, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+    Check(ManifestStore.ReadTail(largeLog, 2).SequenceEqual(new[] {"二","三"}), "live log bounded UTF8 tail");
 var editor = new SessionEditorService(Dir("editor"), Dir("rename-backups"));
 Dir("editor/storages");
 var renameIndex = """{"tables":{"workspaces":{"a":{"title":"Old","defaultEnvironmentId":"env","sessionIds":["s"]}},"environments":{"env":{"resources":[{"kind":"dir","path":"C:/missing"}]}}}}""";
