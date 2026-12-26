@@ -113,6 +113,8 @@ Reject(()=>editor.DuplicateWorkspace("a","copy",duplicateProject,null),"refuse e
 Directory.CreateDirectory(Path.Combine(newStore,"s","assets","sub"));
 File.WriteAllText(Path.Combine(newStore,"s","assets","sub","nested.txt"),"attachment");
 editor.MoveSession("a",duplicateResult.NewWorkspaceId,"s");
+Reject(()=>editor.MergeWorkspace(duplicateResult.NewWorkspaceId,"a",(i,n)=>throw new OperationCanceledException()),"rollback interrupted merge");
+Check(editor.ListWorkspaces().Single(w=>w.Id==duplicateResult.NewWorkspaceId).SessionCount==2 && !Directory.Exists(Path.Combine(newStore,"s")),"rollback keeps both sessions");
 editor.MoveSession(duplicateResult.NewWorkspaceId,"a","s");
 Check(File.ReadAllText(Path.Combine(newStore,"s","assets","sub","nested.txt"))=="attachment","move preserves nested attachments");
 editor.DeleteWorkspace(duplicateResult.NewWorkspaceId,null);

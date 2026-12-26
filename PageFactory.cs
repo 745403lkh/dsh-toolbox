@@ -1667,17 +1667,12 @@ namespace WpfShell
                 {
                     int ok = 0;
                     string error = null;
-                    foreach (SessionConversationInfo item in sel)
+                    try
                     {
-                        try { service.CopySession(from.Id, to.Id, item.Id); ok++; }
-                        catch (Exception ex) { error = ex.Message; }
-                        int progress = ok;
-                        string err = error;
-                        Application.Current.Dispatcher.BeginInvoke(new Action(delegate
-                        {
-                            status.Text = T("正在复制 ", "Copying ") + progress + " / " + sel.Count + "…" + (err == null ? "" : "  " + err);
-                        }));
+                        ok = service.EditSessions(from.Id, to.Id, sel.Select(item => item.Id), true,
+                            (done,total) => Application.Current.Dispatcher.BeginInvoke(new Action(() => status.Text = $"{done} / {total}"))).Count;
                     }
+                    catch (Exception ex) { error = ex.Message; }
                     string lastError = error;
                     int copied = ok;
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate
@@ -1709,17 +1704,12 @@ namespace WpfShell
                 {
                     int ok = 0;
                     string error = null;
-                    foreach (SessionConversationInfo item in sel)
+                    try
                     {
-                        try { service.MoveSession(from.Id, to.Id, item.Id); ok++; }
-                        catch (Exception ex) { error = ex.Message; }
-                        int progress = ok;
-                        string err = error;
-                        Application.Current.Dispatcher.BeginInvoke(new Action(delegate
-                        {
-                            status.Text = T("正在移动 ", "Moving ") + progress + " / " + sel.Count + "…" + (err == null ? "" : "  " + err);
-                        }));
+                        ok = service.EditSessions(from.Id, to.Id, sel.Select(item => item.Id), false,
+                            (done,total) => Application.Current.Dispatcher.BeginInvoke(new Action(() => status.Text = $"{done} / {total}"))).Count;
                     }
+                    catch (Exception ex) { error = ex.Message; }
                     string lastError = error;
                     int movedCount = ok;
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate
@@ -1750,17 +1740,12 @@ namespace WpfShell
                 {
                     int ok = 0;
                     string error = null;
-                    foreach (SessionConversationInfo item in sel)
+                    try
                     {
-                        try { service.DeleteSession(from.Id, item.Id); ok++; }
-                        catch (Exception ex) { error = ex.Message; }
-                        int progress = ok;
-                        string err = error;
-                        Application.Current.Dispatcher.BeginInvoke(new Action(delegate
-                        {
-                            status.Text = T("正在删除 ", "Deleting ") + progress + " / " + sel.Count + "…" + (err == null ? "" : "  " + err);
-                        }));
+                        ok = service.EditSessions(from.Id, null, sel.Select(item => item.Id), false,
+                            (done,total) => Application.Current.Dispatcher.BeginInvoke(new Action(() => status.Text = $"{done} / {total}"))).Count;
                     }
+                    catch (Exception ex) { error = ex.Message; }
                     string lastError = error;
                     int deleted = ok;
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate

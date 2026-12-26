@@ -199,208 +199,93 @@ namespace WpfShell
             return list;
         }
 
-        public SessionEditResult CopySession(string sourceWorkspaceId, string targetWorkspaceId, string sessionId)
+        public SessionEditResult CopySession(string from, string to, string id) => EditSessions(from, to, new[] { id }, true);
+        public SessionEditResult MoveSession(string from, string to, string id) => EditSessions(from, to, new[] { id }, false);
+        public SessionEditResult DeleteSession(string from, string id) => EditSessions(from, null, new[] { id }, false);
+        public int CopyWorkspace(string from, string to, Action<int, int> progress) => EditSessions(from, to, null, true, progress).Count;
+        public int MergeWorkspace(string from, string to, Action<int, int> progress) => EditSessions(from, to, null, false, progress).Count;
+        public int DeleteWorkspace(string from, Action<int, int> progress) => EditSessions(from, null, null, false, progress).Count;
+
+        public SessionEditResult EditSessions(string from, string to, IEnumerable<string> selection, bool copy, Action<int,int> progress = null)
         {
-            if (sourceWorkspaceId == targetWorkspaceId)
-                throw new InvalidOperationException("目标工作区不能和源工作区相同。");
-            JsonObject root = LoadIndex();
-            JsonObject workspaces = GetWorkspacesTable(root);
-            JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
-            JsonObject targetWs = RequireWorkspace(workspaces, targetWorkspaceId);
-            string sourcePath = WorkspacePath(root, sourceWs);
-            string targetPath = WorkspacePath(root, targetWs);
-            if (!ReadStringList(sourceWs["sessionIds"]).Contains(sessionId)) throw new InvalidDataException("会话不属于源工作区。");
-            string sourceDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath)), sessionId);
-            string sourceLog = Path.Combine(sourceDir, "session.v4.jsonl.zstd");
-            if (!File.Exists(sourceLog)) throw new InvalidOperationException("找不到会话日志：" + sourceLog);
-
-            string newId = "session-" + Guid.NewGuid().ToString();
-            string targetDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(targetPath)), newId);
-            if (Directory.Exists(targetDir)) throw new InvalidOperationException("目标会话已存在：" + newId);
-
-            string backupDir = BackupIndex("copy-session");
-            Directory.CreateDirectory(Path.GetDirectoryName(targetDir));
-            Directory.CreateDirectory(targetDir);
+            if (from == to || (copy && to == null)) throw new InvalidOperationException("目标工作区无效。");
+            var root = LoadIndex();
+            var table = GetWorkspacesTable(root);
+            var source = RequireWorkspace(table, from);
+            var target = to == null ? null : RequireWorkspace(table, to);
+            string folder = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, source)));
+            string path = target == null ? null : WorkspacePath(root, target);
+            var remaining = ReadStringList(source["sessionIds"]);
+            var ids = selection == null ? remaining.ToArray() : selection.Distinct().ToArray();
+            if (ids.Except(remaining).Any()) throw new InvalidDataException("会话不属于源工作区。");
+            foreach (string id in ids)
+            {
+                string dir = Path.Combine(folder, id);
+                RejectLinkedDirectory(dir);
+                if (!File.Exists(Path.Combine(dir, "session.v4.jsonl.zstd"))) throw new InvalidDataException("缺少会话日志：" + id);
+            }
+            string backup = BackupIndex(copy ? "copy-session" : target != null ? "move-session" : "remove-sessions");
+            var rollback = new Stack<Action>();
+            int done = 0;
             try
             {
-                WriteEditedLog(sourceLog, Path.Combine(targetDir, "session.v4.jsonl.zstd"), newId, targetPath);
-                CopyOtherFiles(sourceDir, targetDir);
-                List<string> targetIds = ReadStringList(targetWs["sessionIds"]);
-                targetIds.Insert(0, newId);
-                targetWs["sessionIds"] = ToStringArray(targetIds);
-                targetWs["updatedAt"] = Now();
-                SaveIndex(root);
-            }
-            catch
-            {
-                try { DeleteTree(targetDir); } catch { }
-                throw;
-            }
-            return new SessionEditResult { Count = 1, BackupDir = backupDir };
-        }
-
-        public SessionEditResult MoveSession(string sourceWorkspaceId, string targetWorkspaceId, string sessionId)
-        {
-            if (sourceWorkspaceId == targetWorkspaceId)
-                throw new InvalidOperationException("目标工作区不能和源工作区相同。");
-            JsonObject root = LoadIndex();
-            JsonObject workspaces = GetWorkspacesTable(root);
-            JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
-            JsonObject targetWs = RequireWorkspace(workspaces, targetWorkspaceId);
-            string sourcePath = WorkspacePath(root, sourceWs);
-            string targetPath = WorkspacePath(root, targetWs);
-            if (!ReadStringList(sourceWs["sessionIds"]).Contains(sessionId)) throw new InvalidDataException("会话不属于源工作区。");
-            string sourceDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath)), sessionId);
-            string sourceLog = Path.Combine(sourceDir, "session.v4.jsonl.zstd");
-            if (!File.Exists(sourceLog)) throw new InvalidOperationException("找不到会话日志：" + sourceLog);
-            string targetDir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(targetPath)), sessionId);
-            if (Directory.Exists(targetDir)) throw new InvalidOperationException("目标工作区里已经有同名会话。");
-
-            InventoryProject(sourceDir, default);
-            string backupDir = BackupIndex("move-session");
-            Directory.CreateDirectory(Path.GetDirectoryName(targetDir));
-            Directory.CreateDirectory(targetDir);
-            try
-            {
-                WriteEditedLog(sourceLog, Path.Combine(targetDir, "session.v4.jsonl.zstd"), null, targetPath);
-                CopyOtherFiles(sourceDir, targetDir);
-                List<string> sourceIds = ReadStringList(sourceWs["sessionIds"]);
-                sourceIds.RemoveAll(x => string.Equals(x, sessionId, StringComparison.Ordinal));
-                sourceWs["sessionIds"] = ToStringArray(sourceIds);
-                List<string> targetIds = ReadStringList(targetWs["sessionIds"]);
-                if (!targetIds.Contains(sessionId)) targetIds.Insert(0, sessionId);
-                targetWs["sessionIds"] = ToStringArray(targetIds);
-                sourceWs["updatedAt"] = Now();
-                targetWs["updatedAt"] = Now();
-                SaveIndex(root);
-            }
-            catch
-            {
-                try { DeleteTree(targetDir); } catch { }
-                throw;
-            }
-            try
-            {
-                DeleteTree(sourceDir);
-            }
-            catch (Exception error)
-            {
-                throw new IOException("会话已移动到目标工作区，但旧目录没删掉，可手动删除：" + sourceDir + " — " + error.Message);
-            }
-            return new SessionEditResult { Count = 1, BackupDir = backupDir };
-        }
-
-        public SessionEditResult DeleteSession(string workspaceId, string sessionId)
-        {
-            JsonObject root = LoadIndex();
-            JsonObject workspaces = GetWorkspacesTable(root);
-            JsonObject ws = RequireWorkspace(workspaces, workspaceId);
-            if (!ReadStringList(ws["sessionIds"]).Contains(sessionId)) throw new InvalidDataException("会话不属于此工作区。");
-            string dir = Path.Combine(Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, ws))), sessionId);
-            if (!Directory.Exists(dir)) throw new InvalidOperationException("找不到会话目录：" + dir);
-
-            string backupDir = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + "-delete-" + sessionId);
-            Directory.CreateDirectory(backupDir);
-            File.Copy(workspaceJsonPath, Path.Combine(backupDir, "workspace.json"), true);
-            string stash = Path.Combine(backupDir, sessionId);
-            MoveDirectory(dir, stash);
-            try
-            {
-                List<string> ids = ReadStringList(ws["sessionIds"]);
-                ids.RemoveAll(x => string.Equals(x, sessionId, StringComparison.Ordinal));
-                ws["sessionIds"] = ToStringArray(ids);
-                ws["updatedAt"] = Now();
-                JsonObject global = root["global"] as JsonObject;
-                if (global != null)
+                foreach (string id in ids)
                 {
-                    RemoveFromGlobal(global, "archivedSessionIds", sessionId);
-                    RemoveFromGlobal(global, "pinnedSessionIds", sessionId);
+                    string dir = Path.Combine(folder, id);
+                    InventoryProject(dir, default);
+                    string log = Path.Combine(dir, "session.v4.jsonl.zstd");
+                    if (target != null)
+                    {
+                        string key = copy ? "session-" + Guid.NewGuid() : id;
+                        string output = Path.Combine(sessionsRoot, EncodeWorkspacePath(path), key);
+                        string stage = output + ".tmp-" + Guid.NewGuid().ToString("N");
+                        Directory.CreateDirectory(Path.GetDirectoryName(output));
+                        RejectLinkedDirectory(Path.GetDirectoryName(output));
+                        try
+                        {
+                            Directory.CreateDirectory(stage);
+                            WriteEditedLog(log, Path.Combine(stage, "session.v4.jsonl.zstd"), copy ? key : null, path);
+                            CopyOtherFiles(dir, stage);
+                            Directory.Move(stage, output);
+                        }
+                        finally { if (Directory.Exists(stage)) DeleteTree(stage); }
+                        rollback.Push(() => DeleteTree(output));
+                        target["sessionIds"].AsArray().Insert(done, key);
+                        target["updatedAt"] = Now();
+                    }
+                    if (!copy)
+                    {
+                        string bin = target == null ? BackupIndex("delete-" + id) : backup;
+                        string stash = Path.Combine(bin, id);
+                        MoveDirectory(dir, stash);
+                        rollback.Push(() => MoveDirectory(stash, dir));
+                        remaining.Remove(id);
+                        if (target == null && root["global"] is JsonObject global)
+                        {
+                            RemoveFromGlobal(global, "archivedSessionIds", id);
+                            RemoveFromGlobal(global, "pinnedSessionIds", id);
+                        }
+                    }
+                    done++;
+                    progress?.Invoke(done, ids.Length);
+                }
+                if (!copy)
+                {
+                    source["sessionIds"] = ToStringArray(remaining);
+                    source["updatedAt"] = Now();
+                    if (selection == null) RemoveWorkspaceRecord(root, from);
                 }
                 SaveIndex(root);
             }
-            catch
+            catch (Exception failure)
             {
-                try { MoveDirectory(stash, dir); } catch { }
+                var errors = new List<Exception> { failure };
+                foreach (var undo in rollback)
+                    try { undo(); } catch (Exception error) { errors.Add(error); }
+                if (errors.Count > 1) throw new AggregateException("回滚未完成，请检查备份：" + backup, errors);
                 throw;
             }
-            return new SessionEditResult { Count = 1, BackupDir = backupDir };
-        }
-
-        /// <summary>Copies every session of a workspace into another workspace (new session ids).</summary>
-        public int CopyWorkspace(string sourceWorkspaceId, string targetWorkspaceId, Action<int, int> progress)
-        {
-            if (sourceWorkspaceId == targetWorkspaceId)
-                throw new InvalidOperationException("目标工作区不能和源工作区相同。");
-            JsonObject root = LoadIndex();
-            JsonObject workspaces = GetWorkspacesTable(root);
-            JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
-            string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, sourceWs)));
-            List<string> ids = new List<string>();
-            foreach (string id in ReadStringList(sourceWs["sessionIds"]))
-            {
-                if (File.Exists(Path.Combine(Path.Combine(sourceFold, id), "session.v4.jsonl.zstd"))) ids.Add(id);
-            }
-            int done = 0;
-            foreach (string id in ids)
-            {
-                CopySession(sourceWorkspaceId, targetWorkspaceId, id);
-                done++;
-                if (progress != null) progress(done, ids.Count);
-            }
-            return done;
-        }
-
-        /// <summary>Moves every session of the source workspace into the target, then removes the source workspace record.</summary>
-        public int MergeWorkspace(string sourceWorkspaceId, string targetWorkspaceId, Action<int, int> progress)
-        {
-            if (sourceWorkspaceId == targetWorkspaceId)
-                throw new InvalidOperationException("目标工作区不能和源工作区相同。");
-            JsonObject root = LoadIndex();
-            JsonObject workspaces = GetWorkspacesTable(root);
-            JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
-            string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, sourceWs)));
-            List<string> ids = new List<string>();
-            foreach (string id in ReadStringList(sourceWs["sessionIds"]))
-            {
-                if (File.Exists(Path.Combine(Path.Combine(sourceFold, id), "session.v4.jsonl.zstd"))) ids.Add(id);
-            }
-            int done = 0;
-            foreach (string id in ids)
-            {
-                MoveSession(sourceWorkspaceId, targetWorkspaceId, id);
-                done++;
-                if (progress != null) progress(done, ids.Count);
-            }
-            JsonObject after = LoadIndex();
-            RemoveWorkspaceRecord(after, sourceWorkspaceId);
-            SaveIndex(after);
-            return done;
-        }
-
-        /// <summary>Deletes every session of a workspace (moved to the backup folder), then removes its workspace record.</summary>
-        public int DeleteWorkspace(string workspaceId, Action<int, int> progress)
-        {
-            JsonObject root = LoadIndex();
-            JsonObject workspaces = GetWorkspacesTable(root);
-            JsonObject ws = RequireWorkspace(workspaces, workspaceId);
-            string fold = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, ws)));
-            List<string> ids = new List<string>();
-            foreach (string id in ReadStringList(ws["sessionIds"]))
-            {
-                if (Directory.Exists(Path.Combine(fold, id))) ids.Add(id);
-            }
-            int done = 0;
-            foreach (string id in ids)
-            {
-                DeleteSession(workspaceId, id);
-                done++;
-                if (progress != null) progress(done, ids.Count + 1);
-            }
-            JsonObject after = LoadIndex();
-            RemoveWorkspaceRecord(after, workspaceId);
-            SaveIndex(after);
-            if (progress != null) progress(ids.Count + 1, ids.Count + 1);
-            return done;
+            return new SessionEditResult { Count = done, BackupDir = backup };
         }
 
         private static void RemoveWorkspaceRecord(JsonObject root, string workspaceId)
@@ -558,12 +443,15 @@ namespace WpfShell
             if (progress != null) progress(Math.Max(totalFiles, 1), Math.Max(totalFiles, 1));
         }
 
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, string> originals = new();
+
         private JsonObject LoadIndex(bool forWrite = true)
         {
             if (!File.Exists(workspaceJsonPath)) throw new InvalidOperationException("找不到 " + workspaceJsonPath);
-            JsonObject root = JsonNode.Parse(File.ReadAllText(workspaceJsonPath, Encoding.UTF8)) as JsonObject;
+            string original = File.ReadAllText(workspaceJsonPath, Encoding.UTF8);
+            JsonObject root = JsonNode.Parse(original) as JsonObject;
             if (root == null) throw new InvalidDataException("workspace.json 不是 JSON 对象。");
-            if (forWrite) WorkspaceFormat.Validate(root);
+            if (forWrite) { WorkspaceFormat.Validate(root); originals.Add(root, original); }
             return root;
         }
 
@@ -605,8 +493,9 @@ namespace WpfShell
             File.WriteAllText(temp, json, new UTF8Encoding(false));
             try
             {
-                if (File.Exists(workspaceJsonPath)) File.Replace(temp, workspaceJsonPath, null, true);
-                else File.Move(temp, workspaceJsonPath);
+                if (!originals.TryGetValue(root, out string expected) || File.ReadAllText(workspaceJsonPath) != expected)
+                    throw new IOException("工作区已变化，请刷新后重试。");
+                File.Replace(temp, workspaceJsonPath, null, true);
             }
             catch
             {
@@ -748,13 +637,17 @@ namespace WpfShell
 
         private static void MoveDirectory(string source, string target)
         {
-            try
+            if (Path.Exists(target)) throw new IOException("目标已存在：" + target);
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            if (string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))
             {
                 Directory.Move(source, target);
                 return;
             }
-            catch (IOException) { }
-            CopyDirectory(source, target);
+            var before = InventoryProject(source, default);
+            CopyTree(source, target, 0, null);
+            var after = InventoryProject(target, default);
+            if (before.Count != after.Count || before.Except(after).Any()) throw new IOException("跨盘校验失败。");
             DeleteTree(source);
         }
 
