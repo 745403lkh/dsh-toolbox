@@ -223,7 +223,7 @@ namespace WpfShell
                 bool active = page == id;
                 if (button.Content is StackPanel row && row.Children[0] is Image icon)
                 {
-                    string prefix = active && Theme.Current == ThemeKind.Whale ? "Selected." : "Icon.";
+                    string prefix = active && (Theme.Current is ThemeKind.Whale or ThemeKind.Classic or ThemeKind.Dark) ? "Selected." : "Icon.";
                     icon.SetResourceReference(Image.SourceProperty, prefix + (page == "home" ? "overview" : page));
                 }
                 button.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;

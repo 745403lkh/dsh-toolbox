@@ -20,9 +20,15 @@ namespace WpfShell
                     palette["Icon." + key] = palette["TitleIcon." + key] = sprite;
                     continue;
                 }
-                ImageSource icon = selected == ThemeKind.Classic && key != "about" && key != "settings" && key != "exit" && key != "sessionedit"
-                    ? new BitmapImage(new Uri("pack://application:,,,/icons/" + key + ".png"))
-                    : Draw(key, whale: selected == ThemeKind.Whale);
+                if (selected is ThemeKind.Classic or ThemeKind.Dark)
+                {
+                    var normal = Outline(key, (Brush)palette["MutedBrush"]);
+                    palette["Icon." + key] = palette["TitleIcon." + key] = normal;
+                    palette["Selected." + key] = Outline(key, (Brush)palette["AccentInkBrush"]);
+                    continue;
+                }
+                ImageSource icon = selected == ThemeKind.MC
+                    ? PixelChat() : Draw(key, whale: selected == ThemeKind.Whale);
                 icon.Freeze();
                 palette["Icon." + key] = icon;
                 if (selected == ThemeKind.Whale)
@@ -39,6 +45,51 @@ namespace WpfShell
                     palette["TitleIcon." + key] = titleIcon;
                 }
             }
+        }
+
+        private static DrawingImage PixelChat()
+        {
+            var group = new DrawingGroup();
+            using (var dc = group.Open())
+            {
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0,0,16,16));
+                dc.DrawGeometry(Brushes.Black, null, Geometry.Parse("M1 2H15V12H9V13H7V15H4V12H1Z"));
+                dc.DrawGeometry(Brushes.Wheat, null, Geometry.Parse("M2 3H14V11H8V12H6V13H5V11H2Z"));
+                for (int x = 4; x <= 10; x += 3)
+                    dc.DrawRectangle(Brushes.SaddleBrown, null, new Rect(x,6,2,2));
+            }
+            return new DrawingImage(group);
+        }
+
+        private static DrawingImage Outline(string key, Brush ink)
+        {
+            string path = key switch
+            {
+                "overview" => "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
+                "plugin" => "M8 3V8 M16 3V8 M5 8H19V12Q19 17 14 17H10Q5 17 5 12Z M12 17V21",
+                "sessionedit" => "M5 4H19Q21 4 21 6V15Q21 17 19 17H11L6 21V17H5Q3 17 3 15V6Q3 4 5 4Z M7 9H17 M7 13H13",
+                "backup" => "M3 4H21V8H3Z M5 8V20H19V8 M9 12H15",
+                "web" => "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12 M2 12H22 M12 2Q3 12 12 22Q21 12 12 2",
+                "hud" => "M3 4H21V19H3Z M3 9H21 M7 14H12",
+                "diagnose" => "M2 12H7L10 4L14 20L17 12H22",
+                "log" => "M5 2H14L19 7V22H5Z M14 2V7H19 M9 12H15 M9 16H14",
+                "safety" => "M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6Z M8 12L11 15L16 9",
+                "repair" => "M14 14L6 22L2 18L10 10Q9 2 17 2L13 6L18 11L22 7Q22 15 14 14Z",
+                "install" => "M12 3V15 M7 10L12 15L17 10 M3 15V20H21V15",
+                "settings" => "M3 7H8 M12 7H21 M3 17H13 M17 17H21 M8 5H12V9H8Z M13 15H17V19H13Z",
+                "exit" => "M10 3H4V21H10 M10 12H22 M17 7L22 12L17 17",
+                _ => "M2 12A10 10 0 1 0 22 12A10 10 0 1 0 2 12 M12 11V17 M12 7V7.5"
+            };
+            var group = new DrawingGroup();
+            using (var dc = group.Open())
+            {
+                dc.DrawRectangle(Brushes.Transparent, null, new Rect(0,0,24,24));
+                dc.DrawGeometry(null, new Pen(ink, 1.7) { LineJoin = PenLineJoin.Round,
+                    StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, Geometry.Parse(path));
+            }
+            var image = new DrawingImage(group);
+            image.Freeze();
+            return image;
         }
 
         private static DrawingImage Draw(string key, bool onDark = false, bool whale = false)

@@ -1709,7 +1709,8 @@ namespace WpfShell
             StackPanel dock = new StackPanel { Orientation = Orientation.Horizontal };
             dock.Children.Add(tabSessions);
             dock.Children.Add(tabWorkspaces);
-            dock.Children.Add(Btn(T("会话回收站", "Deleted sessions"), delegate
+            var utilities = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            utilities.Children.Add(Btn(T("会话回收站", "Deleted sessions"), delegate
             {
                 var dialog = new Window { Title = T("会话回收站", "Deleted sessions"), Width = 620, Height = 400,
                     Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
@@ -1746,7 +1747,7 @@ namespace WpfShell
                 if (list.Items.Count == 0) { MessageBox.Show(T("没有已删除的会话。", "No deleted sessions.")); return; }
                 dialog.ShowDialog();
             }));
-            dock.Children.Add(Btn(T("操作历史", "History"), delegate
+            utilities.Children.Add(Btn(T("操作历史", "History"), delegate
             {
                 var dialog = new Window { Title = T("工作区操作历史", "Workspace history"), Width = 600, Height = 400,
                     Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
@@ -1772,12 +1773,22 @@ namespace WpfShell
             page.Children.Add(new Border { Child = dock, BorderBrush = Line, BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(0, 0, 0, 8), Margin = new Thickness(0, 0, 0, 10) });
 
             page.Children.Add(sessionEditTab == 1
-                ? BuildWorkspaceEditTab(controller, refresh, service, workspaces)
-                : BuildSessionEditTab(controller, refresh, service, workspaces));
+                ? BuildWorkspaceEditTab(controller, refresh, service, workspaces, utilities)
+                : BuildSessionEditTab(controller, refresh, service, workspaces, utilities));
             return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
-        private static FrameworkElement BuildSessionEditTab(MainForm controller, Action refresh, SessionEditorService service, List<SessionEditWorkspace> workspaces)
+        private static FrameworkElement EditorFooter(WrapPanel actions, WrapPanel utilities)
+        {
+            var footer = new DockPanel { Margin = actions.Margin };
+            actions.Margin = new Thickness(0);
+            DockPanel.SetDock(utilities, Dock.Right);
+            footer.Children.Add(utilities);
+            footer.Children.Add(actions);
+            return footer;
+        }
+
+        private static FrameworkElement BuildSessionEditTab(MainForm controller, Action refresh, SessionEditorService service, List<SessionEditWorkspace> workspaces, WrapPanel utilities)
         {
             SessionEditWorkspace initLeft = PickSessionEditWorkspace(workspaces, sessionEditSourceId) ?? workspaces[0];
             if (sessionEditSourceId != initLeft.Id) { sessionEditSelected.Clear(); sessionEditActiveSide = 0; }
@@ -1951,7 +1962,7 @@ namespace WpfShell
             actions.Children.Add(copy);
             actions.Children.Add(move);
             actions.Children.Add(delete);
-            body.Children.Add(actions);
+            body.Children.Add(EditorFooter(actions, utilities));
             TextBlock status = new TextBlock { Text = "", FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
             body.Children.Add(status);
 
@@ -2321,7 +2332,7 @@ namespace WpfShell
             return Card(body);
         }
 
-        private static FrameworkElement BuildWorkspaceEditTab(MainForm controller, Action refresh, SessionEditorService service, List<SessionEditWorkspace> workspaces)
+        private static FrameworkElement BuildWorkspaceEditTab(MainForm controller, Action refresh, SessionEditorService service, List<SessionEditWorkspace> workspaces, WrapPanel utilities)
         {
             if (PickSessionEditWorkspace(workspaces, sessionEditWsSourceId) == null) sessionEditWsSourceId = null;
             if (PickSessionEditWorkspace(workspaces, sessionEditWsTargetId) == null) sessionEditWsTargetId = null;
@@ -2344,7 +2355,7 @@ namespace WpfShell
             actions.Children.Add(copySessions);
             actions.Children.Add(deleteWs);
             actions.Children.Add(duplicate);
-            body.Children.Add(actions);
+            body.Children.Add(EditorFooter(actions, utilities));
             TextBlock status = new TextBlock { Text = "", FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap };
             body.Children.Add(status);
             body.Children.Add(new TextBlock { Text = T("工作区改变后需要重启 DSH 才会生效。复制工作区会把原目录整个复制到新目录（默认 <原目录> 副本）。", "Restart DSH after workspace changes. Copy workspace copies the whole directory to a new folder (default: <source> 副本)."), FontSize = 11, Foreground = Muted, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap });
