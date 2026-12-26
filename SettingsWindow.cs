@@ -68,6 +68,9 @@ namespace WpfShell
             var live = new Button { Content = L.IsEnglish ? "DSH live settings · Models, permissions, MCP" : "DSH 在线设置 · 模型、权限与 MCP", Height = 34, Margin = new Thickness(0,0,0,12) };
             live.Click += delegate { new LiveSettingsWindow { Owner = this }.ShowDialog(); };
             root.Children.Add(live);
+            var network = new Button { Content = L.IsEnglish ? "Network · Proxies and endpoints" : "网络设置 · 代理与接口地址", Height = 32, Margin = new Thickness(0,0,0,10) };
+            network.Click += delegate { NetworkOptions.ShowEditor(this); };
+            root.Children.Add(network);
 
             root.Children.Add(Label((L.IsEnglish ? "Notifications" : "通知")));
             notifyBox = new CheckBox

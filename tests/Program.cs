@@ -22,6 +22,18 @@ static void Reject(Action action, string name)
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
 string largeLog = Path.Combine(root, "large.log");
+string networkHome = Dir("network");
+string envPath = Path.Combine(networkHome,".env");
+string sampleEnv = "OTHER='hidden'\r\nHTTP_PROXY=http://localhost:8000 # keep\r\n";
+File.WriteAllText(envPath,sampleEnv);
+var netConfig = new NetworkOptions(networkHome);
+Reject(()=>netConfig.Write("HTTP_PROXY","http://user:password@localhost"),"reject credentials in routing URL");
+Reject(()=>netConfig.Write("HTTP_PROXY","http://localhost\nOTHER=bad"),"no extra environment lines");
+netConfig.Write("HTTP_PROXY","http://localhost:8080");
+Check(File.ReadAllText(envPath)==sampleEnv.Replace(":8000",":8080") && File.ReadAllText(envPath+".toolbox-backup")==sampleEnv,"preserve unrelated env lines and make backup");
+Reject(()=>netConfig.Write("HTTP_PROXY",""),"reject stale network edit");
+new NetworkOptions(networkHome).Write("HTTP_PROXY","");
+Check(new NetworkOptions(networkHome).Read("HTTP_PROXY")=="" && File.ReadAllText(envPath).Contains("OTHER='hidden'"),"remove only selected setting");
 var replies = new ReplyHistory();
 replies.Record("a","first");
 replies.Record("a","second");

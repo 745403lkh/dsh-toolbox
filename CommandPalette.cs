@@ -41,6 +41,7 @@ namespace WpfShell
             }));
             commands.Add((S("SettingsLabel"), "theme language 主题 语言 设置 通知 notifications", () => Settings_Click(this, new RoutedEventArgs())));
             commands.Add((L.IsEnglish ? "DSH live settings" : "DSH 在线设置", "model api mcp permission 模型 接口 权限 超时", () => new LiveSettingsWindow { Owner = this }.ShowDialog()));
+            commands.Add((L.IsEnglish ? "Network settings" : "网络设置", "network proxy .env 代理 接口", () => NetworkOptions.ShowEditor(this)));
             var dialog = new Window { Owner = this, Title = S("QuickSearch"), Width = 480, Height = 420,
                 ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = Background };
             var panel = new DockPanel { Margin = new Thickness(16) };
