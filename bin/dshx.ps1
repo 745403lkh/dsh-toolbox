@@ -13,7 +13,14 @@
 
 $ErrorActionPreference = 'Stop'
 
-$script:DshxVersion = '1.0.0'
+$script:DshxVersion = '1.5.2' # Standalone copy without the repository manifest.
+$toolManifest = Join-Path $PSScriptRoot '..\package.json'
+if (Test-Path -LiteralPath $toolManifest -PathType Leaf) {
+  try {
+    $tool = [IO.File]::ReadAllText($toolManifest) | ConvertFrom-Json
+    if ($tool.name -ceq 'dsh-external-tools' -and $tool.version) { $script:DshxVersion = $tool.version }
+  } catch { } # A broken toolbox manifest must not prevent recovery.
+}
 $script:DefaultBundle = 'dsh-external-tools'
 $script:BackupKeep = 10
 $script:ProtectedBundles = @(
@@ -27,6 +34,7 @@ $script:ProtectedBundles = @(
 )
 
 function Write-DshxError([string]$Message) {
+  if ($script:asJson) { Write-JsonResult ([PSCustomObject]@{ ok = $false; error = $Message }); return }
   Write-Host "[dshx] $Message" -ForegroundColor Red
 }
 
@@ -77,7 +85,7 @@ function Read-ProfileManifest([string]$ProfileDir) {
   if ($null -eq $doc -or $doc -isnot [System.Management.Automation.PSCustomObject]) {
     throw "profile 配置不是 JSON 对象：$path"
   }
-  return [PSCustomObject]@{ Path = $path; doc = $doc }
+  return [PSCustomObject]@{ Path = $path; doc = $doc; Original = $raw }
 }
 
 function Get-SelectedBundles($doc) {
@@ -124,37 +132,69 @@ function Get-DshProcesses {
   }
 }
 
-function Backup-Manifest([string]$ProfileDir, [string]$ManifestPath) {
+function Assert-NotLink([string]$Path) {
+  try {
+    if ([IO.File]::GetAttributes($Path) -band [IO.FileAttributes]::ReparsePoint) {
+      throw "不允许链接或目录联接：$Path"
+    }
+  } catch [IO.FileNotFoundException], [IO.DirectoryNotFoundException] { }
+}
+
+function Assert-BackupDirectory([string]$ProfileDir) {
+  $tools = Join-Path $ProfileDir '.dsh-external-tools'
+  Assert-NotLink $tools
+  Assert-NotLink (Join-Path $tools 'backups')
+}
+
+function Assert-ManifestUnchanged([string]$Path, [string]$Original) {
+  Assert-NotLink $Path
+  if (![string]::Equals([IO.File]::ReadAllText($Path), $Original, [StringComparison]::Ordinal)) {
+    throw "配置已被修改，请重新检查：$Path"
+  }
+}
+
+function Backup-Manifest([string]$ProfileDir, [string]$ManifestPath, [string]$Original) {
+  Assert-BackupDirectory $ProfileDir
+  Assert-ManifestUnchanged $ManifestPath $Original
   $dir = Join-Path (Join-Path $ProfileDir '.dsh-external-tools') 'backups'
   New-Item -ItemType Directory -Force -Path $dir | Out-Null
   $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
   $target = Join-Path $dir ("package.backup-{0}-{1}.json" -f $stamp, [Guid]::NewGuid().ToString("N"))
   [IO.File]::Copy($ManifestPath, $target, $false)
-  $files = @(Get-ChildItem -LiteralPath $dir -Filter 'package.backup-*.json' -File | Where-Object { $_.FullName -ne $target } | Sort-Object CreationTimeUtc)
+  $files = @(Get-ChildItem -LiteralPath $dir -Filter 'package.backup-*.json' -File | Where-Object { $_.FullName -ne $target -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Sort-Object CreationTimeUtc)
   if ($files.Count -ge $script:BackupKeep) {
     $files | Select-Object -First ($files.Count + 1 - $script:BackupKeep) | Remove-Item -Force -ErrorAction SilentlyContinue
   }
   return $target
 }
 
-function Write-ProfileManifest([string]$ManifestPath, $doc) {
-  $json = (ConvertTo-Json -InputObject $doc -Depth 100) + [Environment]::NewLine
+function Write-ProfileManifest([string]$ManifestPath, $doc, [string]$Original) {
+  $expected = ConvertTo-Json -InputObject @($doc.dsh.profile.bundles) -Compress
+  if ('System.Text.Json.Nodes.JsonNode' -as [type]) {
+    # PowerShell may coerce unrelated ISO strings to DateTime. Only replace the array.
+    $node = [System.Text.Json.Nodes.JsonNode]::Parse($Original)
+    $node['dsh']['profile']['bundles'] = [System.Text.Json.Nodes.JsonNode]::Parse($expected)
+    $options = [System.Text.Json.JsonSerializerOptions]::new()
+    $options.WriteIndented = $true
+    $json = $node.ToJsonString($options) + [Environment]::NewLine
+  } else {
+    $json = (ConvertTo-Json -InputObject $doc -Depth 100 -WarningAction Stop) + [Environment]::NewLine
+  }
   $temporary = "$ManifestPath.$([Guid]::NewGuid().ToString('N')).tmp"
   $previous = "$temporary.previous"
   try {
     [IO.File]::WriteAllText($temporary, $json, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
-    $expected = ConvertTo-Json -InputObject @($doc.dsh.profile.bundles) -Compress
     $candidate = [IO.File]::ReadAllText($temporary) | ConvertFrom-Json
     if ($candidate.dsh.profile.bundles -isnot [array] -or
         (ConvertTo-Json -InputObject $candidate.dsh.profile.bundles -Compress) -cne $expected) {
       throw '临时配置校验失败'
     }
+    Assert-ManifestUnchanged $ManifestPath $Original
     [IO.File]::Replace($temporary, $ManifestPath, $previous)
-    try {
-      if ([IO.File]::ReadAllText($ManifestPath) -cne $json) { throw '写入校验失败' }
-    } catch {
-      [IO.File]::Replace($previous, $ManifestPath, $temporary)
-      throw
+    # Do not roll back over a concurrent writer. Preserve both files for recovery.
+    if (![string]::Equals([IO.File]::ReadAllText($previous), $Original, [StringComparison]::Ordinal) -or
+        ![string]::Equals([IO.File]::ReadAllText($ManifestPath), $json, [StringComparison]::Ordinal)) {
+      throw "写入期间配置发生变化，已保留替换前的文件：$previous"
     }
     [IO.File]::Delete($previous)
   } finally {
@@ -183,6 +223,8 @@ function Set-SelectedBundles($doc, $Bundles) {
 function Add-OperationLog([string]$ProfileDir, [string]$Line) {
   try {
     $dir = Join-Path $ProfileDir '.dsh-external-tools'
+    Assert-NotLink $dir
+    Assert-NotLink (Join-Path $dir 'operations.log')
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
     $utf8 = New-Object System.Text.UTF8Encoding -ArgumentList $false
@@ -291,6 +333,9 @@ function Set-PluginState([string]$ProfileArg, [string]$Bundle, [bool]$Enabled, [
   $profileDir = Resolve-ProfileDir $ProfileArg
   $manifest = Read-ProfileManifest $profileDir
   $selected = @(Get-SelectedBundles $manifest.doc)
+  if ($manifest.doc.dsh.profile.bundles -isnot [array] -or $selected.Count -ne $manifest.doc.dsh.profile.bundles.Count) {
+    throw "无效的 dsh.profile.bundles 数组"
+  }
   $current = $selected -contains $Bundle
 
   if (-not $Enabled -and (Test-Protected $Bundle)) {
@@ -315,22 +360,20 @@ function Set-PluginState([string]$ProfileArg, [string]$Bundle, [bool]$Enabled, [
   $processes = Get-DshProcesses
   if ($processes.Count -gt 0 -and -not $Force) {
     Write-DshxError "DSH 正在运行（$($processes.Count) 个进程，PID $($processes[0].Id)）。"
+    if ($AsJson) { return 2 }
     Write-Host "[dshx] 运行中直接改配置可能被运行中的实例覆盖。" -ForegroundColor Yellow
     Write-Host "[dshx] 请先完全退出 DeepSeek Harness，或加 --force 强制继续。" -ForegroundColor Yellow
     Write-Host "[dshx] 未修改任何文件。" -ForegroundColor DarkGray
     return 2
   }
-  if ($processes.Count -gt 0 -and $Force) {
+  if ($processes.Count -gt 0 -and $Force -and -not $AsJson) {
     Write-Host "[dshx] 警告：DSH 仍在运行；按 --force 继续写入。重启 DSH 后才会生效。" -ForegroundColor Yellow
   }
 
-  if ($manifest.doc.dsh.profile.bundles -isnot [array] -or $selected.Count -ne $manifest.doc.dsh.profile.bundles.Count) {
-    throw "无效的 dsh.profile.bundles 数组"
-  }
   $next = if ($Enabled) { @($selected + $Bundle) } else { @($selected | Where-Object { $_ -ne $Bundle }) }
-  $backup = Backup-Manifest $profileDir $manifest.Path
+  $backup = Backup-Manifest $profileDir $manifest.Path $manifest.Original
   Set-SelectedBundles $manifest.doc $next
-  Write-ProfileManifest $manifest.Path $manifest.doc
+  Write-ProfileManifest $manifest.Path $manifest.doc $manifest.Original
 
   $check = Read-ProfileManifest $profileDir
   $checkSelected = @(Get-SelectedBundles $check.doc)
@@ -391,11 +434,11 @@ function Show-Where([string]$ProfileArg, [bool]$AsJson) {
 
 function Show-Backups([string]$ProfileArg, [bool]$AsJson) {
   $profileDir = Resolve-ProfileDir $ProfileArg
-  $manifest = Read-ProfileManifest $profileDir
+  Assert-BackupDirectory $profileDir
   $dir = Join-Path (Join-Path $profileDir '.dsh-external-tools') 'backups'
   $files = @()
   if (Test-Path -LiteralPath $dir -PathType Container) {
-    $files = @(Get-ChildItem -LiteralPath $dir -Filter 'package.backup-*.json' | Sort-Object LastWriteTime -Descending)
+    $files = @(Get-ChildItem -LiteralPath $dir -Filter 'package.backup-*.json' -File | Where-Object { !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } | Sort-Object LastWriteTime -Descending)
   }
   $rows = foreach ($file in $files) {
     [PSCustomObject]@{
@@ -411,8 +454,9 @@ function Show-Backups([string]$ProfileArg, [bool]$AsJson) {
     Write-JsonResult ([PSCustomObject]@{
       ok = $true
       profileDir = $profileDir
-      manifestPath = $manifest.Path
-      backupsir = $dir
+      manifestPath = Join-Path $profileDir 'package.json'
+      backupDir = $dir
+      backupsir = $dir # Older clients used this spelling.
       backups = $rows
     })
     return 0
@@ -460,7 +504,7 @@ $action = 'status'
 $bundle = $script:DefaultBundle
 $profileArg = $null
 $force = $false
-$asJson = $false
+$asJson = ($rawArgs -contains '--json' -or $rawArgs -contains '-Json' -or $rawArgs -contains '-j')
 $help = $false
 $seenAction = $false
 $seenBundle = $false
@@ -471,12 +515,12 @@ for ($index = 0; $index -lt $rawArgs.Count; $index++) {
     $index++
     if ($index -ge $rawArgs.Count) { Write-DshxError '--profile 需要一个目录或 profile 名称'; exit 1 }
     $profileArg = [string]$rawArgs[$index]
-    if ([string]::IsNullOrWhiteSpace($profileArg) -or $profileArg.StartsWith('--')) { throw '无效的 --profile 参数' }
+    if ([string]::IsNullOrWhiteSpace($profileArg) -or $profileArg.StartsWith('--')) { Write-DshxError '无效的 --profile 参数'; exit 1 }
     continue
   }
   if ($value -like '--profile=*') {
     $profileArg = $value.Substring(10)
-    if ([string]::IsNullOrWhiteSpace($profileArg) -or $profileArg.StartsWith('--')) { throw '无效的 --profile 参数' }
+    if ([string]::IsNullOrWhiteSpace($profileArg) -or $profileArg.StartsWith('--')) { Write-DshxError '无效的 --profile 参数'; exit 1 }
     continue
   }
   if ($value -eq '--force' -or $value -eq '-Force' -or $value -eq '-f') { $force = $true; continue }
