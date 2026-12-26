@@ -31,7 +31,7 @@ namespace WpfShell
             HudPrefs prefs = HudPrefs.Load();
 
             StackPanel root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
-            root.Children.Add(Theme.DialogTitle(L.IsEnglish ? "Settings" : "设置", "settings"));
+            var heading = Theme.DialogTitle(L.IsEnglish ? "Settings" : "设置", "settings");
             root.Children.Add(Hint(new TextBlock
             {
                 Text = (L.IsEnglish ? "Changes are saved locally. Use HUD settings for appearance and shortcuts." : "修改自动保存在本机。悬浮窗外观和快捷键可在侧栏「悬浮窗设置」中调整。"),
@@ -223,14 +223,23 @@ namespace WpfShell
             shell.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
             shell.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             DockPanel.SetDock(categories, Dock.Left);
+            var close = Theme.FramelessClose(this);
+            var handle = new DockPanel { Background = Brushes.Transparent, Margin = new Thickness(16,12,12,0) };
+            heading.IsHitTestVisible = false;
+            DockPanel.SetDock(close, Dock.Right);
+            handle.Children.Add(close);
+            handle.Children.Add(heading);
+            handle.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == handle) DragMove(); };
+            DockPanel.SetDock(handle, Dock.Top);
+            shell.Children.Add(handle);
             shell.Children.Add(categories);
             var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
             shell.Children.Add(scroll);
-            var starts = new[] { 2, hostStart, notifyStart, languageStart, root.Children.Count };
+            var starts = new[] { 1, hostStart, notifyStart, languageStart, root.Children.Count };
             categories.SelectionChanged += delegate {
                 int index = categories.SelectedIndex;
                 if (index < 0) return;
-                for (int i = 2; i < root.Children.Count; i++)
+                for (int i = 1; i < root.Children.Count; i++)
                     root.Children[i].Visibility = i >= starts[index] && i < starts[index + 1] ? Visibility.Visible : Visibility.Collapsed;
                 scroll.ScrollToTop();
                 Motion.Enter(body);

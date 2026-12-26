@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Shell;
 
 namespace WpfShell
 {
@@ -131,6 +132,30 @@ namespace WpfShell
             stack.Children.Add(panel);
             stack.Children.Add(rule);
             return stack;
+        }
+
+        internal static Button FramelessClose(Window window)
+        {
+            window.WindowStyle = WindowStyle.None;
+            WindowChrome.SetWindowChrome(window, new WindowChrome
+            {
+                CaptionHeight = 11, ResizeBorderThickness = new Thickness(5),
+                GlassFrameThickness = new Thickness(0), CornerRadius = new CornerRadius(0),
+                UseAeroCaptionButtons = false
+            });
+            var label = DshExternalTools.L.IsEnglish ? "Close" : "关闭";
+            var close = new Button { Content = "×", ToolTip = label + " (Esc)",
+                Width = 34, Height = 32, MinWidth = 0, Padding = new Thickness(0),
+                FontSize = 19, HorizontalAlignment = HorizontalAlignment.Right };
+            System.Windows.Automation.AutomationProperties.SetName(close, label);
+            close.Click += delegate { window.Close(); };
+            window.KeyDown += (_, e) =>
+            {
+                if (e.Key != System.Windows.Input.Key.Escape) return;
+                e.Handled = true;
+                window.Close();
+            };
+            return close;
         }
 
         internal static void StyleDialog(Window window)

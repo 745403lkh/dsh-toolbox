@@ -52,8 +52,15 @@ namespace WpfShell
             DockPanel.SetDock(guide, Dock.Bottom);
             panel.Children.Add(guide);
             var query = new TextBox { FontSize = 16, Padding = new Thickness(10), Margin = new Thickness(0,0,0,10) };
-            DockPanel.SetDock(query, Dock.Top);
-            panel.Children.Add(query);
+            var searchRow = new DockPanel { Background = System.Windows.Media.Brushes.Transparent };
+            var close = Theme.FramelessClose(dialog);
+            close.Margin = new Thickness(16,0,0,10);
+            DockPanel.SetDock(close, Dock.Right);
+            searchRow.Children.Add(close);
+            searchRow.Children.Add(query);
+            searchRow.MouseLeftButtonDown += (_, e) => { if (e.OriginalSource == searchRow) dialog.DragMove(); };
+            DockPanel.SetDock(searchRow, Dock.Top);
+            panel.Children.Add(searchRow);
             var results = new ListBox { FontSize = 15, Padding = new Thickness(4) };
             var listArea = new Grid();
             listArea.Children.Add(results);
@@ -77,6 +84,7 @@ namespace WpfShell
             query.TextChanged += delegate { Filter(); };
             dialog.PreviewKeyDown += (s, e) =>
             {
+                if (close.IsKeyboardFocused) return;
                 if (e.Key == Key.Escape) dialog.Close();
                 else if (e.Key == Key.Enter && results.SelectedIndex >= 0) dialog.DialogResult = true;
                 else if ((e.Key == Key.Down || e.Key == Key.Up) && matches.Length > 0)
