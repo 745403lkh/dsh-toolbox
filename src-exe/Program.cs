@@ -666,6 +666,15 @@ namespace DshExternalTools
             return doc;
         }
 
+        private static void ValidateStartupList(Dictionary<string, object> doc)
+        {
+            var dsh = AsDict(GetValue(doc, "dsh"));
+            var profile = AsDict(GetValue(dsh, "profile"));
+            var bundles = GetValue(profile, "bundles") as object[];
+            if (bundles == null || Array.Exists(bundles, item => string.IsNullOrWhiteSpace(item as string)))
+                throw new InvalidOperationException("无效的 dsh.profile.bundles 数组，未修改配置。");
+        }
+
         public List<string> GetBundles(Dictionary<string, object> doc)
         {
             List<string> result = new List<string>();
@@ -945,7 +954,9 @@ namespace DshExternalTools
                 throw new InvalidOperationException(name + " 是受保护的内置插件，不能禁用");
             }
 
-            Dictionary<string, object> doc = ReadDoc();
+            string original = ReadManifestText();
+            var doc = AsDict(Parse(original));
+            ValidateStartupList(doc);
             List<string> selected = GetBundles(doc);
             bool current = selected.Contains(name);
             if (current == enabled)
@@ -964,37 +975,10 @@ namespace DshExternalTools
             string backup = BackupManifest((enabled ? "启用插件：" : "禁用插件：") + name);
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
-            object[] raw = GetValue(profile, "bundles") as object[];
-            List<object> next = new List<object>();
-            if (raw != null)
-            {
-                next.AddRange(raw);
-            }
-            if (enabled)
-            {
-                bool exists = false;
-                foreach (object item in next)
-                {
-                    if (item is string && string.Equals((string)item, name, StringComparison.Ordinal))
-                    {
-                        exists = true;
-                        break;
-                    }
-                }
-                if (!exists)
-                {
-                    next.Add(name);
-                }
-            }
-            else
-            {
-                next.RemoveAll(delegate(object item)
-                {
-                    return item is string && string.Equals((string)item, name, StringComparison.Ordinal);
-                });
-            }
-            profile["bundles"] = next.ToArray();
-            WriteManifest(PrettyJson(doc, 0) + "\n");
+            if (enabled) selected.Add(name);
+            else selected.RemoveAll(item => item == name);
+            profile["bundles"] = selected.ToArray();
+            WriteManifest(PrettyJson(doc, 0) + "\n", original);
 
             List<string> check = GetBundles(ReadDoc());
             if (check.Contains(name) != enabled)
@@ -1003,6 +987,36 @@ namespace DshExternalTools
             }
             Log((enabled ? "enable " : "disable ") + name + " changed=true force=" + force);
             return true;
+        }
+
+        private static void RejectLink(string path)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("不允许链接或目录联接：" + path);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+
+        private void CheckBackupDirectory()
+        {
+            RejectLink(ToolsDir);
+            RejectLink(BackupDir);
+        }
+
+        public string CheckedBackupPath(string path)
+        {
+            CheckBackupDirectory();
+            string full = Path.GetFullPath(path);
+            string name = Path.GetFileName(full);
+            if (!string.Equals(Path.GetDirectoryName(full), Path.GetFullPath(BackupDir), StringComparison.OrdinalIgnoreCase) ||
+                !name.StartsWith("package.backup-", StringComparison.OrdinalIgnoreCase) ||
+                !name.EndsWith(".json", StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                throw new InvalidOperationException("只能操作配置备份目录中的 package.backup-*.json 文件。");
+            RejectLink(full);
+            return full;
         }
 
         public List<BackupInfo> ListBackups()
@@ -1015,6 +1029,7 @@ namespace DshExternalTools
             string[] files;
             try
             {
+                CheckBackupDirectory();
                 files = Directory.GetFiles(BackupDir, "package.backup-*.json");
             }
             catch
@@ -1025,9 +1040,11 @@ namespace DshExternalTools
             {
                 return File.GetLastWriteTime(right).CompareTo(File.GetLastWriteTime(left));
             });
-            Dictionary<string, string> reasons = LoadBackupReasons();
+            string ignored;
+            Dictionary<string, string> reasons = LoadBackupReasons(out ignored);
             foreach (string file in files)
             {
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
                 BackupInfo info = new BackupInfo();
                 info.Name = Path.GetFileName(file);
                 info.Path = file;
@@ -1042,6 +1059,8 @@ namespace DshExternalTools
 
         public string BackupManifest(string reason = null)
         {
+            RejectLink(ManifestPath);
+            CheckBackupDirectory();
             Directory.CreateDirectory(BackupDir);
             string name = "package.backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json";
             string target = Path.Combine(BackupDir, name);
@@ -1052,31 +1071,37 @@ namespace DshExternalTools
             return target;
         }
 
-        private Dictionary<string, string> LoadBackupReasons()
+        private Dictionary<string, string> LoadBackupReasons(out string original)
         {
-            Dictionary<string, string> reasons = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            original = null;
             try
             {
-                if (!File.Exists(BackupReasonsPath)) return reasons;
-                Dictionary<string, object> raw = Serializer.Deserialize<Dictionary<string, object>>(File.ReadAllText(BackupReasonsPath, Encoding.UTF8));
-                if (raw != null)
-                    foreach (KeyValuePair<string, object> pair in raw)
-                        if (pair.Value is string && !string.IsNullOrEmpty((string)pair.Value)) reasons[pair.Key] = (string)pair.Value;
+                RejectLink(BackupReasonsPath);
+                if (File.Exists(BackupReasonsPath))
+                {
+                    string text = File.ReadAllText(BackupReasonsPath, Encoding.UTF8);
+                    var raw = Serializer.Deserialize<Dictionary<string, string>>(text);
+                    if (raw != null)
+                    {
+                        original = text;
+                        return new Dictionary<string, string>(raw, StringComparer.OrdinalIgnoreCase);
+                    }
+                }
             }
-            catch { }
-            return reasons;
+            catch { } // A missing or damaged label file must not hide the actual backups.
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
 
         private void RecordBackupReason(string fileName, string reason)
         {
             try
             {
-                Dictionary<string, string> reasons = LoadBackupReasons();
+                string original;
+                var reasons = LoadBackupReasons(out original);
                 reasons[fileName] = reason;
-                Directory.CreateDirectory(BackupDir);
-                File.WriteAllText(BackupReasonsPath, Serializer.Serialize(reasons), Utf8NoBom);
+                WriteChecked(BackupReasonsPath, Serializer.Serialize(reasons), original);
             }
-            catch { }
+            catch { } // Labels are optional. Preserve a concurrently edited or damaged file.
         }
 
         private void PruneBackups(string newest)
@@ -1093,7 +1118,7 @@ namespace DshExternalTools
                 });
                 for (int index = 10; index < files.Length; index++)
                 {
-                    try { File.Delete(files[index]); }
+                    try { File.Delete(CheckedBackupPath(files[index])); }
                     catch { }
                 }
             }
@@ -1104,12 +1129,7 @@ namespace DshExternalTools
 
         public void RestoreBackup(string path, bool force)
         {
-            string full = Path.GetFullPath(path);
-            string root = Path.GetFullPath(BackupDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new InvalidOperationException("只能恢复备份目录中的文件");
-            }
+            string full = CheckedBackupPath(path);
             if (!File.Exists(full))
             {
                 throw new FileNotFoundException("备份不存在：" + full);
@@ -1121,15 +1141,10 @@ namespace DshExternalTools
 
             string text = File.ReadAllText(full, Encoding.UTF8).TrimStart('\uFEFF');
             Dictionary<string, object> doc = Parse(text) as Dictionary<string, object>;
-            var dshRoot = doc == null ? null : AsDict(GetValue(doc, "dsh"));
-            var profile = dshRoot == null ? null : AsDict(GetValue(dshRoot, "profile"));
-            var bundles = profile == null ? null : GetValue(profile, "bundles") as object[];
-            if (bundles == null || Array.Exists(bundles, item => string.IsNullOrWhiteSpace(item as string)))
-            {
-                throw new InvalidOperationException("备份不是合法的 profile 配置");
-            }
+            ValidateStartupList(doc);
+            string original = ReadManifestText();
             BackupManifest("恢复旧备份前");
-            WriteManifest(text);
+            WriteManifest(text, original);
             ReadDoc();
             Log("restore " + Path.GetFileName(full));
         }
@@ -1137,7 +1152,9 @@ namespace DshExternalTools
         public string EnterSafeMode(bool force)
         {
             if (File.Exists(SafeModePath)) throw new InvalidOperationException("已有安全模式恢复记录，请先退出安全模式。");
-            Dictionary<string, object> doc = ReadDoc();
+            string original = ReadManifestText();
+            var doc = AsDict(Parse(original));
+            ValidateStartupList(doc);
             List<string> selected = GetBundles(doc);
             List<string> keep = new List<string>();
             bool recognized = false;
@@ -1177,12 +1194,19 @@ namespace DshExternalTools
             payload["CreatedAt"] = info.CreatedAt;
             payload["Removed"] = info.Removed.ToArray();
             payload["Previous"] = info.Previous.ToArray();
-            File.WriteAllText(SafeModePath, PrettyJson(payload, 0), Utf8NoBom);
+            string record = PrettyJson(payload, 0);
+            WriteChecked(SafeModePath, record, null);
 
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
             profile["bundles"] = keep.ToArray();
-            WriteManifest(PrettyJson(doc, 0) + "\n");
+            try { WriteManifest(PrettyJson(doc, 0) + "\n", original); }
+            catch
+            {
+                // Only undo our own marker if the manifest commit failed.
+                if (File.ReadAllText(SafeModePath) == record) File.Delete(SafeModePath);
+                throw;
+            }
             ReadDoc();
             Log("safe-mode enter removed=" + removed.Count);
             return "已进入安全模式，停用 " + removed.Count + " 个插件。\n备份：" + backup;
@@ -1190,6 +1214,8 @@ namespace DshExternalTools
 
         public string ExitSafeMode(bool force)
         {
+            RejectLink(ToolsDir);
+            RejectLink(SafeModePath);
             if (!File.Exists(SafeModePath))
             {
                 throw new InvalidOperationException("当前没有安全模式记录。");
@@ -1207,20 +1233,14 @@ namespace DshExternalTools
             SafeModeInfo info = new SafeModeInfo();
             info.Removed = new List<string>();
             info.Previous = new List<string>();
-            object removedValue;
-            if (raw.TryGetValue("Removed", out removedValue))
-            {
-                object[] array = removedValue as object[];
-                if (array != null)
-                {
-                    foreach (object item in array)
-                    {
-                        if (item is string) info.Removed.Add((string)item);
-                    }
-                }
-            }
+            var removed = GetValue(raw, "Removed") as object[];
+            if (removed == null || removed.Length == 0 || Array.Exists(removed, item => string.IsNullOrWhiteSpace(item as string)))
+                throw new InvalidOperationException("安全模式恢复记录不完整，请检查记录或使用配置备份。");
+            foreach (string name in removed) info.Removed.Add(name);
 
-            Dictionary<string, object> doc = ReadDoc();
+            string original = ReadManifestText();
+            var doc = AsDict(Parse(original));
+            ValidateStartupList(doc);
             List<string> selected = GetBundles(doc);
             string backup = BackupManifest("退出安全模式前");
             object previous;
@@ -1244,12 +1264,11 @@ namespace DshExternalTools
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
             profile["bundles"] = selected.ToArray();
-            WriteManifest(PrettyJson(doc, 0) + "\n");
+            WriteManifest(PrettyJson(doc, 0) + "\n", original);
             ReadDoc();
 
-            string archived = Path.Combine(BackupDir, "safe-mode-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".json");
-            try { File.Move(SafeModePath, archived); }
-            catch { try { File.Delete(SafeModePath); } catch { } }
+            string archived = Path.Combine(BackupDir, "safe-mode-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
+            File.Move(SafeModePath, archived);
             Log("safe-mode exit restored=" + restored);
             return "已退出安全模式，恢复 " + restored + " 个插件。\n备份：" + backup;
         }
@@ -1257,34 +1276,39 @@ namespace DshExternalTools
         public void ResetPatchLayer()
         {
             string patch = Path.Combine(ProfileDir, "cordis.patch.yml");
-            if (File.Exists(patch))
+            RejectLink(patch);
+            string original = File.Exists(patch) ? File.ReadAllText(patch) : null;
+            string target = null;
+            if (original != null)
             {
+                CheckBackupDirectory();
                 Directory.CreateDirectory(BackupDir);
-                string target = Path.Combine(BackupDir, "cordis.patch-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".yml");
+                target = Path.Combine(BackupDir, "cordis.patch-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".yml");
                 File.Copy(patch, target, false);
-                File.WriteAllText(patch, "[]\n", Utf8NoBom);
-                Log("patch reset backup=" + target);
             }
-            else
-            {
-                File.WriteAllText(patch, "[]\n", Utf8NoBom);
-                Log("patch created");
-            }
+            WriteChecked(patch, "[]\n", original);
+            Log(target == null ? "patch created" : "patch reset backup=" + target);
         }
 
-        public void WriteManifest(string json)
+        public void WriteManifest(string json, string original)
         {
-            string temporary = ManifestPath + ".dshx-" + Guid.NewGuid().ToString("N") + ".tmp";
-            File.WriteAllText(temporary, json, Utf8NoBom);
+            WriteChecked(ManifestPath, json, original);
+        }
+
+        // A null original means the destination must not exist.
+        private static void WriteChecked(string path, string text, string original)
+        {
+            string temporary = path + ".dshx-" + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                if (File.Exists(ManifestPath))
-                {
-                    File.Replace(temporary, ManifestPath, null);
-                }
+                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
+                using (var writer = new StreamWriter(file, Utf8NoBom)) writer.Write(text);
+                RejectLink(path);
+                if (original == null) File.Move(temporary, path);
                 else
                 {
-                    File.Move(temporary, ManifestPath);
+                    if (File.ReadAllText(path) != original) throw new IOException("文件已变化，请重新检查：" + path);
+                    File.Replace(temporary, path, null);
                 }
             }
             finally
@@ -1298,6 +1322,8 @@ namespace DshExternalTools
         {
             try
             {
+                RejectLink(ToolsDir);
+                RejectLink(Path.Combine(ToolsDir, "operations.log"));
                 Directory.CreateDirectory(ToolsDir);
                 File.AppendAllText(
                     Path.Combine(ToolsDir, "operations.log"),

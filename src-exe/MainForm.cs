@@ -669,7 +669,7 @@ namespace DshExternalTools
             string comparison = "";
 #if WPF_SHELL
             string original = File.ReadAllText(store.ManifestPath);
-            string proposed = File.ReadAllText(backup.Path);
+            string proposed = File.ReadAllText(store.CheckedBackupPath(backup.Path));
             comparison = new WpfShell.ProfileChange(store, original, proposed, true).Summary + "\n\n";
 #endif
             if (MessageBox.Show(this,
@@ -683,7 +683,7 @@ namespace DshExternalTools
             try
             {
 #if WPF_SHELL
-                if (File.ReadAllText(store.ManifestPath) != original || File.ReadAllText(backup.Path) != proposed)
+                if (File.ReadAllText(store.ManifestPath) != original || File.ReadAllText(store.CheckedBackupPath(backup.Path)) != proposed)
                     throw new IOException(L.IsEnglish ? "Profile or backup changed. Review again." : "配置或备份已变化，请重新核对。");
 #endif
                 store.RestoreBackup(backup.Path, forceRestoreBackup);

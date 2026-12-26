@@ -85,9 +85,9 @@ namespace WpfShell
             if (File.ReadAllText(store.ManifestPath) != before)
                 throw new IOException(L.IsEnglish ? "Profile changed. Reopen the editor." : "配置已被修改，请重新打开编辑器。");
             store.BackupManifest("编辑配置前");
-            store.WriteManifest(after);
+            store.WriteManifest(after, before);
             try { store.ReadDoc(); }
-            catch { store.WriteManifest(before); throw; }
+            catch { store.WriteManifest(before, after); throw; }
         }
     }
 }

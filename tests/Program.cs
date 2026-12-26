@@ -281,6 +281,7 @@ var package = Path.Combine(profile,"package.json");
 string[] plugins = ["one","@deepseek-ai/dsh-base","two","@deepseek-ai/dsh-web-app"];
 File.WriteAllText(package,JsonSerializer.Serialize(new { dependencies = new { one="1.0.0",two="1.0.0" },
     dsh = new { profile = new { bundles = plugins } } }));
+ProfileRecovery.Run(Dir("profile-recovery"));
 var store = new ManifestStore(profile);
 Reject(()=>ProfileChange.TogglePlugins(store,["one","@deepseek-ai/dsh-base"],false),"reject protected plugin in batch");
 Check(store.GetBundles(store.ReadDoc()).SequenceEqual(plugins),"failed batch leaves list unchanged");

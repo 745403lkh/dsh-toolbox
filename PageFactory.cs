@@ -1093,8 +1093,9 @@ namespace WpfShell
                     if (MessageBox.Show(T("删除这个旧的 package.json 备份？", "Delete this legacy package.json backup?") + "\n" + backup.Path, T("删除备份", "Delete backup"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
                     try
                     {
-                        if (File.Exists(backup.Path)) File.SetAttributes(backup.Path, FileAttributes.Normal);
-                        File.Delete(backup.Path);
+                        string path = controller.Store.CheckedBackupPath(backup.Path);
+                        if (File.Exists(path)) File.SetAttributes(path, FileAttributes.Normal);
+                        File.Delete(path);
                         refresh();
                     }
                     catch (Exception error) { MessageBox.Show(error.Message); }
