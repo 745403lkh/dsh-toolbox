@@ -993,6 +993,28 @@ namespace WpfShell
                 {
                     var items = await Task.Run(() => store?.Diagnose() ?? new List<DiagItem>());
                     report.Text = await Task.Run(() => BuildDiagnosis(store, items));
+                    if (store != null && File.Exists(store.ManifestPath))
+                    {
+                        try
+                        {
+                            var repair = ProfileChange.Deduplicate(store, out var duplicates);
+                            if (repair != null)
+                            {
+                                report.Text = T("重复启动项", "Duplicate bundles") + " · " + string.Join(", ", duplicates) + Environment.NewLine + report.Text;
+                                toolbar.Children.Add(Btn(T("去重并复检", "Deduplicate & recheck"), async delegate
+                                {
+                                    if (MessageBox.Show(T("备份配置，保留每个启动项的首次出现并移除重复项？", "Back up and keep only the first occurrence of each bundle?") +
+                                        Environment.NewLine + string.Join(Environment.NewLine, duplicates), T("确认修复", "Confirm repair"),
+                                        MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                                    toolbar.IsEnabled = false;
+                                    try { await Task.Run(() => repair.Apply()); await RunDiagnosis(); }
+                                    catch (Exception error) { MessageBox.Show(error.Message); }
+                                    finally { toolbar.IsEnabled = true; }
+                                }));
+                            }
+                        }
+                        catch (Exception error) { report.Text += Environment.NewLine + error.Message; }
+                    }
                     foreach (string id in new DiagnosisSummary(items).Routes)
                     {
                         string title = id switch
@@ -1065,6 +1087,20 @@ namespace WpfShell
             List<LogFinding> results = new List<LogFinding>();
             List<string> paths = ManifestStore.FindLogFiles(controller.Store == null ? null : controller.Store.ProfileDir) ?? new List<string>();
             foreach (string path in paths) files.Items.Add(path);
+            string[] tail = Array.Empty<string>();
+            var severity = new ComboBox { ItemsSource = new[] { T("所有级别", "All levels"), "ERROR", "WARN", "INFO", "DEBUG" },
+                SelectedIndex = 0, MinWidth = 112, Height = 30, Margin = new Thickness(0,0,8,8) };
+            var query = new TextBox { Width = 160, Height = 30, Padding = new Thickness(4), Margin = new Thickness(0,0,8,8),
+                ToolTip = T("筛选日志文本", "Filter log text") };
+            void FilterLog()
+            {
+                content.Text = string.Join(Environment.NewLine, tail.Where(line =>
+                    (severity.SelectedIndex <= 0 || line.Contains((string)severity.SelectedItem, StringComparison.OrdinalIgnoreCase)) &&
+                    line.Contains(query.Text, StringComparison.OrdinalIgnoreCase)));
+                content.ScrollToEnd();
+            }
+            query.TextChanged += delegate { FilterLog(); };
+            severity.SelectionChanged += delegate { FilterLog(); };
             int request = 0;
             files.SelectionChanged += async delegate
             {
@@ -1073,8 +1109,8 @@ namespace WpfShell
                 content.Text = T("读取中…", "Loading…");
                 try
                 {
-                    string preview = await Task.Run(() => string.Join(Environment.NewLine, ManifestStore.ReadTail(path, 2000)));
-                    if (current == request) { content.Text = preview; content.ScrollToEnd(); }
+                    var preview = await Task.Run(() => ManifestStore.ReadTail(path, 2000).ToArray());
+                    if (current == request) { tail = preview; FilterLog(); }
                 }
                 catch (Exception error) { if (current == request) content.Text = error.Message; }
             };
@@ -1087,6 +1123,8 @@ namespace WpfShell
                 page.Children.Add(Hint(T("未找到日志文件。启动 DSH 后可刷新列表或打开日志目录。", "No logs found. Start DSH and refresh, or open the log folder.")));
             }
             toolbar.Children.Add(files);
+            toolbar.Children.Add(severity);
+            toolbar.Children.Add(query);
             toolbar.Children.Add(Btn(T("刷新", "Refresh"), delegate { refresh(); }));
             toolbar.Children.Add(Btn(T("分析", "Analyze"), async delegate
             {
@@ -1100,7 +1138,7 @@ namespace WpfShell
                 findings.ItemsSource = labels;
                 if (labels.Count == 0) findings.ItemsSource = new[] { T("没有匹配到常见错误。", "No common errors matched.") };
             }, true));
-            toolbar.Children.Add(Btn(T("复制预览", "Copy preview"), delegate { if (!string.IsNullOrEmpty(content.Text)) Clipboard.SetText(content.Text); }));
+            toolbar.Children.Add(Btn(T("复制脱敏预览", "Copy redacted preview"), delegate { if (!string.IsNullOrEmpty(content.Text)) Clipboard.SetText(DiagnosticPrivacy.Redact(content.Text)); }));
             toolbar.Children.Add(Btn(T("打开日志目录", "Open log folder"), delegate { controller.OpenLogFolder(files.SelectedItem as string); }));
             page.Children.Add(toolbar);
             page.Children.Add(Hint(T("预览文件末尾 2 MiB 内的最近 2000 行。", "Preview shows up to 2,000 lines from the last 2 MiB.")));
@@ -1111,6 +1149,16 @@ namespace WpfShell
             {
                 if (findings.SelectedIndex < 0 || findings.SelectedIndex >= results.Count) return;
                 LogFinding finding = results[findings.SelectedIndex];
+                severity.SelectedIndex = 0;
+                query.Clear();
+                files.SelectedItem = finding.File;
+                int offset = content.Text.IndexOf(finding.Sample, StringComparison.Ordinal);
+                if (offset >= 0)
+                {
+                    content.Select(offset, finding.Sample.Length);
+                    content.ScrollToLine(content.GetLineIndexFromCharacterIndex(offset));
+                    content.Focus();
+                }
                 MessageBox.Show(L.T(finding.Suggestion) + "\n\n" + T("样本：", "Sample: ") + "\n" + finding.Sample, L.T(finding.Title));
             };
             return new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };

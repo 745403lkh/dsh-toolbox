@@ -48,6 +48,17 @@ namespace WpfShell
                 Summary += L.IsEnglish ? "\nStartup order changed." : "\n启动顺序变化。";
         }
 
+        public static ProfileChange Deduplicate(ManifestStore store, out string[] duplicates)
+        {
+            var before = File.ReadAllText(store.ManifestPath);
+            var root = JsonNode.Parse(before);
+            var list = root?["dsh"]?["profile"]?["bundles"]?.Deserialize<string[]>() ?? Array.Empty<string>();
+            duplicates = list.GroupBy(name => name).Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+            if (duplicates.Length == 0) return null;
+            root["dsh"]["profile"]["bundles"] = JsonSerializer.SerializeToNode(list.Distinct().ToArray());
+            return new ProfileChange(store, before, root.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true }));
+        }
+
         public static ProfileChange TogglePlugins(ManifestStore store, string[] names, bool enabled)
         {
             var before = File.ReadAllText(store.ManifestPath);

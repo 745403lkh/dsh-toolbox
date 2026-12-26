@@ -280,6 +280,12 @@ File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["unknown"]}}}""");
 Reject(()=>store.EnterSafeMode(true),"refuse unknown profile");
 Check(!File.Exists(store.SafeModePath) && store.GetBundles(store.ReadDoc()).Single()=="unknown","unknown profile untouched");
 string oldProfile = File.ReadAllText(package);
+File.WriteAllText(package, """{"dsh":{"profile":{"bundles":["one","two","one"]}},"other":42}""");
+var dedup = ProfileChange.Deduplicate(store, out var duplicated);
+dedup.Apply();
+Check(duplicated.SequenceEqual(new[]{"one"}) && ProfileChange.Deduplicate(store,out _)==null &&
+    JsonDocument.Parse(File.ReadAllText(package)).RootElement.GetProperty("other").GetInt32()==42,"dedup preserves unrelated settings and rechecks");
+File.WriteAllText(package,oldProfile);
 string validProfile = """{"dsh":{"profile":{"bundles":["@deepseek-ai/dsh-base","custom"]}},"settings":{"apiKey":"private-value"}}""";
 var change = new ProfileChange(store,oldProfile,validProfile);
 Check(change.Summary.Contains("custom") && !change.Summary.Contains("private-value"),"profile preview omits setting values");
