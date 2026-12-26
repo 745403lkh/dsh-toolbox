@@ -35,14 +35,14 @@ namespace WpfShell
         public static string FindSource()
         {
             string beside = Path.Combine(AppContext.BaseDirectory, "bridge");
-            if (File.Exists(Path.Combine(beside, "package.json")) && File.Exists(Path.Combine(beside, "lib", "index.js"))) return beside;
+            if (File.Exists(Path.Combine(beside, "package.json")) && File.Exists(Path.Combine(beside, "lib", "index.js")) && File.Exists(Path.Combine(beside, "lib", "settings.js"))) return beside;
             try
             {
                 DirectoryInfo dir = new DirectoryInfo(AppContext.BaseDirectory);
                 for (int i = 0; i < 5 && dir != null; i++, dir = dir.Parent)
                 {
                     string candidate = Path.Combine(dir.FullName, "bridge");
-                    if (File.Exists(Path.Combine(candidate, "package.json")) && File.Exists(Path.Combine(candidate, "lib", "index.js"))) return candidate;
+                    if (File.Exists(Path.Combine(candidate, "package.json")) && File.Exists(Path.Combine(candidate, "lib", "index.js")) && File.Exists(Path.Combine(candidate, "lib", "settings.js"))) return candidate;
                 }
             }
             catch { }
@@ -85,7 +85,7 @@ namespace WpfShell
                 if (root?["dsh"]?["profile"]?["bundles"] is not JsonArray)
                     throw new InvalidDataException("无效的 profile 配置");
                 Directory.CreateDirectory(StoreDir);
-                foreach (string file in new[] { "package.json", "cordis.patch.yml", "README.md" })
+                foreach (string file in new[] { "package.json", "cordis.patch.yml", "README.md", "icon.png" })
                 {
                     string from = Path.Combine(source, file);
                     if (!File.Exists(from)) continue;

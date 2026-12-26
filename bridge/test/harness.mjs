@@ -42,6 +42,8 @@ let failures = 0;
 function check(name, ok) { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok) failures++; }
 
 check('health without token', (await fetch(base + '/health')).status === 200);
+const healthInfo = await fetch(base + '/health').then(j);
+check('settings protocol discovery', bridge.settingsProtocol === 1 && healthInfo.settingsProtocol === 1 && !healthInfo.token);
 check('events without token is 401', (await fetch(base + '/events')).status === 401);
 let ev = await fetch(base + '/events?since=0', { headers: h }).then(j);
 check('events authorized', ev.ok === true);

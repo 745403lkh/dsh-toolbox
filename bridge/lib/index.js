@@ -26,7 +26,7 @@ import { settingsRequest } from './settings.js';
 
 export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
-export const VERSION = '1.4.0';
+export const VERSION = '1.4.1';
 
 const MAX_EVENTS = 400;
 
@@ -300,7 +300,7 @@ export function apply(ctx, config = {}) {
     try {
       const url = new URL(req.url || '/', 'http://127.0.0.1');
       if (url.pathname === '/health') {
-        return sendJson(res, 200, { ok: true, name, version: VERSION, pid: process.pid, notifications: notifyEnabled });
+        return sendJson(res, 200, { ok: true, name, version: VERSION, pid: process.pid, settingsProtocol: 1, notifications: notifyEnabled });
       }
       if (req.headers['x-toolbox-token'] !== token) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
@@ -435,6 +435,7 @@ export function apply(ctx, config = {}) {
       writeFileSync(stateFile, JSON.stringify({
         name,
         version: VERSION,
+        settingsProtocol: 1,
         port: address.port,
         token,
         pid: process.pid,

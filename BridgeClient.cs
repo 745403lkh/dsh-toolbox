@@ -37,7 +37,7 @@ namespace WpfShell
     /// </summary>
     public class BridgeClient : IDisposable
     {
-        public const string ExpectedVersion = "1.4.0";
+        public const string ExpectedVersion = "1.4.1";
 
         private readonly HttpClient http = new HttpClient { Timeout = TimeSpan.FromSeconds(8) };
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
@@ -50,6 +50,7 @@ namespace WpfShell
         private string statusNote = "";
 
         public bool Connected { get { return Volatile.Read(ref connected) == 1; } }
+        public int SettingsProtocol { get; private set; }
         public string BridgeVersion { get; private set; }
         public string StatusNote { get { return statusNote; } }
         public long LastId { get { return Interlocked.Read(ref lastId); } }
@@ -99,6 +100,8 @@ namespace WpfShell
                     }
                     token = value;
                     BridgeVersion = version;
+                    SettingsProtocol = root.TryGetProperty("settingsProtocol", out var protocol) &&
+                        protocol.ValueKind == JsonValueKind.Number && protocol.TryGetInt32(out int n) ? n : 0;
                     return true;
                 }
             }
@@ -315,6 +318,9 @@ namespace WpfShell
         public async Task<JsonElement> SettingsAsync(object payload)
         {
             if (!Connected || baseUrl == null) throw new InvalidOperationException("Bridge offline");
+            if (SettingsProtocol != 1) throw new InvalidOperationException(DshExternalTools.L.IsEnglish
+                ? $"Bridge {BridgeVersion} does not advertise settings protocol 1. Install bridge {ExpectedVersion} and restart DSH."
+                : $"桥接插件 {BridgeVersion} 未声明设置协议 1，请安装 {ExpectedVersion} 版桥接插件并重启 DSH。");
             using var request = new HttpRequestMessage(HttpMethod.Post, baseUrl + "/settings");
             request.Headers.Add("x-toolbox-token", token);
             request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");

@@ -17,7 +17,7 @@ if (-not (Test-Path (Join-Path $Profile 'package.json'))) { throw "profile not f
 # Keep the installed copy outside the profile so a later pnpm install can link to it.
 $store = Join-Path $env:LOCALAPPDATA "dsh-toolbox\bridge"
 New-Item -ItemType Directory -Force -Path $store | Out-Null
-foreach ($file in 'package.json', 'cordis.patch.yml', 'README.md') {
+foreach ($file in 'package.json', 'cordis.patch.yml', 'README.md', 'icon.png') {
     if (Test-Path (Join-Path $src $file)) { Copy-Item (Join-Path $src $file) $store -Force }
 }
 $lib = Join-Path $store 'lib'
