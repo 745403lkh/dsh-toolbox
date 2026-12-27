@@ -1,6 +1,6 @@
 # DSH 工具箱 1.5.0 · 界面指南
 
-本文记录 1.5.0 开发阶段的界面。功能已纳入 [1.5.2 正式版](RELEASE-1.5.2.md)，当前配套桥接为 1.5.2。截图来自隔离的示例配置。新用户默认使用蓝鲸娘，已有主题偏好保留。
+本文记录 1.5.0 开发阶段的界面。功能已纳入 [1.5.2 正式版](RELEASE-1.5.2.md)，当前配套桥接为 1.5.3。截图来自隔离的示例配置。新用户默认使用蓝鲸娘，已有主题偏好保留。
 
 | 入口 | 使用方式 |
 | --- | --- |
@@ -28,4 +28,4 @@
 
 ## English
 
-The new sidebar button toggles compact navigation. Ctrl+K opens commands. Use Ctrl+F on supported pages, F5 on Plugins and Enter on a selected session. Switch from reading to Organize to drag sessions across workspaces. Review backups under Timeline. Turn off log highlighting to select plain text. The features shown here were incorporated into the [1.5.2 stable release](RELEASE-1.5.2.md), which uses bridge 1.5.2. Screenshots show test data.
+The new sidebar button toggles compact navigation. Ctrl+K opens commands. Use Ctrl+F on supported pages, F5 on Plugins and Enter on a selected session. Switch from reading to Organize to drag sessions across workspaces. Review backups under Timeline. Turn off log highlighting to select plain text. The features shown here were incorporated into the [1.5.2 stable release](RELEASE-1.5.2.md), and the current release uses bridge 1.5.3. Screenshots show test data.

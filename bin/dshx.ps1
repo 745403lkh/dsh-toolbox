@@ -1,4 +1,4 @@
-﻿# dsh-external-tools 的外部应急开关（Windows PowerShell）
+# dsh-external-tools 的外部应急开关（Windows PowerShell）
 #
 # 这个脚本不加载 DSH，也不依赖 DSH 的 Node/Electron 运行时。它直接读写
 # <profile>/package.json 里的 dsh.profile.bundles：
@@ -13,7 +13,7 @@
 
 $ErrorActionPreference = 'Stop'
 
-$script:DshxVersion = '1.5.2' # Standalone copy without the repository manifest.
+$script:DshxVersion = '1.5.3' # Standalone copy without the repository manifest.
 $toolManifest = Join-Path $PSScriptRoot '..\package.json'
 if (Test-Path -LiteralPath $toolManifest -PathType Leaf) {
   try {

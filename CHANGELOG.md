@@ -1,5 +1,13 @@
 # 更新日志 / Changelog
 
+## [1.5.3] - 2026-12-27
+
+- 修复桥接授权交接、过期授权、关闭通知、异常请求及本地连接身份校验；加固配置原子写入、备份恢复、会话迁移、回收站和多实例并发保护。
+- Harden bridge approval handoff, expiry, notification cancellation, malformed requests and peer identity; improve atomic writes, backup recovery, session migration, recycle bin and concurrency.
+- 工具箱与内置桥接统一为 1.5.3。Windows 全量 Review、Storage 及真实 DSH 桥接联调通过；个别实机交互及独立 Loopback 测试尚未完成。
+- Toolbox and bundled bridge are aligned at 1.5.3. Windows Review/Storage and live DSH bridge integration passed; selected live interaction tests and standalone Loopback remain outstanding.
+- [发布说明 / Release notes](docs/RELEASE-1.5.3.md)
+
 ## [1.5.2] - 2026-12-26
 
 - 单文件 EXE 内置同版本 1.5.2 桥接插件。点击顶部桥接状态可离线安装、更新、修复或卸载。
