@@ -22,13 +22,13 @@
 ![诊断](ui-whale-diagnose-small.png)
 ![外观](ui-dark-settings.png)
 
-## 1.5.4 待发布交互补充
+## 1.5.4 交互补充
 
 - 会话编辑的归档状态下拉框支持「全部会话 / 未归档 / 已归档」，与标题、ID 和日期筛选组合；阅读和双栏整理模式共用筛选，已归档项显示主题强调色标记。
 - 工作区打开时先读取会话时间再按所选顺序呈现；卡片悬停及有效拖放目标使用主题强调色，点击和拖动不播放卡片位移动画。
 - 首页常用工具可自定义，顶部桥接状态使用矢量下拉图标；HUD 用 Enter 排队、Ctrl+Enter 或「发送」按钮补充正在运行的任务。
 
-*1.5.4 pending:* archive filtering works in reading and organize views; workspace cards remain stationary with theme-aware highlights; quick access is customizable and HUD supports steering. The screenshots above remain from the 1.5.0 development stage.
+*1.5.4:* archive filtering works in reading and organize views; workspace cards remain stationary with theme-aware highlights; quick access is customizable and HUD supports steering. The screenshots above remain from the 1.5.0 development stage.
 
 ## 验证范围
 

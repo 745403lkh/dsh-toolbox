@@ -42,20 +42,26 @@
 - Version 1.5.4-beta4 (the three-part version stays 1.5.4).
 - [发布说明 / Release notes](docs/RELEASE-1.5.4-beta4.md)
 
-## [1.5.4] - 待发布 / Unreleased
+## [1.5.4] - 2026-12-27
 
-- 会话编辑新增全部 / 未归档 / 已归档筛选，支持与标题、ID 和日期组合，并标记已归档会话。
+- 会话编辑新增全部 / 未归档 / 已归档筛选，支持与标题、ID 和日期组合并标记已归档会话；筛选现在立即生效。
+- 修复已删除工作区在悬浮窗切换会话里残留、孤儿会话在会话编辑里显示并报「会话不属于源工作区」的问题。
 - 工作区编辑避免进入后重排和拖动闪烁；卡片悬停、焦点和拖放目标使用主题高亮，桥接状态改用清晰的矢量下拉图标。
-- 悬浮窗按 Enter 排队发送，点击「引导」或按 Ctrl+Enter 向当前任务补充指令。
+- 悬浮窗支持 Enter 排队、Ctrl+Enter 或「发送」按钮向当前任务插话发送；可设置默认插话发送、跟随 DSH 当前会话、隔行区分和折叠工具参数与结果。
+- 悬浮窗对话按「我发送的内容 / 思考 / 工具调用 / AI 输出」分类配色，可在 HUD 设置逐项自定义；移除与右键调整冲突的右键切换穿透。
+- 修复点击任务完成通知时把全屏或最大化的 DSH 还原成窗口。
+- HUD 设置实时预览按新悬浮窗重做，颜色预设全部带名称和对应色块。
 - 插件详情支持 Markdown 排版和复制 README 摘要，横向和纵向滚动条改为细滑块。
-- 常用工具改用横向卡片，左侧拖动手柄、右侧加减按钮跟随主题配色，工作区和会话拖动时预览目标。主页悬浮窗卡片及悬浮窗右侧新增或调整了设置入口。
-- 总览可就地展开全部工具，支持拖动时实时预览排序、滑动让位、跨区增删、点击加减按钮和恢复默认。精简主页卡片和模块页标题，保留操作风险与状态提示。
-- Filter sessions by archive status alongside title, ID and dates, with archived badges.
+- 常用工具改用横向卡片，支持拖动排序、跨区增删、加减按钮和恢复默认；精简主页卡片、模块页标题和重复文字。
+- Filter sessions by archive status alongside title, ID and dates, with archived badges; filters now apply immediately.
+- Stop listing deleted workspaces in the HUD session picker and hide orphan sessions that are not in the workspace index.
 - Keep workspace cards steady when opening or dragging; use theme-aware hover, focus and drop-target highlights and a clear vector bridge chevron.
-- Press Enter to queue a HUD message or use **Steer** (Ctrl+Enter) to guide the running task.
+- HUD: press Enter to queue or Ctrl+Enter (or the 发送 button) to steer the running task; options to steer by default, follow DSH's active session, alternate row shading and collapse tool arguments and results.
+- Colour HUD conversation rows by kind — my messages, thinking, tool calls and AI output — with per-part overrides; remove right-click click-through that conflicted with right-click adjustment.
+- Clicking a task-completion notification no longer restores a maximized or fullscreen DSH window to windowed mode.
+- Rework the HUD settings live preview for the new HUD and show every colour preset with a name and coloured chip.
 - Render Markdown in plugin details, copy the original README excerpt and use slimmer scrollbars.
-- Use horizontal tool cards with drag handles and inline add and remove controls, preview workspace and session drops, and access settings from the home HUD card or HUD header.
-- Expand quick access in place, preview reordering with animated tiles, move tools between groups, and use +/− to add or remove cards. Simplify the overview and page headings while keeping warnings and status information visible.
+- Use horizontal tool cards with drag handles and inline add and remove controls, preview workspace and session drops, access settings from the home HUD card or HUD header, and expand quick access in place with reordering, cross-group moves, +/− and reset.
 - [发布说明 / Release notes](docs/RELEASE-1.5.4.md)
 
 ## [1.5.3] - 2026-12-27
