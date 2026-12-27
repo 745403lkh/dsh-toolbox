@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -37,7 +38,7 @@ namespace WpfShell
         private readonly BridgeClient bridge = BridgeService.Client;
         private readonly SolidColorBrush shellBrush = new SolidColorBrush(Color.FromArgb(224, 17, 24, 39));
         private readonly TextBlock statusText;
-        private readonly TextBlock conversationText;
+        private readonly StackPanel conversationPanel;
         private readonly ScrollViewer scroll;
         private readonly TextBox inputBox;
         private readonly DockPanel composer;
@@ -60,6 +61,8 @@ namespace WpfShell
         private bool taskTreeCollapsed;
         private bool steerByDefault;
         private bool followDsh;
+        private bool zebraStripes = true;
+        private MenuItem collapseToolsItem;
         private Dictionary<string, string> partColors = new Dictionary<string, string>();
         private readonly Dictionary<string, string> timelineBySession = new Dictionary<string, string>();
         private StackPanel progressPanel;
@@ -254,30 +257,35 @@ namespace WpfShell
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
                 Padding = new Thickness(0, 0, 4, 0)
             };
-            conversationText = new TextBlock
-            {
-                Foreground = new SolidColorBrush(Color.FromRgb(229, 231, 235)),
-                TextWrapping = TextWrapping.Wrap,
-                FontSize = fontSize,
-                LineHeight = fontSize * 1.45,
-                Text = "等待 DSH 输出…"
-            };
+            conversationPanel = new StackPanel();
             var options = new ContextMenu();
-            var collapse = new MenuItem { Header = DshExternalTools.L.IsEnglish ? "Collapse tool output" : "折叠工具参数和结果", IsCheckable = true };
-            collapse.Click += delegate { collapseTools = collapse.IsChecked; Render(); };
-            options.Items.Add(collapse);
-            conversationText.ContextMenu = options;
-            scroll.Content = conversationText;
+            collapseToolsItem = new MenuItem
+            {
+                Header = DshExternalTools.L.IsEnglish ? "Collapse tool output" : "折叠工具参数和结果",
+                IsCheckable = true,
+                IsChecked = collapseTools
+            };
+            collapseToolsItem.Click += delegate
+            {
+                collapseTools = collapseToolsItem.IsChecked;
+                HudPrefs p = HudPrefs.Load();
+                p.CollapseTools = collapseTools;
+                p.Save();
+                Render();
+            };
+            options.Items.Add(collapseToolsItem);
+            conversationPanel.ContextMenu = options;
+            scroll.Content = conversationPanel;
             Grid.SetRow(scroll, 4);
             grid.Children.Add(scroll);
 
             composer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var steerButton = SmallButton(HudLabel("引导", "Steer"), () =>
+            var steerButton = SmallButton(HudLabel("发送", "Send"), () =>
             {
                 inputBox.Focus();
                 SendCurrent(steer: true);
             });
-            steerButton.ToolTip = HudLabel("向正在执行的任务补充指令 (Ctrl+Enter)", "Guide the running task (Ctrl+Enter)");
+            steerButton.ToolTip = HudLabel("发送到正在执行的任务（插话，Ctrl+Enter）", "Send to the running task (steer, Ctrl+Enter)");
             steerButton.Margin = new Thickness(6, 0, 0, 0);
             steerButton.MinWidth = 46;
             steerButton.IsEnabled = false;
@@ -306,8 +314,8 @@ namespace WpfShell
             hintText = new TextBlock
             {
                 Text = steerByDefault
-                    ? HudLabel("Enter 引导（插话） · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Steer · Ctrl+Enter Steer · ↑ ↓ History")
-                    : HudLabel("Enter 排队 · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Steer · ↑ ↓ History"),
+                    ? HudLabel("Enter 发送（插话） · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Send · Ctrl+Enter Send · ↑ ↓ History")
+                    : HudLabel("Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Send · ↑ ↓ History"),
                 Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
                 FontSize = 10,
                 Margin = new Thickness(0, 4, 0, 0)
@@ -339,7 +347,6 @@ namespace WpfShell
             if (!(Application.Current != null && Application.Current.MainWindow is MainWindow)) SetupTray();
             SourceInitialized += OnSourceReady;
             Closed += delegate { teardown(); };
-            MouseRightButtonUp += delegate { ToggleClickThrough(); };
             PreviewMouseLeftButtonDown += WindowPreviewMouseDown;
             PreviewMouseMove += WindowPreviewMouseMove;
             PreviewMouseLeftButtonUp += WindowPreviewMouseUp;
@@ -407,11 +414,9 @@ namespace WpfShell
             Color c = backgroundColor;
             byte alpha = transparentBackground ? (byte)0 : (byte)Math.Max(60, Math.Min(255, opacity * 255));
             shellBrush.Color = Color.FromArgb(alpha, c.R, c.G, c.B);
-            conversationText.Foreground = new SolidColorBrush(HudColors.Mix(textColor, backgroundColor, textDepth));
-            conversationText.FontSize = fontSize;
-            conversationText.LineHeight = fontSize * 1.45;
             inputBox.FontSize = fontSize;
             ApplyChromeColors();
+            Render();
         }
 
         private Brush PartBrush(string key, Brush fallback)
@@ -671,12 +676,12 @@ namespace WpfShell
                 return;
             }
             inputBox.Text = "";
-            AddEntry(steer ? HudLabel("你 · 引导", "You · Steer") : HudLabel("你", "You"), text, true);
+            AddEntry(steer ? HudLabel("你 · 发送", "You · Send") : HudLabel("你", "You"), text, true);
             string recipient = currentSessionId;
             string error = await bridge.SendAsync(recipient, text, steer);
             if (error != null)
             {
-                statusText.Text = (steer ? HudLabel("引导失败：", "Steer failed: ") : HudLabel("发送失败：", "Send failed: ")) + error;
+                statusText.Text = HudLabel("发送失败：", "Send failed: ") + error;
                 if (recipient == currentSessionId && inputBox.Text.Length == 0) inputBox.Text = text;
             }
             else replies.Record(recipient, text);
@@ -1046,7 +1051,9 @@ namespace WpfShell
 
         private void Render()
         {
-            StringBuilder builder = new StringBuilder();
+            if (conversationPanel == null) return;
+            conversationPanel.Children.Clear();
+            int shown = 0;
             int start = Math.Max(0, entries.Count - 40);
             for (int i = start; i < entries.Count; i++)
             {
@@ -1059,22 +1066,79 @@ namespace WpfShell
                 else if (entry.Kind == "result" && text.Length > 900) text = text.Substring(0, 900) + "…";
                 else if (entry.Kind == "think" && text.Length > 1600) text = text.Substring(0, 1600) + "…";
                 else if (text.Length > 700) text = "…" + text.Substring(text.Length - 700);
-                if (builder.Length > 0) builder.Append("\n\n");
+
+                string prefix;
+                string colorKey;
                 switch (entry.Kind)
                 {
-                    case "user": builder.Append("你： "); break;
-                    case "think": builder.Append("💭 思考： "); break;
+                    case "user": prefix = "你： "; colorKey = "user"; break;
+                    case "think": prefix = "💭 思考： "; colorKey = "think"; break;
                     case "tool":
-                        builder.Append("🔧 操作 " + (string.IsNullOrEmpty(entry.Name) ? "" : entry.Name));
-                        if (detail >= 2 && !collapseTools) builder.Append("： ");
+                        prefix = "🔧 操作 " + (string.IsNullOrEmpty(entry.Name) ? "" : entry.Name);
+                        if (detail >= 2 && !collapseTools) prefix += "： ";
+                        colorKey = "tool";
                         break;
-                    case "result": builder.Append("↳ 结果： "); break;
-                    default: builder.Append("AI： "); break;
+                    case "result": prefix = "↳ 结果： "; colorKey = "tool"; break;
+                    default: prefix = "AI： "; colorKey = "ai"; break;
                 }
-                builder.Append(text.TrimEnd());
+
+                TextBlock block = new TextBlock
+                {
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = fontSize,
+                    LineHeight = fontSize * 1.45
+                };
+                block.Inlines.Add(new Run(prefix) { Foreground = ConversationBrush(colorKey), FontWeight = FontWeights.SemiBold });
+                block.Inlines.Add(new Run(text.TrimEnd()) { Foreground = ConversationBrush(colorKey) });
+                Border row = new Border
+                {
+                    Child = block,
+                    Padding = new Thickness(4, 2, 4, 2),
+                    CornerRadius = new CornerRadius(3),
+                    ContextMenu = conversationPanel.ContextMenu
+                };
+                if (shown > 0) row.Margin = new Thickness(0, 2, 0, 0);
+                if (zebraStripes && shown % 2 == 1) row.Background = StripeBrush();
+                conversationPanel.Children.Add(row);
+                shown++;
             }
-            conversationText.Text = builder.Length == 0 ? "等待 DSH 输出…" : builder.ToString();
+            if (shown == 0)
+            {
+                conversationPanel.Children.Add(new TextBlock
+                {
+                    Text = "等待 DSH 输出…",
+                    FontSize = fontSize,
+                    LineHeight = fontSize * 1.45,
+                    TextWrapping = TextWrapping.Wrap,
+                    Foreground = new SolidColorBrush(HudColors.Mix(textColor, backgroundColor, textDepth)),
+                    ContextMenu = conversationPanel.ContextMenu
+                });
+            }
             scroll.ScrollToEnd();
+        }
+
+        /// <summary>Text colour for a kind of conversation row; a per-part colour overrides the theme-derived default.</summary>
+        private Brush ConversationBrush(string key)
+        {
+            Brush custom = PartBrush(key, null);
+            if (custom != null) return custom;
+            bool dark = HudColors.IsDark(backgroundColor);
+            Color color;
+            switch (key)
+            {
+                case "user": color = dark ? Color.FromRgb(147, 197, 253) : Color.FromRgb(29, 78, 216); break;
+                case "think": color = HudColors.Mix(HudColors.Mix(textColor, backgroundColor, textDepth), backgroundColor, 62); break;
+                case "tool": color = dark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9); break;
+                default: color = HudColors.Mix(textColor, backgroundColor, textDepth); break;
+            }
+            return new SolidColorBrush(color);
+        }
+
+        /// <summary>Faint overlay for the alternate conversation rows, readable on both dark and light backgrounds.</summary>
+        private Brush StripeBrush()
+        {
+            Color on = HudColors.ReadableOn(backgroundColor);
+            return new SolidColorBrush(Color.FromArgb(18, on.R, on.G, on.B));
         }
 
         private void UpdateStatus()
@@ -1248,11 +1312,14 @@ namespace WpfShell
                 taskTreeCollapsed = prefs.TaskTreeCollapsed;
                 steerByDefault = prefs.SteerByDefault;
                 followDsh = prefs.FollowDshSession;
+                zebraStripes = prefs.ZebraStripes;
+                collapseTools = prefs.CollapseTools;
+                if (collapseToolsItem != null) collapseToolsItem.IsChecked = collapseTools;
                 if (followDsh) manualSession = false;
                 if (hintText != null)
                     hintText.Text = steerByDefault
-                        ? HudLabel("Enter 引导（插话） · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Steer · Ctrl+Enter Steer · ↑ ↓ History")
-                        : HudLabel("Enter 排队 · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Steer · ↑ ↓ History");
+                        ? HudLabel("Enter 发送（插话） · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Send · Ctrl+Enter Send · ↑ ↓ History")
+                        : HudLabel("Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Send · ↑ ↓ History");
                 partColors = prefs.PartColors ?? new Dictionary<string, string>();
                 bool notifyChanged = notifyEnabled != prefs.Notify;
                 notifyEnabled = prefs.Notify;
@@ -1320,6 +1387,8 @@ namespace WpfShell
                 taskTreeCollapsed = prefs.TaskTreeCollapsed;
                 steerByDefault = prefs.SteerByDefault;
                 followDsh = prefs.FollowDshSession;
+                zebraStripes = prefs.ZebraStripes;
+                collapseTools = prefs.CollapseTools;
                 partColors = prefs.PartColors ?? new Dictionary<string, string>();
             }
             catch { }
@@ -1348,6 +1417,8 @@ namespace WpfShell
                 prefs.ShowProgress = showProgress;
                 prefs.ShowTaskTree = showTaskTree;
                 prefs.TaskTreeCollapsed = taskTreeCollapsed;
+                prefs.ZebraStripes = zebraStripes;
+                prefs.CollapseTools = collapseTools;
                 prefs.Save();
             }
             catch { }

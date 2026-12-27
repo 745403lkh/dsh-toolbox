@@ -42,6 +42,10 @@ namespace WpfShell
         public bool SteerByDefault { get; set; }
         // HUD follows whichever session DSH is currently active in, even after a manual pick.
         public bool FollowDshSession { get; set; }
+        // Alternating row background in the conversation list.
+        public bool ZebraStripes { get; set; } = true;
+        // Collapse tool arguments and results to the tool name only.
+        public bool CollapseTools { get; set; }
 
         public static string FilePath
         {

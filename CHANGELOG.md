@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## [1.5.4-beta5] - 2026-12-27
+
+- 悬浮窗对话按「我发送的内容 / 思考 / 工具调用 / AI 输出」四类分别配色，可在 HUD 设置里逐项自定义或恢复自动；工具结果沿用工具调用色。
+- 对话列表新增「隔行区分」开关（默认开），隔行显示淡底色。
+- HUD 设置新增「折叠工具参数和结果」开关，并与右键菜单同步持久化。
+- 删除悬浮窗的右键切换点击穿透（与右键调整冲突）；仍可通过「穿透」按钮、快捷键和托盘切换。
+- 「引导」按钮、底部提示、发送标签和失败提示统一改为「发送」。
+- 版本号改为 1.5.4-beta5（三位版本保持 1.5.4）。
+- Colour HUD conversation rows by kind — my messages, thinking, tool calls and AI output — with per-part overrides in HUD settings; tool results follow the tool colour.
+- Add an alternating-row shading toggle (on by default).
+- Add a "collapse tool arguments and results" switch in HUD settings, kept in sync with the context menu.
+- Remove right-click click-through toggling on the HUD because it conflicted with right-click adjustment; the 穿透 button, hotkey and tray entry remain.
+- Rename the 引导 button, hints, sent label and failure text to 发送.
+- Version 1.5.4-beta5 (the three-part version stays 1.5.4).
+- [发布说明 / Release notes](docs/RELEASE-1.5.4-beta5.md)
+
 ## [1.5.4-beta4] - 2026-12-27
 
 - 修复会话编辑的归档状态、标题、ID 和日期筛选不立即生效；筛选改用视图刷新并同步计数。

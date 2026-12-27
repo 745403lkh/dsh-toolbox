@@ -86,7 +86,11 @@ namespace WpfShell
             new HudColorPart { Key = "inputBorder", Zh = "输入框边框", En = "Input border" },
             new HudColorPart { Key = "progress", Zh = "进度条", En = "Progress bar" },
             new HudColorPart { Key = "tree", Zh = "任务树文字", En = "Task tree text" },
-            new HudColorPart { Key = "border", Zh = "窗口边框", En = "Window border" }
+            new HudColorPart { Key = "border", Zh = "窗口边框", En = "Window border" },
+            new HudColorPart { Key = "user", Zh = "我发送的内容", En = "My messages" },
+            new HudColorPart { Key = "think", Zh = "思考内容", En = "Thinking" },
+            new HudColorPart { Key = "tool", Zh = "工具调用", En = "Tool calls" },
+            new HudColorPart { Key = "ai", Zh = "AI 输出", En = "AI output" }
         };
 
         public static string Override(HudPrefs prefs, string key)

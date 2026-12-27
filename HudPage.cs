@@ -312,7 +312,7 @@ namespace WpfShell
                 Content = (DshExternalTools.L.IsEnglish ? "Follow DSH's active session (even after picking one manually)" : "跟随 DSH 的当前会话（手动选过也继续跟随）"),
                 IsChecked = prefs.FollowDshSession,
                 FontSize = 12,
-                Margin = new Thickness(0, 0, 0, 14)
+                Margin = new Thickness(0, 0, 0, 8)
             };
             RoutedEventHandler saveFollow = delegate
             {
@@ -324,6 +324,42 @@ namespace WpfShell
             followBox.Checked += saveFollow;
             followBox.Unchecked += saveFollow;
             root.Children.Add(followBox);
+
+            CheckBox zebraBox = new CheckBox
+            {
+                Content = (DshExternalTools.L.IsEnglish ? "Alternate row shading in the conversation list" : "对话列表隔行区分（隔行淡底色）"),
+                IsChecked = prefs.ZebraStripes,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            RoutedEventHandler saveZebra = delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.ZebraStripes = zebraBox.IsChecked == true;
+                p.Save();
+            };
+            zebraBox.Checked += saveZebra;
+            zebraBox.Unchecked += saveZebra;
+            root.Children.Add(zebraBox);
+
+            CheckBox collapseToolsBox = new CheckBox
+            {
+                Content = (DshExternalTools.L.IsEnglish ? "Collapse tool arguments and results (show tool names only)" : "折叠工具参数和结果（只显示工具名）"),
+                IsChecked = prefs.CollapseTools,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            RoutedEventHandler saveCollapse = delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.CollapseTools = collapseToolsBox.IsChecked == true;
+                p.Save();
+            };
+            collapseToolsBox.Checked += saveCollapse;
+            collapseToolsBox.Unchecked += saveCollapse;
+            root.Children.Add(collapseToolsBox);
 
             root.Children.Add(new TextBlock
             {
@@ -495,7 +531,7 @@ namespace WpfShell
             p.Status.Foreground = new SolidColorBrush(PartOr(prefs, "status", Color.FromRgb(134, 239, 172)));
             p.Session.Foreground = new SolidColorBrush(PartOr(prefs, "session", HudColors.Mix(on, background, 85)));
             p.Hint.Foreground = new SolidColorBrush(PartOr(prefs, "hint", HudColors.Mix(on, background, 65)));
-            p.Text.Foreground = new SolidColorBrush(PartOr(prefs, "text", HudColors.Mix(textColor, background, prefs.TextDepth)));
+            p.Text.Foreground = new SolidColorBrush(PartOr(prefs, "ai", HudColors.Mix(textColor, background, prefs.TextDepth)));
             p.Text.FontSize = Math.Max(10, prefs.FontSize);
             p.Input.Foreground = new SolidColorBrush(PartOr(prefs, "inputText", on));
             p.Input.Background = new SolidColorBrush(PartOr(prefs, "inputBg", Color.FromArgb(30, on.R, on.G, on.B)));
