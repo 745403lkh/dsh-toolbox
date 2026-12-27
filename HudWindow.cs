@@ -58,6 +58,8 @@ namespace WpfShell
         private bool collapseTools;
         private bool showTaskTree = true;
         private bool taskTreeCollapsed;
+        private bool steerByDefault;
+        private bool followDsh;
         private Dictionary<string, string> partColors = new Dictionary<string, string>();
         private readonly Dictionary<string, string> timelineBySession = new Dictionary<string, string>();
         private StackPanel progressPanel;
@@ -303,7 +305,9 @@ namespace WpfShell
 
             hintText = new TextBlock
             {
-                Text = HudLabel("Enter 排队 · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Steer · ↑ ↓ History"),
+                Text = steerByDefault
+                    ? HudLabel("Enter 引导（插话） · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Steer · Ctrl+Enter Steer · ↑ ↓ History")
+                    : HudLabel("Enter 排队 · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Steer · ↑ ↓ History"),
                 Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
                 FontSize = 10,
                 Margin = new Thickness(0, 4, 0, 0)
@@ -653,7 +657,7 @@ namespace WpfShell
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                SendCurrent(steer: Keyboard.Modifiers == ModifierKeys.Control);
+                SendCurrent(steer: steerByDefault || Keyboard.Modifiers == ModifierKeys.Control);
             }
         }
 
@@ -687,7 +691,7 @@ namespace WpfShell
         private bool FollowSession(BridgeEvent ev)
         {
             if (string.IsNullOrEmpty(currentSessionId)) { currentSessionId = ev.SessionId; UpdateSessionLabel(); RequestTimelineForCurrent(); }
-            if (!manualSession && inputBox.Text.Length == 0 && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
+            if ((!manualSession || followDsh) && inputBox.Text.Length == 0 && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
             {
                 currentSessionId = ev.SessionId;
                 entries.Clear();
@@ -1242,6 +1246,13 @@ namespace WpfShell
                 showProgress = prefs.ShowProgress;
                 showTaskTree = prefs.ShowTaskTree;
                 taskTreeCollapsed = prefs.TaskTreeCollapsed;
+                steerByDefault = prefs.SteerByDefault;
+                followDsh = prefs.FollowDshSession;
+                if (followDsh) manualSession = false;
+                if (hintText != null)
+                    hintText.Text = steerByDefault
+                        ? HudLabel("Enter 引导（插话） · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Steer · Ctrl+Enter Steer · ↑ ↓ History")
+                        : HudLabel("Enter 排队 · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Steer · ↑ ↓ History");
                 partColors = prefs.PartColors ?? new Dictionary<string, string>();
                 bool notifyChanged = notifyEnabled != prefs.Notify;
                 notifyEnabled = prefs.Notify;
@@ -1266,9 +1277,9 @@ namespace WpfShell
                 {
                     IntPtr handle = process.MainWindowHandle;
                     if (handle == IntPtr.Zero) continue;
-                    // Never SW_RESTORE a maximized window: that is what used to shrink/reshape DSH.
+                    // Only restore a minimized window. Calling ShowWindow(SW_SHOW) on a
+                    // full-screen / maximized window made DSH fall back to windowed mode.
                     if (IsIconic(handle)) ShowWindow(handle, 9);
-                    else ShowWindow(handle, 5);
                     SetForegroundWindow(handle);
                     break;
                 }
@@ -1307,6 +1318,8 @@ namespace WpfShell
                 showProgress = prefs.ShowProgress;
                 showTaskTree = prefs.ShowTaskTree;
                 taskTreeCollapsed = prefs.TaskTreeCollapsed;
+                steerByDefault = prefs.SteerByDefault;
+                followDsh = prefs.FollowDshSession;
                 partColors = prefs.PartColors ?? new Dictionary<string, string>();
             }
             catch { }

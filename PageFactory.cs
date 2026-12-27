@@ -1990,6 +1990,8 @@ namespace WpfShell
                 VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
                 ScrollViewer.SetCanContentScroll(list, true);
             }
+            System.ComponentModel.ICollectionView leftView = null;
+            System.ComponentModel.ICollectionView rightView = null;
             bool matches(SessionConversationInfo item) =>
                 item.MatchesArchiveFilter(sessionEditArchiveFilter) &&
                 (!since.SelectedDate.HasValue || item.Modified.Date >= since.SelectedDate.Value.Date) &&
@@ -2002,8 +2004,10 @@ namespace WpfShell
                 {
                     list.UnselectAll();
                     if (list.ItemsSource == null) continue;
-                    list.Items.Refresh();
-                    (list == leftList ? leftCount : rightCount).Text = list.Items.Count + T(" 个会话", " sessions");
+                    var view = list == leftList ? leftView : rightView;
+                    if (view != null) view.Refresh();
+                    (list == leftList ? leftCount : rightCount).Text =
+                        (view == null ? 0 : view.Cast<object>().Count()) + T(" 个会话", " sessions");
                 }
             }
             search.TextChanged += delegate { filterLists(); };
@@ -2054,7 +2058,8 @@ namespace WpfShell
                         if (leftCombo.SelectedItem != ws) return;
                         if (error != null) { leftCount.Text = T("加载失败：", "Failed: ") + error; return; }
                         leftList.ItemsSource = loaded;
-                        leftList.Items.Filter = item => matches((SessionConversationInfo)item);
+                        leftView = System.Windows.Data.CollectionViewSource.GetDefaultView(loaded);
+                        leftView.Filter = item => matches(item as SessionConversationInfo);
                         if (sessionEditActiveSide == 0 && sessionEditSourceId == ws.Id && sessionEditSelected.Count > 0)
                         {
                             guard = true;
@@ -2062,7 +2067,7 @@ namespace WpfShell
                                 if (sessionEditSelected.Contains(item.Id)) leftList.SelectedItems.Add(item);
                             guard = false;
                         }
-                        leftCount.Text = leftList.Items.Count + T(" 个会话", " sessions");
+                        leftCount.Text = (leftView == null ? 0 : leftView.Cast<object>().Count()) + T(" 个会话", " sessions");
                     }));
                 });
             };
@@ -2083,7 +2088,8 @@ namespace WpfShell
                         if (rightCombo.SelectedItem != ws) return;
                         if (error != null) { rightCount.Text = T("加载失败：", "Failed: ") + error; return; }
                         rightList.ItemsSource = loaded;
-                        rightList.Items.Filter = item => matches((SessionConversationInfo)item);
+                        rightView = System.Windows.Data.CollectionViewSource.GetDefaultView(loaded);
+                        rightView.Filter = item => matches(item as SessionConversationInfo);
                         if (sessionEditActiveSide == 1 && sessionEditTargetId == ws.Id && sessionEditSelected.Count > 0)
                         {
                             guard = true;
@@ -2091,7 +2097,7 @@ namespace WpfShell
                                 if (sessionEditSelected.Contains(item.Id)) rightList.SelectedItems.Add(item);
                             guard = false;
                         }
-                        rightCount.Text = rightList.Items.Count + T(" 个会话", " sessions");
+                        rightCount.Text = (rightView == null ? 0 : rightView.Cast<object>().Count()) + T(" 个会话", " sessions");
                     }));
                 });
             };

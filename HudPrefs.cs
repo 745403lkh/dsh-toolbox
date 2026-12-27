@@ -38,6 +38,10 @@ namespace WpfShell
         public bool TaskTreeCollapsed { get; set; }
         // Per-part HUD colours (#RRGGBB). Missing or empty = automatic (the old derived colours).
         public Dictionary<string, string> PartColors { get; set; } = new Dictionary<string, string>();
+        // HUD composer: default Enter = steer (插话) instead of queue.
+        public bool SteerByDefault { get; set; }
+        // HUD follows whichever session DSH is currently active in, even after a manual pick.
+        public bool FollowDshSession { get; set; }
 
         public static string FilePath
         {

@@ -46,7 +46,6 @@ namespace WpfShell
                     IntPtr handle = process.MainWindowHandle;
                     if (handle == IntPtr.Zero) continue;
                     if (IsIconic(handle)) ShowWindow(handle, 9);
-                    else ShowWindow(handle, 5);
                     SetForegroundWindow(handle);
                     break;
                 }
@@ -289,6 +288,42 @@ namespace WpfShell
                 p.Save();
             };
             root.Children.Add(taskTreeBox);
+
+            CheckBox steerBox = new CheckBox
+            {
+                Content = (DshExternalTools.L.IsEnglish ? "Send with steer (插话) by default instead of queueing" : "发消息默认用「插话」(steer)，而不是排队"),
+                IsChecked = prefs.SteerByDefault,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 8)
+            };
+            RoutedEventHandler saveSteer = delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.SteerByDefault = steerBox.IsChecked == true;
+                p.Save();
+            };
+            steerBox.Checked += saveSteer;
+            steerBox.Unchecked += saveSteer;
+            root.Children.Add(steerBox);
+
+            CheckBox followBox = new CheckBox
+            {
+                Content = (DshExternalTools.L.IsEnglish ? "Follow DSH's active session (even after picking one manually)" : "跟随 DSH 的当前会话（手动选过也继续跟随）"),
+                IsChecked = prefs.FollowDshSession,
+                FontSize = 12,
+                Margin = new Thickness(0, 0, 0, 14)
+            };
+            RoutedEventHandler saveFollow = delegate
+            {
+                if (loading) return;
+                HudPrefs p = HudPrefs.Load();
+                p.FollowDshSession = followBox.IsChecked == true;
+                p.Save();
+            };
+            followBox.Checked += saveFollow;
+            followBox.Unchecked += saveFollow;
+            root.Children.Add(followBox);
 
             root.Children.Add(new TextBlock
             {

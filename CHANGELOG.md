@@ -1,5 +1,19 @@
 # 更新日志 / Changelog
 
+## [1.5.4-beta4] - 2026-12-27
+
+- 修复会话编辑的归档状态、标题、ID 和日期筛选不立即生效；筛选改用视图刷新并同步计数。
+- 悬浮窗切换会话不再列出已删除的工作区；会话编辑隐藏不在工作区索引里的孤儿会话，避免操作时提示「会话不属于源工作区」。
+- 悬浮窗新增「发消息默认用插话发送」和「跟随 DSH 的当前会话」两个开关；手动选过会话后仍可继续跟随。
+- 修复点击任务完成通知时把全屏或最大化的 DSH 还原成窗口。
+- 版本号改为 1.5.4-beta4（三位版本保持 1.5.4）。
+- Fix archive-status, title, ID and date filters in the session editor taking effect immediately; refresh the view and update the counts.
+- Stop listing deleted workspaces in the HUD session picker and hide orphan sessions that are not in the workspace index, avoiding the "session does not belong to the source workspace" error.
+- Add two HUD options: send with steer (插话) by default, and follow DSH's active session even after a manual pick.
+- Keep a maximized or fullscreen DSH window from being restored to a window when a task-completion notification is clicked.
+- Version 1.5.4-beta4 (the three-part version stays 1.5.4).
+- [发布说明 / Release notes](docs/RELEASE-1.5.4-beta4.md)
+
 ## [1.5.4] - 待发布 / Unreleased
 
 - 会话编辑新增全部 / 未归档 / 已归档筛选，支持与标题、ID 和日期组合，并标记已归档会话。

@@ -241,8 +241,19 @@ namespace WpfShell
             if (workspace == null) return new List<SessionConversationInfo>();
             SessionCatalog catalog = new SessionCatalog(dshHome);
             List<SessionConversationInfo> list = catalog.ListSessions(EncodeWorkspacePath(workspace.Path), true);
-            HashSet<string> archived = null;
             var root = LoadIndex(false);
+            JsonObject tables = root["tables"] as JsonObject;
+            JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
+            JsonObject record = workspaces == null ? null : workspaces[workspace.Id] as JsonObject;
+            if (record == null) return new List<SessionConversationInfo>();
+            // Only sessions in the workspace index belong to the workspace. Leftover
+            // directories from an interrupted delete must not be listed (operations would
+            // fail the ownership check in EditSessions with 会话不属于源工作区).
+            HashSet<string> allowed = new HashSet<string>(ReadStringList(record["sessionIds"]), StringComparer.Ordinal);
+            List<SessionConversationInfo> filtered = new List<SessionConversationInfo>();
+            foreach (SessionConversationInfo item in list) if (allowed.Contains(item.Id)) filtered.Add(item);
+            list = filtered;
+            HashSet<string> archived = null;
             var global = root["global"] as JsonObject;
             var archiveNode = global?["archivedSessionIds"];
             // Older indexes without this optional field have no archived IDs. A malformed

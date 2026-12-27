@@ -134,11 +134,15 @@ namespace WpfShell
             if (!Directory.Exists(SessionsRoot)) return result;
 
             Dictionary<string, string> titles = LoadWorkspaceTitles();
+            HashSet<string> indexedPaths = LoadIndexedWorkspacePaths();
             foreach (string dir in Directory.GetDirectories(SessionsRoot))
             {
+                string decoded = DecodeWorkspaceName(Path.GetFileName(dir));
+                // A workspace removed from workspace.json must not linger just because an
+                // unindexed session directory is still on disk (left over after a delete).
+                if (indexedPaths != null && !indexedPaths.Contains(decoded.TrimEnd('\\', '/'))) continue;
                 List<SessionConversationInfo> sessions = ListSessions(Path.GetFileName(dir), false);
                 if (sessions.Count == 0) continue;
-                string decoded = DecodeWorkspaceName(Path.GetFileName(dir));
                 string title;
                 titles.TryGetValue(decoded.TrimEnd('\\', '/'), out title);
                 SessionWorkspaceInfo workspace = new SessionWorkspaceInfo
@@ -180,6 +184,30 @@ namespace WpfShell
             }
             catch { }
             return titles;
+        }
+
+        /// <summary>The workspace directories listed in workspace.json; null if the index cannot be read.</summary>
+        private HashSet<string> LoadIndexedWorkspacePaths()
+        {
+            try
+            {
+                string file = Path.Combine(dshHome, "storages", "workspace.json");
+                if (!File.Exists(file)) return null;
+                JsonObject root = JsonNode.Parse(File.ReadAllText(file, Encoding.UTF8)) as JsonObject;
+                JsonObject tables = root == null ? null : root["tables"] as JsonObject;
+                JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
+                if (workspaces == null) return null;
+                HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (KeyValuePair<string, JsonNode> pair in workspaces)
+                {
+                    JsonObject item = pair.Value as JsonObject;
+                    if (item == null) continue;
+                    foreach (string dir in WorkspaceFormat.Directories(root, item))
+                        if (!string.IsNullOrWhiteSpace(dir)) paths.Add(dir.TrimEnd('\\', '/'));
+                }
+                return paths;
+            }
+            catch { return null; }
         }
 
         private static string ReadJsonString(JsonObject item, string name)
