@@ -50,6 +50,7 @@ try
 {
     ScheduleChecks.Run(Dir("schedule"), Check);
     SessionChecks.Run(Dir("session-tests"), Check);
+    CrossVolumeChecks.Run(Dir("cross-volume"), Environment.GetEnvironmentVariable("DSH_TEST_SECOND_VOLUME"), Check);
     string home = Dir("dsh"), profile = Dir("dsh/profiles/demo"), output = Dir("snapshots");
     var service = new FullBackupService(profile, home, output);
     var index = Put("dsh/storages/workspace.json", "{}");
