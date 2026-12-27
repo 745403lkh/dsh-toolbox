@@ -147,3 +147,37 @@ second-volume fixture. Test folders created inside it were removed by the test.
 - P2: confirmed cause for the Loopback output loss.
 - P3: version bump, rebuild and release preparation were not started (gate: P0/P1
   acceptance not met). Nothing was pushed to main; no Release or npm action.
+
+## Independent final Windows rerun (2026-12-27 08:32 CST)
+
+After the user exited DSH, the Windows working tree was clean at 8926845.
+The existing isolated second-drive test directory was provided as
+DSH_TEST_SECOND_VOLUME. No security settings or process privileges were changed.
+
+- Review.csproj: 137 PASS, exit 0, including the real D:-to-C: migration test,
+  source archive preservation and all existing Windows/bridge regression checks.
+- Storage.csproj: 58 PASS, exit 0, including 13 second-drive assertions covering
+  cross-volume integrity, cancellation, occupied logs and destination conflicts.
+- The existing DPI WFAC010 warning remains; NU1900 on the NuGet vulnerability
+  cache was an access warning, not a successful dependency vulnerability audit.
+
+### Independent Loopback security alert
+
+The user supplied a security-software log screenshot dated 2026-12-27 08:05:30:
+HEUR:VirTool/MSIL.Obfuscator.gen!BA detected and removed the temporary
+_local/round4/loopback-captured.dll written by a DSH-generated capture script.
+The normal build/capture log also records the generated LoopbackAlt.dll
+disappearing before MSBuild could copy it (MSB3030). This is evidence of security
+software intervention for the captured test artifact, not proof that the earlier
+original DLL, the candidate EXE or the repository itself contains malware.
+
+The capture script and captured DLL were ignored, not tracked. No quarantined
+file was restored or executed. Both earlier candidate-artifact hashes were
+independently rechecked unchanged. The localization Base64 constant decodes to
+a JSON map of 365 string translations and is unchanged from upstream, but the
+exact heuristic trigger remains unverified. Do not retry capture, rename a DLL
+to evade detection, disable security protection, or release an unreviewed build.
+The ordinary Windows Review and real DSH bridge checks passed; the separate
+Loopback executable remains unverified on this machine. Vendor review/scanning
+and the isolated real-session migration/reopen and model-backed HUD/toast
+checks remain release prerequisites.
