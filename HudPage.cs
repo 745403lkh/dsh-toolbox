@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Media;
 using System.Runtime.InteropServices;
 
@@ -138,6 +139,7 @@ namespace WpfShell
 
             root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "Colour per part (pick Auto to clear)" : "逐部件颜色（点「自动」恢复默认推导色）")));
             string[] partPresets = new string[] { "#FFFFFF", "#E5E7EB", "#BFDBFE", "#93C5FD", "#60A5FA", "#BBF7D0", "#86EFAC", "#FDE68A", "#FDBA74", "#FBCFE8", "#C4B5FD", "#94A3B8", "#111827", "#000000" };
+            string[] partPresetNames = new string[] { "白色", "浅灰", "浅蓝", "天蓝", "蓝色", "浅绿", "绿色", "浅黄", "橙色", "粉色", "紫色", "灰蓝", "近黑", "黑色" };
             foreach (HudColorPart part in HudColorParts.All)
             {
                 StackPanel partRow = new StackPanel { Orientation = Orientation.Horizontal };
@@ -151,7 +153,7 @@ namespace WpfShell
                     Margin = new Thickness(0, 0, 6, 0)
                 });
                 string partKey = part.Key;
-                FrameworkElement partColor = ColorRow(HudColorParts.Override(prefs, partKey) ?? "", new string[0], partPresets,
+                FrameworkElement partColor = ColorRow(HudColorParts.Override(prefs, partKey) ?? "", partPresetNames, partPresets,
                     delegate (string hex)
                     {
                         HudPrefs p = HudPrefs.Load();
@@ -471,9 +473,21 @@ namespace WpfShell
         private sealed class PreviewControls
         {
             public Border Shell;
-            public TextBlock Title, Status, Session, ProgressLabel, TreeLine, Text, Hint;
+            public TextBlock Title, Status, Session, ProgressLabel, TreeToggle, TreeLine, Hint, SendLabel;
             public ProgressBar Bar;
             public TextBox Input;
+            public StackPanel ProgressPanel, TreePanel, ConversationPanel;
+            public List<TextBlock> ActionLabels = new List<TextBlock>();
+            public List<PreviewRow> Rows = new List<PreviewRow>();
+        }
+
+        private sealed class PreviewRow
+        {
+            public Border Row;
+            public TextBlock Block;
+            public string Kind;
+            public string Name = "";
+            public string Body = "";
         }
 
         private static PreviewControls BuildPreview()
@@ -481,33 +495,84 @@ namespace WpfShell
             PreviewControls p = new PreviewControls();
             p.Shell = new Border
             {
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10),
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(12, 8, 12, 10),
                 Margin = new Thickness(0, 0, 0, 14),
                 BorderThickness = new Thickness(1),
+                Width = 500,
                 MaxWidth = 520,
                 HorizontalAlignment = HorizontalAlignment.Left
             };
             StackPanel stack = new StackPanel();
-            StackPanel header = new StackPanel { Orientation = Orientation.Horizontal };
+
+            Grid header = new Grid();
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            StackPanel heading = new StackPanel { Orientation = Orientation.Horizontal, ClipToBounds = true };
             p.Title = new TextBlock { Text = "DSH 工具箱 · 悬浮窗", FontSize = 12, FontWeight = FontWeights.SemiBold };
-            p.Status = new TextBlock { Text = "已连接 · v" + BridgeClient.ExpectedVersion, FontSize = 11, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            header.Children.Add(p.Title);
-            header.Children.Add(p.Status);
+            p.Status = new TextBlock { Text = "已连接", FontSize = 11, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            heading.Children.Add(p.Title);
+            heading.Children.Add(p.Status);
+            header.Children.Add(heading);
+            StackPanel actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            foreach (string action in new[] { "⋯", "切换会话", "穿透", "全屏", "关闭" })
+            {
+                TextBlock label = new TextBlock { Text = action, FontSize = 11, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                p.ActionLabels.Add(label);
+                actions.Children.Add(label);
+            }
+            Grid.SetColumn(actions, 1);
+            header.Children.Add(actions);
             stack.Children.Add(header);
-            p.Session = new TextBlock { Text = "当前会话：示例会话  ·  example", FontSize = 11, Margin = new Thickness(0, 4, 0, 2) };
+
+            p.Session = new TextBlock { Text = "当前会话：示例会话  ·  example", FontSize = 11, Margin = new Thickness(0, 6, 0, 4), TextTrimming = TextTrimming.CharacterEllipsis };
             stack.Children.Add(p.Session);
-            p.ProgressLabel = new TextBlock { Text = "示例任务树 · 45%", FontSize = 10, Margin = new Thickness(0, 4, 0, 2) };
-            stack.Children.Add(p.ProgressLabel);
+
+            p.ProgressPanel = new StackPanel { Margin = new Thickness(0, 0, 0, 2) };
+            p.ProgressLabel = new TextBlock { Text = "示例任务树 · 45%", FontSize = 10, Margin = new Thickness(0, 0, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis };
             p.Bar = new ProgressBar { Height = 6, Minimum = 0, Maximum = 100, Value = 45, BorderThickness = new Thickness(0) };
-            stack.Children.Add(p.Bar);
-            p.TreeLine = new TextBlock { Text = "▶ 正在做的那一步 · 45%", FontSize = 11, Margin = new Thickness(0, 4, 0, 4) };
-            stack.Children.Add(p.TreeLine);
-            p.Text = new TextBlock { Text = "AI：这是一段正文预览，改颜色会立刻显示在这里。", FontSize = 12, TextWrapping = TextWrapping.Wrap };
-            stack.Children.Add(p.Text);
-            p.Input = new TextBox { Text = "输入一句话发给当前会话…", FontSize = 12, Margin = new Thickness(0, 6, 0, 0), IsReadOnly = true };
-            stack.Children.Add(p.Input);
-            p.Hint = new TextBlock { Text = "Enter 发送到当前会话 · 快捷键可在工具箱「设置」里调整 · 托盘可切换穿透", FontSize = 10, Margin = new Thickness(0, 4, 0, 0) };
+            p.ProgressPanel.Children.Add(p.ProgressLabel);
+            p.ProgressPanel.Children.Add(p.Bar);
+            stack.Children.Add(p.ProgressPanel);
+
+            p.TreePanel = new StackPanel { Margin = new Thickness(0, 0, 0, 2) };
+            p.TreeToggle = new TextBlock { Text = "任务树 ▾", FontSize = 11, Margin = new Thickness(0, 0, 0, 2) };
+            p.TreeLine = new TextBlock { Text = "▶ 正在做的那一步 · 45%", FontSize = 11, Margin = new Thickness(0, 2, 0, 2) };
+            p.TreePanel.Children.Add(p.TreeToggle);
+            p.TreePanel.Children.Add(p.TreeLine);
+            stack.Children.Add(p.TreePanel);
+
+            p.ConversationPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            string[] kinds = { "user", "think", "tool", "result", "ai" };
+            string[] names = { "", "", "read_file", "", "" };
+            string[] bodies =
+            {
+                "帮我看一下这个会话的进度。",
+                "先确认当前会话，再读取任务树。",
+                "读取 workspace.json …",
+                "读取完成，共 3 个工作区。",
+                "已经整理好当前进度，等你确认。"
+            };
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                PreviewRow row = new PreviewRow { Kind = kinds[i], Name = names[i], Body = bodies[i] };
+                row.Block = new TextBlock { TextWrapping = TextWrapping.Wrap };
+                row.Row = new Border { Child = row.Block, Padding = new Thickness(4, 2, 4, 2), CornerRadius = new CornerRadius(3) };
+                p.Rows.Add(row);
+                p.ConversationPanel.Children.Add(row.Row);
+            }
+            stack.Children.Add(p.ConversationPanel);
+
+            DockPanel composer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            p.SendLabel = new TextBlock { Text = "发送", FontSize = 11, VerticalAlignment = VerticalAlignment.Center };
+            Border send = new Border { Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(6, 0, 0, 0), BorderThickness = new Thickness(0), Child = p.SendLabel };
+            DockPanel.SetDock(send, Dock.Right);
+            composer.Children.Add(send);
+            p.Input = new TextBox { Text = "输入一句话发给当前会话…", FontSize = 12, IsReadOnly = true, Padding = new Thickness(8, 5, 8, 5), BorderThickness = new Thickness(1), AcceptsReturn = false };
+            composer.Children.Add(p.Input);
+            stack.Children.Add(composer);
+
+            p.Hint = new TextBlock { Text = "Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史", FontSize = 10, Margin = new Thickness(0, 4, 0, 0) };
             stack.Children.Add(p.Hint);
             p.Shell.Child = stack;
             return p;
@@ -531,14 +596,60 @@ namespace WpfShell
             p.Status.Foreground = new SolidColorBrush(PartOr(prefs, "status", Color.FromRgb(134, 239, 172)));
             p.Session.Foreground = new SolidColorBrush(PartOr(prefs, "session", HudColors.Mix(on, background, 85)));
             p.Hint.Foreground = new SolidColorBrush(PartOr(prefs, "hint", HudColors.Mix(on, background, 65)));
-            p.Text.Foreground = new SolidColorBrush(PartOr(prefs, "ai", HudColors.Mix(textColor, background, prefs.TextDepth)));
-            p.Text.FontSize = Math.Max(10, prefs.FontSize);
             p.Input.Foreground = new SolidColorBrush(PartOr(prefs, "inputText", on));
             p.Input.Background = new SolidColorBrush(PartOr(prefs, "inputBg", Color.FromArgb(30, on.R, on.G, on.B)));
             p.Input.BorderBrush = new SolidColorBrush(PartOr(prefs, "inputBorder", Color.FromArgb(80, on.R, on.G, on.B)));
             p.ProgressLabel.Foreground = new SolidColorBrush(PartOr(prefs, "progress", Color.FromRgb(191, 219, 254)));
             p.Bar.Foreground = new SolidColorBrush(PartOr(prefs, "progress", Color.FromRgb(96, 165, 250)));
             p.TreeLine.Foreground = new SolidColorBrush(PartOr(prefs, "tree", Color.FromRgb(147, 197, 253)));
+            Brush buttonBrush = new SolidColorBrush(PartOr(prefs, "button", on));
+            p.TreeToggle.Foreground = buttonBrush;
+            p.SendLabel.Foreground = buttonBrush;
+            foreach (TextBlock action in p.ActionLabels) action.Foreground = buttonBrush;
+            p.SendLabel.Text = DshExternalTools.L.IsEnglish ? "Send" : "发送";
+            p.Hint.Text = prefs.SteerByDefault
+                ? (DshExternalTools.L.IsEnglish ? "Enter Send · Ctrl+Enter Send · ↑ ↓ History" : "Enter 发送（插话） · Ctrl+Enter 发送 · ↑ ↓ 历史")
+                : (DshExternalTools.L.IsEnglish ? "Enter Queue · Ctrl+Enter Send · ↑ ↓ History" : "Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史");
+            p.ProgressPanel.Visibility = prefs.ShowProgress ? Visibility.Visible : Visibility.Collapsed;
+            p.TreePanel.Visibility = prefs.ShowTaskTree ? Visibility.Visible : Visibility.Collapsed;
+
+            double fontSize = Math.Max(10, prefs.FontSize);
+            string[] keys = { "user", "think", "tool", "tool", "ai" };
+            int shown = 0;
+            for (int i = 0; i < p.Rows.Count; i++)
+            {
+                PreviewRow row = p.Rows[i];
+                bool visible = true;
+                if (prefs.Detail <= 0 && (row.Kind == "think" || row.Kind == "tool" || row.Kind == "result")) visible = false;
+                if (prefs.Detail <= 1 && row.Kind == "result") visible = false;
+                if (prefs.CollapseTools && row.Kind == "result") visible = false;
+                row.Row.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+                if (!visible) continue;
+
+                string prefix;
+                switch (row.Kind)
+                {
+                    case "user": prefix = "你： "; break;
+                    case "think": prefix = "💭 思考： "; break;
+                    case "tool":
+                        prefix = "🔧 操作 " + row.Name;
+                        if (prefs.Detail >= 2 && !prefs.CollapseTools) prefix += "： ";
+                        break;
+                    case "result": prefix = "↳ 结果： "; break;
+                    default: prefix = "AI： "; break;
+                }
+                string body = prefs.CollapseTools && row.Kind == "tool" ? " …" : row.Body;
+                Color color = PartOr(prefs, keys[i], HudColors.ConversationColor(keys[i], background, textColor, prefs.TextDepth));
+                row.Block.Inlines.Clear();
+                row.Block.FontSize = fontSize;
+                row.Block.LineHeight = fontSize * 1.45;
+                row.Block.Inlines.Add(new Run(prefix) { Foreground = new SolidColorBrush(color), FontWeight = FontWeights.SemiBold });
+                row.Block.Inlines.Add(new Run(body) { Foreground = new SolidColorBrush(color) });
+                row.Row.Background = prefs.ZebraStripes && shown % 2 == 1
+                    ? new SolidColorBrush(HudColors.StripeColor(background))
+                    : null;
+                shown++;
+            }
         }
 
         private static void SaveHotkey(HotkeyInfo info, ComboBox modBox, ComboBox keyBox)
@@ -568,7 +679,24 @@ namespace WpfShell
             StackPanel panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
             ComboBox presets = new ComboBox { Width = 176, Height = 26, FontSize = 11, VerticalContentAlignment = VerticalAlignment.Center };
-            for (int i = 0; i < hexes.Length; i++) presets.Items.Add((i < names.Length ? names[i] + "  " : "") + hexes[i]);
+            for (int i = 0; i < hexes.Length; i++)
+            {
+                string label = (i < names.Length && !string.IsNullOrEmpty(names[i]) ? names[i] + "  " : "") + hexes[i];
+                Color swatch = HudColors.Parse(hexes[i], Colors.Transparent);
+                Border chip = new Border
+                {
+                    Background = new SolidColorBrush(swatch),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(4, 1, 4, 1),
+                    Child = new TextBlock
+                    {
+                        Text = label,
+                        Foreground = new SolidColorBrush(HudColors.ReadableOn(swatch)),
+                        FontSize = 11
+                    }
+                };
+                presets.Items.Add(new ComboBoxItem { Content = chip, Padding = new Thickness(2) });
+            }
             int index = Array.FindIndex(hexes, delegate (string h) { return string.Equals(h, current, StringComparison.OrdinalIgnoreCase); });
             if (index >= 0) presets.SelectedIndex = index;
             TextBox hexBox = new TextBox { Width = 96, Height = 26, FontSize = 11, Margin = new Thickness(8, 0, 0, 0), Text = current };

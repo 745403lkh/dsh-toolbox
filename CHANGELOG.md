@@ -1,5 +1,17 @@
 # 更新日志 / Changelog
 
+## [1.5.4-beta6] - 2026-12-27
+
+- 重做 HUD 设置的实时预览：按当前悬浮窗还原圆角、内边距、标题/状态/操作按钮、会话名、进度条、任务树、输入框与「发送」按钮、底部提示。
+- 预览显示「我发送的内容 / 思考 / 工具调用 / 结果 / AI 输出」示例行并随逐部件颜色实时着色，同时同步隔行区分、折叠工具、详细度、进度条与任务树开关、字体和透明度。
+- HUD 设置的颜色下拉预设全部补上颜色名，并用对应底色色块显示，选中更直观。
+- 版本号改为 1.5.4-beta6（三位版本保持 1.5.4）。
+- Rework the live preview in HUD settings to match the current HUD: rounded corners, padding, title/status/action buttons, session label, progress bar, task tree, input with the 发送 button and the hint line.
+- The preview shows sample rows for my messages, thinking, tool calls, results and AI output, coloured by the per-part overrides and reflecting zebra stripes, collapsed tools, detail level, progress/tree switches, font size and opacity.
+- Name every preset colour in the HUD settings and show each as a coloured chip over its own colour.
+- Version 1.5.4-beta6 (the three-part version stays 1.5.4).
+- [发布说明 / Release notes](docs/RELEASE-1.5.4-beta6.md)
+
 ## [1.5.4-beta5] - 2026-12-27
 
 - 悬浮窗对话按「我发送的内容 / 思考 / 工具调用 / AI 输出」四类分别配色，可在 HUD 设置里逐项自定义或恢复自动；工具结果沿用工具调用色。

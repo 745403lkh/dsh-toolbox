@@ -1122,23 +1122,13 @@ namespace WpfShell
         {
             Brush custom = PartBrush(key, null);
             if (custom != null) return custom;
-            bool dark = HudColors.IsDark(backgroundColor);
-            Color color;
-            switch (key)
-            {
-                case "user": color = dark ? Color.FromRgb(147, 197, 253) : Color.FromRgb(29, 78, 216); break;
-                case "think": color = HudColors.Mix(HudColors.Mix(textColor, backgroundColor, textDepth), backgroundColor, 62); break;
-                case "tool": color = dark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9); break;
-                default: color = HudColors.Mix(textColor, backgroundColor, textDepth); break;
-            }
-            return new SolidColorBrush(color);
+            return new SolidColorBrush(HudColors.ConversationColor(key, backgroundColor, textColor, textDepth));
         }
 
         /// <summary>Faint overlay for the alternate conversation rows, readable on both dark and light backgrounds.</summary>
         private Brush StripeBrush()
         {
-            Color on = HudColors.ReadableOn(backgroundColor);
-            return new SolidColorBrush(Color.FromArgb(18, on.R, on.G, on.B));
+            return new SolidColorBrush(HudColors.StripeColor(backgroundColor));
         }
 
         private void UpdateStatus()

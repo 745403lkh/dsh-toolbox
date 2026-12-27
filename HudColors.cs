@@ -62,6 +62,27 @@ namespace WpfShell
         {
             return IsDark(background) ? Color.FromRgb(243, 244, 246) : Color.FromRgb(17, 24, 39);
         }
+
+        /// <summary>Default conversation text colour for a row kind when no per-part override is set.</summary>
+        public static Color ConversationColor(string key, Color background, Color textColor, int textDepth)
+        {
+            bool dark = IsDark(background);
+            Color baseText = Mix(textColor, background, textDepth);
+            switch (key)
+            {
+                case "user": return dark ? Color.FromRgb(147, 197, 253) : Color.FromRgb(29, 78, 216);
+                case "think": return Mix(baseText, background, 62);
+                case "tool": return dark ? Color.FromRgb(252, 211, 77) : Color.FromRgb(180, 83, 9);
+                default: return baseText;
+            }
+        }
+
+        /// <summary>Faint overlay used for alternate conversation rows on dark and light backgrounds.</summary>
+        public static Color StripeColor(Color background)
+        {
+            Color on = ReadableOn(background);
+            return Color.FromArgb(18, on.R, on.G, on.B);
+        }
     }
 
     public sealed class HudColorPart
