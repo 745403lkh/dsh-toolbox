@@ -1,14 +1,14 @@
 # DSH Toolbox
 
-[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.5.3/dsh-toolbox-1.5.3.exe) · [1.5.3 release notes](docs/RELEASE-1.5.3.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.4 release notes](docs/RELEASE-1.5.4.md) · [Changelog](CHANGELOG.md)
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
-> **Stable release 1.5.3** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
+> **Pending release 1.5.4** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
 
 ## Quick start
 
-1. Download and run `dsh-toolbox-1.5.3.exe`. The dashboard shows the DSH process count, configuration backup count and safe mode status. Install the bundled bridge via the top status menu for the HUD, notifications or live settings.
+1. Download and run the Windows x64 EXE from the latest release. The dashboard shows the DSH process count, configuration backup count and safe mode status. Install the bundled bridge via the top status menu for the HUD, notifications or live settings.
 2. Open **Quick Diagnosis** to review errors, warnings and suggested fixes.
 3. If DSH fails to start, try **Safe Mode**. If that works, re-enable plugins one at a time in **Plugin Control**.
 4. Use **Backup & Restore** to choose a backup scope, estimate its size and create a snapshot. Close DSH before restoring backups or repairing sessions.
@@ -53,19 +53,19 @@ Switch themes in **Settings → Appearance → Toolbox theme**.
 
 ## Floating HUD and notifications
 
-The always-on-top HUD shows the active conversation, tool calls and results. Switch sessions from the header or press Enter in the input box to send a prompt. The default shortcut is `Ctrl+Alt+H`. Adjust opacity, text size, colors and shortcuts under **Floating HUD**.
+The always-on-top HUD shows the active conversation, tool calls and results. Switch sessions from the header or press Enter to queue a prompt. Click **Steer** or press Ctrl+Enter to guide the running task. Failed steering requests are never automatically queued. The default shortcut is `Ctrl+Alt+H`. Adjust opacity, text size, colors and shortcuts under **Floating HUD**.
 
 Windows notifications cover all sessions while the toolbox is running, including in the system tray. Use **Settings** to control notifications. Check the workspace, session and full command before approving an action. If the command is missing, review it in DSH.
 
 ### Install the bridge
 
-Recommended: click the bridge status at the top of the toolbox to install, update or repair the bundled plugin offline. Save sessions and restart DSH. The [standalone 1.5.3 bridge package](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.5.3/dsh-toolbox-bridge-1.5.3.tgz) remains available for manual installation. Existing independent plugin directories are preserved; manage them in DSH first. For source installation, close DSH and run the following from the matching source tree.
+Recommended: click the bridge status at the top of the toolbox to install, update or repair the bundled plugin offline. Save sessions and restart DSH. The [standalone bridge package](https://github.com/745403lkh/dsh-toolbox/releases/latest) remains available for manual installation. Existing independent plugin directories are preserved; manage them in DSH first. For source installation, close DSH and run the following from the matching source tree.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.5.3.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
+The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.5.4.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
 
 ## Why it exists
 
@@ -93,6 +93,16 @@ What it can do:
 | You need someone else to investigate | **Diagnosis → Export report** saves text in WPF. The legacy WinForms ZIP includes configuration and logs. Review sensitive information before sharing. |
 
 ## EXE interface
+
+**Plugin Control** renders Markdown in the sidebar and details window. Select text or copy the original README excerpt (up to 7,000 characters). Images show their captions without fetching remote content. External web links prompt for confirmation.
+
+**Session editor** filters all, unarchived or archived sessions alongside title/ID and modified dates. Both lists and reading mode use the filter. Archived sessions have a badge; filtering reads the DSH index without changing archive status.
+
+Open HUD settings with the gear on the right of the home card or in the HUD header. Workspace cards stay in place, with theme-aware highlighting on hover, keyboard focus and valid drag targets. Dropping selects the source and target only. Merge and copy remain separate actions.
+
+**Customize quick access** — Select **Overview → Quick access → Customize** to expand all tools in place. Tiles slide aside to preview the drop position. Drag across sections to add or remove tools. Release outside the editor or press Esc while dragging to cancel that move. Live preview still works with animations off. You can also click **+** or **−** on the right of each tile, or focus a pinned tile and press Ctrl + arrow keys to move it. Select **✓ Done** to save, or **Cancel** or Esc to discard changes. **Reset to defaults** restores the original six cards when you select Done.
+
+Hover over a card for details. Recent tools appear separately and never change the saved order. The layout is stored in `%LOCALAPPDATA%\dsh-toolbox\home-tools.json` or under `DSH_TOOLBOX_STATE_DIR` when set.
 
 Choose Blue Archive, Classic, Minecraft, DeepSeek Whale, Dark or Follow Windows in **Settings → Appearance → Toolbox theme**. The app remembers your choice locally. Right-click the home page to set or remove a wallpaper.
 
@@ -126,13 +136,7 @@ Choose the system default, Simplified Chinese or English in **Settings → Langu
 
 ### Modular extension
 
-Home cards are generated from `ToolModule` implementations under `src-exe/Modules`. To add a tool:
-
-1. Create `XxxModule : ToolModule` and implement `Title` / `Description` / `Category` / `IconId` / `Accent` / `CreateView`.
-2. Add `modules.Add(new XxxModule());` in the `MainForm` constructor.
-3. The home card, module view, refresh, and `--ui-preview` pick it up automatically; no layout changes are needed.
-
-`Ui.cs` provides shared buttons, cards, lists, and read-only text; `ModuleIcon.cs` provides line icons; `ModuleCard.cs` is the home card/status control.
+The WPF home page defines available tools and their default order in `HomeTools.cs`. Register new pages in `PageFactory.cs`, add navigation and card icons, and supply titles and tooltips in both `Strings.zh.xaml` and `Strings.en.xaml`. Lowercase tool names must match page IDs.
 
 ### Smart log analysis
 
@@ -288,9 +292,11 @@ dsh-toolbox/
 
 - GitHub: https://github.com/745403lkh/dsh-toolbox
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Release notes: [docs/RELEASE-1.5.3.md](docs/RELEASE-1.5.3.md)
+- Release notes: [docs/RELEASE-1.5.4.md](docs/RELEASE-1.5.4.md)
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## License
+
+Markdown parsing uses [Markdig](https://github.com/xoofx/markdig) under the [BSD-2-Clause license](markdig-LICENSE.txt).
 
 MIT. See [LICENSE](LICENSE).

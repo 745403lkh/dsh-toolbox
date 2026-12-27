@@ -178,6 +178,7 @@ namespace WpfShell
             Grid.SetRow(body, 1);
             root.Children.Add(body);
             Content = root;
+            Motion.Dialog(this);
 
         }
 

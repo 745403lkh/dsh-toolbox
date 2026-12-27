@@ -17,7 +17,6 @@
     <SolidColorBrush x:Key="NavInk" Color="#FFF9EB"/>
     <SolidColorBrush x:Key="FooterInk" Color="#E1D4BA"/>
     <Thickness x:Key="ModuleTitleInset">40,1,8,2</Thickness>
-    <Thickness x:Key="ModuleSubtitleInset">40,4,0,0</Thickness>
     <Style x:Key="NavImage" TargetType="Image">
         <Setter Property="Width" Value="21"/>
         <Setter Property="Height" Value="21"/>

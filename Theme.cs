@@ -87,8 +87,8 @@ namespace WpfShell
             bool whale = selected == ThemeKind.Whale;
             palette["WideVisibility"] = mc || whale ? Visibility.Visible : Visibility.Collapsed;
             palette["HeaderMargin"] = new Thickness(104, 0, whale ? 150 : 0, 0);
-            palette["CardSymbolSize"] = whale ? 28d : 36d;
-            palette["CardSymbolBox"] = whale ? new Thickness(8) : new Thickness(0,0,9,0);
+            palette["CardSymbolSize"] = whale ? 28d : mc ? 36d : 30d;
+            palette["CardSymbolBox"] = whale ? new Thickness(8) : new Thickness(0,0,mc ? 9 : 0,0);
             palette["CardSymbolFill"] = whale ? new SolidColorBrush(Color.FromRgb(231,241,255)) : Brushes.Transparent;
             palette["CardSymbolEdge"] = new Thickness(0,0,mc ? 1 : 0,0);
             palette["StandardVisibility"] = mc || whale ? Visibility.Collapsed : Visibility.Visible;
@@ -103,7 +103,6 @@ namespace WpfShell
             palette["ModuleIconInset"] = new Thickness(mc ? 2 : 14, 0, 0, 0);
             palette["ActiveNavInk"] = whale ? Brushes.White : palette[mc ? "NavInk" : "AccentInkBrush"];
             palette["CardTitleSize"] = 15d;
-            palette["CardDescriptionSize"] = 12d;
             palette["BridgeSurface"] = mc ? palette["TileBrush"] : new SolidColorBrush(Color.FromRgb(234, 244, 255));
             if (!mc && !whale)
             {
@@ -170,6 +169,7 @@ namespace WpfShell
         internal static void StyleDialog(Window window)
         {
             window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
+            Motion.Dialog(window);
             window.SetResourceReference(Window.BackgroundProperty, "PageBrush");
             window.SetResourceReference(Window.ForegroundProperty, "InkBrush");
             window.Resources[typeof(Button)] = window.FindResource("ActionStyle");

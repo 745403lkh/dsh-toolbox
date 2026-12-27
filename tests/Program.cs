@@ -53,6 +53,34 @@ Check(WebHost.LocalUrl("http://localhost:80@external.test/")==null && WebHost.Lo
     WebHost.LocalUrl("http://localhost:80/?token=test")==null,"Web ignores external and credential-bearing URLs");
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+var previousState = Environment.GetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR");
+try
+{
+    string state = Dir("home-tools");
+    Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR", state);
+    var path = Path.Combine(state, "home-tools.json");
+    Check(HomeToolOptions.Load().SequenceEqual(new[] { "SessionEdit", "Plugin", "Backup", "Safety", "Log", "Hud" }), "default home cards");
+    var layout = new List<string> { "Plugin", "Repair", "Web" };
+    HomeToolOptions.Place(layout, "Plugin", 2);
+    Check(layout.SequenceEqual(new[] { "Repair", "Web", "Plugin" }), "drag first to last");
+    HomeToolOptions.Place(layout, "Plugin", 0);
+    Check(layout.SequenceEqual(new[] { "Plugin", "Repair", "Web" }), "drag last to first");
+    HomeToolOptions.Place(layout, "Plugin", null);
+    HomeToolOptions.Place(layout, "Hud", 1);
+    Check(layout.SequenceEqual(new[] { "Repair", "Hud", "Web" }), "remove and insert across tool groups");
+    layout.Clear();
+    HomeToolOptions.Place(layout, "Hud", 0);
+    Check(layout.SequenceEqual(new[] { "Hud" }), "drag into empty grid");
+    HomeToolOptions.Save(new() { "Repair", "Web", "Plugin" });
+    Check(HomeToolOptions.Load().SequenceEqual(new[] { "Repair", "Web", "Plugin" }), "custom card order");
+    HomeToolOptions.Save(new());
+    Check(HomeToolOptions.Load().Count == 0 && Directory.GetFiles(state).Length == 1, "empty selection and no staging files");
+    File.WriteAllText(path, """["Log","unknown",null,"Log","Hud"]""");
+    Check(HomeToolOptions.Load().SequenceEqual(new[] { "Log", "Hud" }), "filter stale and duplicate tools");
+    File.WriteAllText(path, "{");
+    Check(HomeToolOptions.Load().SequenceEqual(HomeToolOptions.Defaults()), "damaged home settings");
+}
+finally { Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR", previousState); }
 string largeLog = Path.Combine(root, "large.log");
 string networkHome = Dir("network");
 string envPath = Path.Combine(networkHome,".env");
@@ -389,7 +417,7 @@ void State(string token) => File.WriteAllText(BridgeClient.BridgeFile,
 State("first");
 using var client=new BridgeClient();
 client.Start();
-async Task Respond(string path, object payload)
+async Task Respond(string path, object payload, Func<Task> duringRequest = null)
 {
     using var timeout = new CancellationTokenSource(15000);
     using var socket = await listener.AcceptTcpClientAsync(timeout.Token);
@@ -398,6 +426,7 @@ async Task Respond(string path, object payload)
     var line = await reader.ReadLineAsync(timeout.Token);
     Check(line.StartsWith($"GET {path} "), "bridge request " + path);
     while(!string.IsNullOrEmpty(await reader.ReadLineAsync(timeout.Token))) {}
+    if (duringRequest != null) await duringRequest();
     if(payload == null) { await Task.Delay(8500); return; }
     string body = JsonSerializer.Serialize(payload);
     await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
@@ -413,7 +442,30 @@ await Poll(12,14);
 State("second");
 await Poll(14,-1);
 await Respond("/health", identity);
-await Poll(0,1);
+// Hold the event poll open so that only the HUD requests reach the listener.
+await Respond("/events?since=0", new { ok = true, lastId = 1, events = Array.Empty<object>() }, async () =>
+{
+    foreach (var mode in new[] { "queue", "steer" })
+    {
+        var send = mode == "queue" ? client.SendAsync("session-test", "hello") : client.SendAsync("session-test", "hello", steer: true);
+        using var deadline = new CancellationTokenSource(5000);
+        using var socket = await listener.AcceptTcpClientAsync(deadline.Token);
+        using var stream = socket.GetStream();
+        using var reader = new StreamReader(stream);
+        var request = await reader.ReadLineAsync(deadline.Token);
+        int length = 0;
+        while (await reader.ReadLineAsync(deadline.Token) is { Length: > 0 } header)
+            if (header.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase))
+                length = int.Parse(header.Split(':')[1]);
+        var content = new char[length]; // ASCII fixture
+        await reader.ReadBlockAsync(content.AsMemory(), deadline.Token);
+        using var body = JsonDocument.Parse(new string(content));
+        var prompt = body.RootElement;
+        await stream.WriteAsync(Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}"));
+        Check(await send == null && request.StartsWith("POST /send ") && prompt.GetProperty("mode").GetString() == mode
+            && prompt.GetProperty("sessionId").GetString() == "session-test" && prompt.GetProperty("text").GetString() == "hello", "HUD " + mode);
+    }
+});
 
 class CancelAfterWrite(CancellationTokenSource source): IProgress<BackupProgress>
 {

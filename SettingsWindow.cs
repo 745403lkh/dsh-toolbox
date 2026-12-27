@@ -32,13 +32,6 @@ namespace WpfShell
 
             StackPanel root = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
             var heading = Theme.DialogTitle(L.IsEnglish ? "Settings" : "设置", "settings");
-            root.Children.Add(Hint(new TextBlock
-            {
-                Text = (L.IsEnglish ? "Changes are saved locally. Use HUD settings for appearance and shortcuts." : "修改自动保存在本机。悬浮窗外观和快捷键可在侧栏「悬浮窗设置」中调整。"),
-                FontSize = 11,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 4, 0, 16)
-            }));
 
             root.Children.Add(Label(L.IsEnglish ? "Toolbox theme" : "工具箱主题"));
             var themeBox = new ComboBox
@@ -246,6 +239,7 @@ namespace WpfShell
             };
             categories.SelectedIndex = 0;
             Content = Theme.DialogFrame(shell);
+            Motion.Dialog(this);
             loading = false;
         }
 

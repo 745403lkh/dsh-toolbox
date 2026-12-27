@@ -2,11 +2,10 @@
 
 ## 目录约定
 
-所有安装包统一放在 **`releases/<版本号>/`**，每个版本只保留一份：
+只在 **`releases/<当前版本号>/`** 保留最新一套构建产物。示例目录如下。
 
 ```
 releases/
-  1.1.0/                dsh-external-tools-1.1.0.exe
   1.3.2/          dsh-toolbox-1.3.2.exe
 ```
 
@@ -15,7 +14,7 @@ releases/
 
 ## 步骤
 
-1. 修改版本号：
+1. 仅在用户明确要求正式发布 Release 时修改版本号。日常编译、测试及准备发布包沿用当前版本。正式发布时同步以下文件。
    - `src-exe/Program.cs`：`Version`、`DisplayVersion`、程序集版本
    - `WpfFunctional.csproj`：`Version`、`AssemblyVersion`、`FileVersion`
    - `package.json`、`bridge/package.json`、`bridge/lib/index.js`、`BridgeClient.cs`：工具箱、桥接包、运行时与版本检查保持一致
@@ -23,20 +22,20 @@ releases/
    - `Strings.zh.xaml` / `Strings.en.xaml`：标题、页脚、关于页版本
    - `README.md`、`CHANGELOG.md`、`docs/RELEASE-<version>.md`
 
-2. 构建 WPF 单文件（以下用当前项目版本，发布前先完成第 1 步）：
+2. 构建 WPF 单文件（先输出到临时目录，校验通过后替换）：
 
    ```powershell
    $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
    dotnet publish WpfFunctional.csproj -c Release -r win-x64 --self-contained true `
      -p:Platform=x64 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-     -p:DebugType=None -o "releases\$version"
+     -p:DebugType=None -o "_local\publish-$version"
    ```
 
 3. 整理 `releases\<version>\`：
    - 主程序改名为 `dsh-toolbox-<version>.exe`
-   - 放 `启动-<version>.cmd`、`README.md`、`LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`
+   - 放 `启动-<version>.cmd`、`README.md`、`LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`、`markdig-LICENSE.txt`
    - 删除 `publish*/`、`bin/x64`、`obj/`，避免重复占空间
-   - 旧版本目录只留需要回滚的那一两个，其余删除
+   - 核对新产物版本、SHA-256 和配套文件后，更新发布说明与校验清单，删除旧构建、过期版本目录和临时产物。构建失败则保留上次可用产物。
 
 4. 运行检查（从资源管理器启动）：
    - 首页、插件、安全模式、备份恢复、修复工具、诊断、日志、关于能打开
@@ -51,7 +50,7 @@ releases/
    - 用测试 profile 从顶部菜单离线安装，启动 DSH 后核对状态、HUD 中文输入、在线设置与授权通知。等待授权时关闭通知，确认请求立即交回 DSH，旧通知不再生效。重启宿主后检查重连，完成后退出 DSH 再卸载。
    - 在 bridge 目录执行 `npm pack --pack-destination ../releases/<version>`，核对包内 manifest 及运行时版本和 EXE 一致。
    - GitHub Release 上传单文件 `dsh-toolbox-<version>.exe` 和配套 `dsh-toolbox-bridge-<version>.tgz`
-   - 同时保留 `LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`
+   - 同时保留 `LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`、`markdig-LICENSE.txt`
    - 预发布包只做本地测试，不上传 GitHub / npm
 
 6. GitHub Release（仅稳定版）：

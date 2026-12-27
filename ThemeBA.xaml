@@ -268,7 +268,6 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Thickness x:Key="ModuleSubtitleInset">46,4,0,0</Thickness>
     <Style x:Key="ModuleBackStyle" TargetType="Button" BasedOn="{StaticResource ActionStyle}">
         <Setter Property="VerticalAlignment" Value="Top"/>
         <Setter Property="Template">

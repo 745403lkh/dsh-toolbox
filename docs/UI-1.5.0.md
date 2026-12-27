@@ -22,6 +22,14 @@
 ![诊断](ui-whale-diagnose-small.png)
 ![外观](ui-dark-settings.png)
 
+## 1.5.4 待发布交互补充
+
+- 会话编辑的归档状态下拉框支持「全部会话 / 未归档 / 已归档」，与标题、ID 和日期筛选组合；阅读和双栏整理模式共用筛选，已归档项显示主题强调色标记。
+- 工作区打开时先读取会话时间再按所选顺序呈现；卡片悬停及有效拖放目标使用主题强调色，点击和拖动不播放卡片位移动画。
+- 首页常用工具可自定义，顶部桥接状态使用矢量下拉图标；HUD 用 Enter 排队、Ctrl+Enter 或「引导」按钮补充正在运行的任务。
+
+*1.5.4 pending:* archive filtering works in reading and organize views; workspace cards remain stationary with theme-aware highlights; quick access is customizable and HUD supports steering. The screenshots above remain from the 1.5.0 development stage.
+
 ## 验证范围
 
 使用隔离配置对五套主题、中英文和不同尺寸进行 WPF 离屏渲染，抽查截图并触发阅读与整理切换、备份时间线和导航折叠。125%、150%、200% 仅模拟部分页面的位图输出，未验证实机跨屏切换。真实 DSH 的 Web 进程、在线写入及悬浮窗消息流仍需联调。部分系统对话框、日期控件沿用 Windows 外观。

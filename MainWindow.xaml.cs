@@ -31,6 +31,8 @@ namespace WpfShell
             Activated += delegate { if (Theme.RefreshSystem()) { ApplyTheme(); SetActive(activeId); } };
             PreviewKeyDown += (sender, e) =>
             {
+                if (activeId == "home" && draft != null && e.Key == System.Windows.Input.Key.Escape)
+                { e.Handled = true; if (dragTile != null) EndToolDrag(); else CloseToolEditor(); return; }
                 if (activeId != "home" && e.Key == System.Windows.Input.Key.Escape &&
                     !e.Handled && e.OriginalSource is not System.Windows.Controls.Primitives.TextBoxBase)
                 { e.Handled = true; ShowHome(); return; }
@@ -40,15 +42,14 @@ namespace WpfShell
                 if (!e.IsRepeat) ShowCommands();
             };
             ApplyTheme();
-            foreach (Button card in HomeTools.Children) Motion.Attach(card, true);
+            RenderHomeTools();
             Motion.Attach(HealthAction);
             WorkspaceSurface.SizeChanged += (sender, e) =>
             {
                 double rowHeight = Math.Clamp(Math.Floor((e.NewSize.Height - 265) / 11), 29, 36);
                 foreach (UIElement element in Navigation.Children)
                     if (element is Button button && button.Tag is string) button.Height = rowHeight;
-                double cardHeight = Math.Clamp((e.NewSize.Height - 410) / 2, 88, 116);
-                foreach (Button card in HomeTools.Children) card.MinHeight = cardHeight;
+                ResizeHomeTools();
             };
             MainForm.SuppressStartupDialogs = true;
             controller = new MainForm();
@@ -163,6 +164,7 @@ namespace WpfShell
                 HealthText.Text = L.IsEnglish
                     ? $"{summary.Errors} error{(summary.Errors == 1 ? "" : "s")} · {summary.Warnings} warning{(summary.Warnings == 1 ? "" : "s")}"
                     : $"{summary.Errors} 个错误 · {summary.Warnings} 个警告";
+                Motion.Enter(HealthText, 3);
             }
             catch
             {
@@ -257,7 +259,7 @@ namespace WpfShell
             ModuleView.Visibility = Visibility.Collapsed;
             HomeView.Visibility = Visibility.Visible;
             RenderRecent();
-            Motion.Enter(HomeTools);
+            Motion.Enter(HomeTools, -5);
             HomeToolsScroll.ScrollToTop();
             controller.ShowHome();
             SetActive("home");
@@ -269,14 +271,22 @@ namespace WpfShell
             try
             {
                 string title;
-                string description;
-                PageHost.Content = PageFactory.Create(id, controller, delegate { if (activeId == id) OpenModule(id); }, out title, out description);
+                PageHost.Content = PageFactory.Create(id, controller, delegate { if (activeId == id) OpenModule(id); }, out title);
                 ModuleIcon.SetResourceReference(Image.SourceProperty, "TitleIcon." + id);
                 ModuleTitle.Text = title;
-                ModuleDescription.Text = description;
+                if (draft != null) CloseToolEditor();
                 HomeView.Visibility = Visibility.Collapsed;
                 ModuleView.Visibility = Visibility.Visible;
-                Motion.Enter(PageHost);
+                if (id == "sessionedit")
+                {
+                    Motion.Reset(ModuleTitle);
+                    Motion.Reset(PageHost);
+                }
+                else if (activeId != id)
+                {
+                    Motion.Enter(ModuleTitle, 3);
+                    Motion.Enter(PageHost);
+                }
                 recent.Remove(id);
                 recent.Insert(0, id);
                 if (recent.Count > 2) recent.RemoveAt(2);
@@ -316,7 +326,6 @@ namespace WpfShell
             if (!string.IsNullOrEmpty(id)) OpenModule(id);
         }
 
-        /// <summary>The left part of the HUD card opens the HUD directly (the gear opens its settings page).</summary>
         private async void HudCard_Click(object sender, RoutedEventArgs e)
         {
             await HudLauncher.TryOpenAsync(this, HudLauncher.ProfileOf(controller));

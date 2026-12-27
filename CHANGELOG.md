@@ -1,5 +1,21 @@
 # 更新日志 / Changelog
 
+## [1.5.4] - 待发布 / Unreleased
+
+- 会话编辑新增全部 / 未归档 / 已归档筛选，支持与标题、ID 和日期组合，并标记已归档会话。
+- 工作区编辑避免进入后重排和拖动闪烁；卡片悬停、焦点和拖放目标使用主题高亮，桥接状态改用清晰的矢量下拉图标。
+- 悬浮窗按 Enter 排队发送，点击「引导」或按 Ctrl+Enter 向当前任务补充指令。
+- 插件详情支持 Markdown 排版和复制 README 摘要，横向和纵向滚动条改为细滑块。
+- 常用工具改用横向卡片，左侧拖动手柄、右侧加减按钮跟随主题配色，工作区和会话拖动时预览目标。主页悬浮窗卡片及悬浮窗右侧新增或调整了设置入口。
+- 总览可就地展开全部工具，支持拖动时实时预览排序、滑动让位、跨区增删、点击加减按钮和恢复默认。精简主页卡片和模块页标题，保留操作风险与状态提示。
+- Filter sessions by archive status alongside title, ID and dates, with archived badges.
+- Keep workspace cards steady when opening or dragging; use theme-aware hover, focus and drop-target highlights and a clear vector bridge chevron.
+- Press Enter to queue a HUD message or use **Steer** (Ctrl+Enter) to guide the running task.
+- Render Markdown in plugin details, copy the original README excerpt and use slimmer scrollbars.
+- Use horizontal tool cards with drag handles and inline add and remove controls, preview workspace and session drops, and access settings from the home HUD card or HUD header.
+- Expand quick access in place, preview reordering with animated tiles, move tools between groups, and use +/− to add or remove cards. Simplify the overview and page headings while keeping warnings and status information visible.
+- [发布说明 / Release notes](docs/RELEASE-1.5.4.md)
+
 ## [1.5.3] - 2026-12-27
 
 - 修复桥接授权交接、过期授权、关闭通知、异常请求及本地连接身份校验；加固配置原子写入、备份恢复、会话迁移、回收站和多实例并发保护。

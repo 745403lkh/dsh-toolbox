@@ -67,7 +67,7 @@
         <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
     </Style>
     <Style TargetType="ScrollBar">
-        <Setter Property="Width" Value="13"/>
+        <Setter Property="Width" Value="10"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="Template">
             <Setter.Value>
@@ -79,7 +79,15 @@
                                 <Thumb x:Name="Grip" Background="{DynamicResource MutedBrush}" Opacity=".48">
                                     <Thumb.Template>
                                         <ControlTemplate TargetType="Thumb">
-                                            <Grid Background="Transparent"><Border Margin="3" CornerRadius="{DynamicResource FieldRadius}" Background="{TemplateBinding Background}"/></Grid>
+                                            <Grid Background="Transparent">
+                                                <Border x:Name="Rail" Width="4" CornerRadius="{DynamicResource FieldRadius}" Background="{TemplateBinding Background}"/>
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Orientation, RelativeSource={RelativeSource AncestorType=ScrollBar}}" Value="Horizontal">
+                                                    <Setter TargetName="Rail" Property="Width" Value="Auto"/>
+                                                    <Setter TargetName="Rail" Property="Height" Value="4"/>
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
                                         </ControlTemplate>
                                     </Thumb.Template>
                                 </Thumb>
@@ -100,7 +108,7 @@
             </Setter.Value>
         </Setter>
         <Style.Triggers>
-            <Trigger Property="Orientation" Value="Horizontal"><Setter Property="Height" Value="13"/><Setter Property="Width" Value="Auto"/></Trigger>
+            <Trigger Property="Orientation" Value="Horizontal"><Setter Property="Height" Value="10"/><Setter Property="Width" Value="Auto"/></Trigger>
         </Style.Triggers>
     </Style>
 </ResourceDictionary>

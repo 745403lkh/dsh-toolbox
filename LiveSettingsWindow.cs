@@ -49,9 +49,11 @@ namespace WpfShell
                 foreach (FrameworkElement item in rows.Children)
                     item.Visibility = Equals(item.Tag,group) ? Visibility.Visible : Visibility.Collapsed;
                 scroll.ScrollToTop();
+                Motion.Enter(rows, 4);
             };
             groups.Visibility = Visibility.Collapsed;
             Content = layout;
+            Motion.Dialog(this);
             Loaded += async delegate { await Reload(); };
         }
 

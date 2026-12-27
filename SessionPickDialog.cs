@@ -72,6 +72,7 @@ namespace WpfShell
             root.Children.Add(buttons);
 
             Content = root;
+            Motion.Dialog(this);
         }
     }
 }

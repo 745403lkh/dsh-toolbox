@@ -241,8 +241,22 @@ namespace WpfShell
             if (workspace == null) return new List<SessionConversationInfo>();
             SessionCatalog catalog = new SessionCatalog(dshHome);
             List<SessionConversationInfo> list = catalog.ListSessions(EncodeWorkspacePath(workspace.Path), true);
+            HashSet<string> archived = null;
+            var root = LoadIndex(false);
+            var global = root["global"] as JsonObject;
+            var archiveNode = global?["archivedSessionIds"];
+            // Older indexes without this optional field have no archived IDs. A malformed
+            // field is unknown rather than treating those conversations as unarchived.
+            if (archiveNode == null && (root["global"] == null || global != null))
+                archived = new HashSet<string>(StringComparer.Ordinal);
+            else if (archiveNode is JsonArray ids && ids.All(node =>
+                node is JsonValue value && value.TryGetValue<string>(out var id) && !string.IsNullOrWhiteSpace(id)))
+                archived = new HashSet<string>(ReadStringList(ids), StringComparer.Ordinal);
             foreach (SessionConversationInfo item in list)
+            {
                 item.WorkspaceName = string.IsNullOrEmpty(workspace.Title) ? workspace.Path : workspace.Title;
+                item.IsArchived = archived?.Contains(item.Id);
+            }
             return list;
         }
 

@@ -7,15 +7,91 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Documents;
 using System.Windows.Media;
 
 namespace WpfShell
 {
     internal static partial class PageFactory
     {
+        // Highlight a valid drop target without moving or repainting a live visual of the source.
+        private sealed class DragPreview : Adorner
+        {
+            private readonly Pen outline;
+            private FrameworkElement target;
+
+            private DragPreview(FrameworkElement root, FrameworkElement source) : base(root)
+            {
+                outline = new Pen((Brush)source.FindResource("AccentInkBrush"), 2);
+                IsHitTestVisible = false;
+            }
+
+            private void Track(object sender, DragEventArgs e)
+            {
+                if (target == null) return;
+                Point pointer = e.GetPosition(AdornedElement);
+                if (!target.IsVisible || !AdornedElement.IsAncestorOf(target) ||
+                    !new Rect(target.TranslatePoint(new Point(), AdornedElement), target.RenderSize).Contains(pointer))
+                    Clear();
+            }
+
+            private void Leave(object sender, DragEventArgs e)
+            {
+                if (!new Rect(AdornedElement.RenderSize).Contains(e.GetPosition(AdornedElement)))
+                    Clear();
+            }
+
+            private void Clear()
+            {
+                if (target == null) return;
+                target = null;
+                InvalidateVisual();
+            }
+
+            public void Highlight(FrameworkElement destination)
+            {
+                if (target == destination) return;
+                target = destination;
+                InvalidateVisual();
+            }
+
+            protected override void OnRender(DrawingContext dc)
+            {
+                if (target == null || !target.IsVisible || !AdornedElement.IsAncestorOf(target)) return;
+                var bounds = new Rect(target.TranslatePoint(new Point(), AdornedElement), target.RenderSize);
+                if (bounds.Width < 2 || bounds.Height < 2) return;
+                bounds.Inflate(-1, -1);
+                dc.DrawRoundedRectangle(null, outline, bounds, 4, 4);
+            }
+
+            internal static DragPreview Create(FrameworkElement source) =>
+                Window.GetWindow(source)?.Content is FrameworkElement root ? new DragPreview(root, source) : null;
+
+            internal void Run(Action drag, UIElement dragSource)
+            {
+                var layer = AdornerLayer.GetAdornerLayer(AdornedElement);
+                if (layer == null) { drag(); return; }
+                layer.Add(this);
+                AdornedElement.PreviewDragOver += Track;
+                AdornedElement.PreviewDragLeave += Leave;
+                GiveFeedbackEventHandler feedback = (_, e) => { if (e.Effects == DragDropEffects.None) Clear(); };
+                dragSource.GiveFeedback += feedback;
+                try { drag(); }
+                finally
+                {
+                    AdornedElement.PreviewDragOver -= Track;
+                    AdornedElement.PreviewDragLeave -= Leave;
+                    dragSource.GiveFeedback -= feedback;
+                    layer.Remove(this);
+                    Clear();
+                }
+            }
+        }
+
         private static void WireSessionDrag(ListBox from, ListBox to, Button move, Button copy)
         {
             object marker = new object();
+            DragPreview feedback = null;
             const string format = "DSHToolbox.SessionList";
             Point start = default;
             ListBoxItem pressed = null;
@@ -31,16 +107,20 @@ namespace WpfShell
                 if (pressed == null || e.LeftButton != MouseButtonState.Pressed || !move.IsEnabled || !copy.IsEnabled) return;
                 var delta = e.GetPosition(from) - start;
                 if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance) return;
+                feedback = DragPreview.Create(pressed);
                 pressed.IsSelected = true;
                 pressed = null;
                 from.ReleaseMouseCapture();
-                DragDrop.DoDragDrop(from, new DataObject(format, marker), DragDropEffects.Copy | DragDropEffects.Move);
+                void Drag() => DragDrop.DoDragDrop(from, new DataObject(format, marker), DragDropEffects.Copy | DragDropEffects.Move);
+                try { if (feedback != null) feedback.Run(Drag, from); else Drag(); }
+                finally { feedback = null; }
             };
             to.AllowDrop = true;
             to.DragOver += (_, e) =>
             {
                 e.Effects = !ReferenceEquals(e.Data.GetData(format), marker) ? DragDropEffects.None :
                     e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) ? DragDropEffects.Copy : DragDropEffects.Move;
+                if (e.Effects != DragDropEffects.None) feedback?.Highlight(to);
                 e.Handled = true;
             };
             to.Drop += (_, e) =>
@@ -48,6 +128,7 @@ namespace WpfShell
                 if (!ReferenceEquals(e.Data.GetData(format), marker)) return;
                 e.Handled = true;
                 var action = e.KeyStates.HasFlag(DragDropKeyStates.ControlKey) ? copy : move;
+                if (feedback != null) feedback.Visibility = Visibility.Hidden;
                 if (action.IsEnabled) action.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             };
         }
@@ -68,6 +149,7 @@ namespace WpfShell
             private readonly ComboBox order = new() { Width = 130, SelectedIndex = 0, VerticalContentAlignment = VerticalAlignment.Center };
             private readonly CheckBox starred = new() { Content = T("仅收藏", "Starred"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12,0,12,0) };
             private readonly HashSet<string> stars;
+            private bool metadataReady;
             private static string Favorites => Path.Combine(BridgeClient.StateDirectory, "workspace-stars.json");
 
             internal WorkspaceBrowser(StackPanel page, WrapPanel cards, SessionEditorService service)
@@ -137,7 +219,7 @@ namespace WpfShell
 
             internal async void Start()
             {
-                Render();
+                cards.Children.Add(Hint(T("正在读取工作区…", "Loading workspaces…")));
                 var metadata = await Task.Run(() =>
                 {
                     var catalog = new SessionCatalog(service.DshHome);
@@ -164,12 +246,13 @@ namespace WpfShell
                         entry.PathLabel.Foreground = Brushes.DarkOrange;
                     }
                 }
+                metadataReady = true;
                 Render();
             }
 
             private void Render()
             {
-                cards.Children.Clear();
+                if (!metadataReady) return;
                 bool Star(CardEntry x) => stars.Contains(service.DshHome + "|" + x.Workspace.Id);
                 var results = entries.Where(x => (!starred.IsChecked.GetValueOrDefault() || Star(x)) &&
                     (x.Workspace.Title + " " + x.Workspace.Path).Contains(query.Text.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -180,12 +263,13 @@ namespace WpfShell
                     2 => sorted.ThenByDescending(x => x.Workspace.SessionCount),
                     _ => sorted.ThenByDescending(x => x.Last)
                 };
-                foreach (var entry in sorted)
-                {
+                var visible = sorted.ToList();
+                foreach (var entry in visible)
                     entry.Details.Text = (Star(entry) ? "★  " : "") + (entry.Last == default ? T("暂无会话记录", "No recorded activity") : entry.Last.ToString("yyyy-MM-dd HH:mm"));
-                    cards.Children.Add(entry.View);
-                }
-                if (cards.Children.Count == 0) cards.Children.Add(Hint(T("没有匹配的工作区。", "No matching workspaces.")));
+                if (visible.Count > 0 && cards.Children.Cast<UIElement>().SequenceEqual(visible.Select(e => e.View))) return;
+                cards.Children.Clear();
+                foreach (var entry in visible) cards.Children.Add(entry.View);
+                if (visible.Count == 0) cards.Children.Add(Hint(T("没有匹配的工作区。", "No matching workspaces.")));
             }
         }
     }

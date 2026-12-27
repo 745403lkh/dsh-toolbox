@@ -26,7 +26,7 @@ import { settingsRequest } from './settings.js';
 
 export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
-export const VERSION = '1.5.3';
+export const VERSION = '1.5.4';
 
 const MAX_EVENTS = 400;
 

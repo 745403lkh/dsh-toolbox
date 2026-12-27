@@ -1,14 +1,14 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.5.3/dsh-toolbox-1.5.3.exe) · [1.5.3 发布说明](docs/RELEASE-1.5.3.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.4 发布说明](docs/RELEASE-1.5.4.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
-> **正式版 1.5.3** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
+> **待发布 1.5.4** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
 
 ## 快速开始
 
-1. 下载并运行 `dsh-toolbox-1.5.3.exe`。首页显示 DSH 进程数、配置备份数和安全模式状态。需要悬浮窗、通知或在线设置时，点击顶部桥接状态并离线安装。
+1. 从最新正式版下载并运行 Windows x64 单文件 EXE。首页显示 DSH 进程数、配置备份数和安全模式状态。需要悬浮窗、通知或在线设置时，点击顶部桥接状态并离线安装。
 2. 打开 **一键诊断**，先查看错误、警告和处理建议。
 3. 如果 DSH 无法启动，尝试 **安全模式**。若能正常启动，回到 **插件控制** 逐个启用插件排查。
 4. 在 **备份恢复** 中选择备份范围、估算大小并创建备份。恢复备份或修复会话前请退出 DSH。
@@ -56,25 +56,25 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 悬浮窗可以在使用其他应用时显示 DSH 会话进度。
 
 - 实时显示当前会话的 assistant 文本流、思考过程、工具调用（名称 + 参数）和结果
-- 顶部「切换会话」按钮复用会话选择器；底部一行输入框，Enter 经桥接插件发到 DSH 当前会话
+- 顶部「切换会话」按钮复用会话选择器；底部输入框按 Enter 排队发送，点击「引导」或按 Ctrl+Enter 向当前会话正在执行的任务补充指令。引导失败不会自动改为排队。
 - 等待授权时弹 Windows 系统通知（Toast），带「查看并确认 / 拒绝」按钮。允许前需核对工作区、会话和完整命令，缺少命令时由 DSH 处理。此功能需要当前源码配套的桥接插件；约 12 秒没人处理会自动交回 DSH 的桌面弹窗
 - 任务完成时弹 Windows 系统通知（WinRT Toast，带工具箱图标），点击回到 DSH
 - **DSH 里任意对话**的授权请求与完成都会提醒，不限于悬浮窗当前显示的会话
 - 桥接连接是应用级的：只要工具箱进程还在（窗口或托盘后台），关掉悬浮窗也照常弹通知、处理授权；通知开关在左侧「设置」里
 - 悬浮窗可拖边调大小/全屏；快捷键在总览「悬浮窗 HUD」页里调整（默认 `Ctrl+Alt+H` 显示/隐藏）
-- 总览「工具」里的「悬浮窗 HUD」卡片：打开悬浮窗，并设置内容详细度、透明度、字号、颜色、透明背景和快捷键；通知开关在左侧「设置」里
+- 首页「打开悬浮窗」卡片直接启动悬浮窗。点卡片右侧或悬浮窗右上角的齿轮可调整外观和快捷键，通知开关在「设置」中。
 - 总览页（空白处或卡片上）右键 →「选择壁纸图片…」设置主页壁纸，右键可「移除壁纸」
 - 右上角 × 最小化到托盘（后台继续接收通知）；左侧「设置」下面的「退出」才真正退出
 
 ### 安装桥接插件
 
-推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立 1.5.3 桥接包](https://github.com/745403lkh/dsh-toolbox/releases/download/v1.5.3/dsh-toolbox-bridge-1.5.3.tgz) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
+推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立桥接包](https://github.com/745403lkh/dsh-toolbox/releases/latest) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.5.3.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
+脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.5.4.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
 
 ## 为什么需要它
 
@@ -105,6 +105,16 @@ powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ---
 
 ## 桌面界面
+
+**插件控制** 支持在右侧预览和详情窗口阅读 Markdown。README 最多预览 7,000 个字符，可选中文字或复制摘要原文。图片默认只显示说明，打开外部网页前会显示地址并请求确认。
+
+**会话编辑** 支持按全部会话、未归档或已归档筛选，与标题/ID、修改日期组合使用；两侧列表及阅读模式同步筛选，已归档会话显示标记。筛选只读取 DSH 索引，不改变归档状态。
+
+工作区卡片悬停、键盘聚焦和拖动目标均使用当前主题的高亮颜色，卡片保持原位。松手仅选定源和目标，合并或复制需要单独操作。
+
+**自定义常用工具**　点 **总览 → 常用工具 → 自定义**，主页会展开全部工具。拖动卡片时，其余卡片会滑动让位，空位就是松手后的落点。跨区拖动可增删工具，拖出编辑区松手或在拖动中按 Esc 可撤销本次拖动。关闭动画后仍会实时预览。也可以点 **＋** 添加、点 **−** 移除，卡片右侧的加减号跟随当前主题。选中常用工具后可用 Ctrl + 方向键调整位置。点 **✓ 完成** 保存，点 **取消** 或按 Esc 放弃修改。**恢复默认** 会重新选中最初的六项，点完成后生效。
+
+卡片悬停时显示用途。最近使用单独显示，不改变常用工具的顺序。布局保存在本机的 `%LOCALAPPDATA%\dsh-toolbox\home-tools.json`，设置了 `DSH_TOOLBOX_STATE_DIR` 时使用该目录。
 
 在 **设置 → 外观与布局 → 工具箱主题** 中选择蔚蓝档案（BA）、原版、方块像素（MC）、蓝鲸娘（DeepSeek）、深色或跟随系统。选择会在本机保存。MC 主题使用深木纹侧栏、浅石材卡片和低饱和像素图标，所有贴图都内嵌在单文件 EXE 中。首页是模块卡片网格，点卡片进入独立模块；每个模块顶部有 **← 返回**。
 
@@ -138,13 +148,7 @@ powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 
 ### 模块化扩展
 
-首页卡片由 `src-exe/Modules` 下的 `ToolModule` 自动生成。新增一个工具：
-
-1. 新建 `XxxModule : ToolModule`，实现 `Title` / `Description` / `Category` / `IconId` / `Accent` / `CreateView`。
-2. 在 `MainForm` 构造函数里 `modules.Add(new XxxModule());`。
-3. 首页卡片、模块视图、刷新和 `--ui-preview` 会自动包含它；不需要改布局。
-
-`Ui.cs` 提供统一的按钮、卡片、列表、只读文本；`ModuleIcon.cs` 提供线性图标；`ModuleCard.cs` 是首页卡片/状态控件。
+WPF 主页在 `HomeTools.cs` 中定义可选工具和默认顺序。新增入口时，在 `PageFactory.cs` 中注册页面，为侧栏和主页添加对应图标，并在 `Strings.zh.xaml` 和 `Strings.en.xaml` 中补充卡片标题和提示。工具名转为小写后应与页面 ID 一致。
 
 ### 智能日志分析
 
@@ -312,9 +316,11 @@ dsh-toolbox/
 
 - GitHub：https://github.com/745403lkh/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 发布说明：[docs/RELEASE-1.5.3.md](docs/RELEASE-1.5.3.md)
+- 发布说明：[docs/RELEASE-1.5.4.md](docs/RELEASE-1.5.4.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)
 
 ## 许可
+
+Markdown 解析使用 [Markdig](https://github.com/xoofx/markdig)，遵循 [BSD-2-Clause 许可](markdig-LICENSE.txt)。
 
 MIT。见 [LICENSE](LICENSE)。

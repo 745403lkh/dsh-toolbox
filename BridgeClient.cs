@@ -49,7 +49,7 @@ namespace WpfShell
     /// </summary>
     public class BridgeClient : IDisposable
     {
-        public const string ExpectedVersion = "1.5.3";
+        public const string ExpectedVersion = "1.5.4";
 
         private readonly HttpClient http = BridgeEndpoint.CreateClient(TimeSpan.FromSeconds(8));
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
@@ -207,7 +207,7 @@ namespace WpfShell
             EventReceived?.Invoke(ev);
         }
 
-        public async Task<string> SendAsync(string sessionId, string text)
+        public async Task<string> SendAsync(string sessionId, string text, bool steer = false)
         {
             var peer = endpoint;
             if (peer == null) return "桥接插件未连接";
@@ -217,7 +217,7 @@ namespace WpfShell
                 {
                     { "sessionId", sessionId },
                     { "text", text },
-                    { "mode", "queue" }
+                    { "mode", steer ? "steer" : "queue" }
                 });
                 using (HttpRequestMessage request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/send"))
                 {

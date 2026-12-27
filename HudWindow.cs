@@ -40,6 +40,7 @@ namespace WpfShell
         private readonly TextBlock conversationText;
         private readonly ScrollViewer scroll;
         private readonly TextBox inputBox;
+        private readonly DockPanel composer;
         private readonly TextBlock sessionLabel;
         private List<HudSessionItem> sessionItems = new List<HudSessionItem>();
         private readonly List<Entry> entries = new List<Entry>();
@@ -68,7 +69,7 @@ namespace WpfShell
         private TextBlock titleText;
         private TextBlock hintText;
         private Border shellBorder;
-        private readonly List<Button> headerButtons = new List<Button>();
+        private readonly List<Button> hudButtons = new List<Button>();
         private bool manualSession;
         private double opacity = 0.88;
         private double fontSize = 12;
@@ -166,8 +167,11 @@ namespace WpfShell
             header.Children.Add(heading);
 
             StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal };
-            Button settingsButton = SmallButton("设置", delegate { OpenHudSettings(); });
-            buttons.Children.Add(settingsButton);
+            Button settingsButton = SmallButton("\uE713", OpenHudSettings);
+            settingsButton.FontFamily = new FontFamily("Segoe MDL2 Assets");
+            settingsButton.FontSize = 14;
+            settingsButton.ToolTip = L.IsEnglish ? "HUD settings" : "悬浮窗设置";
+            System.Windows.Automation.AutomationProperties.SetName(settingsButton, (string)settingsButton.ToolTip);
             Button switchSession = SmallButton("切换会话", delegate { OpenSessionPicker(); });
             buttons.Children.Add(switchSession);
             Button through = SmallButton("穿透", delegate { SetClickThrough(!clickThrough); });
@@ -175,15 +179,16 @@ namespace WpfShell
             buttons.Children.Add(fullscreenButton);
             Button close = SmallButton("关闭", delegate { Close(); });
             buttons.Children.Add(through);
+            buttons.Children.Add(settingsButton);
             buttons.Children.Add(close);
-            headerButtons.Add(settingsButton);
-            headerButtons.Add(switchSession);
-            headerButtons.Add(through);
-            headerButtons.Add(fullscreenButton);
-            headerButtons.Add(close);
+            hudButtons.Add(settingsButton);
+            hudButtons.Add(switchSession);
+            hudButtons.Add(through);
+            hudButtons.Add(fullscreenButton);
+            hudButtons.Add(close);
             var more = SmallButton("⋯", ShowHudActions);
             more.ToolTip = L.IsEnglish ? "Compact view, sessions and replies" : "迷你模式、多会话、快捷回复";
-            headerButtons.Add(more);
+            hudButtons.Add(more);
             buttons.Children.Insert(0, more);
             moreButton = more;
             Grid.SetColumn(buttons, 1);
@@ -264,9 +269,23 @@ namespace WpfShell
             Grid.SetRow(scroll, 4);
             grid.Children.Add(scroll);
 
+            composer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
+            var steerButton = SmallButton(HudLabel("引导", "Steer"), () =>
+            {
+                inputBox.Focus();
+                SendCurrent(steer: true);
+            });
+            steerButton.ToolTip = HudLabel("向正在执行的任务补充指令 (Ctrl+Enter)", "Guide the running task (Ctrl+Enter)");
+            steerButton.Margin = new Thickness(6, 0, 0, 0);
+            steerButton.MinWidth = 46;
+            steerButton.IsEnabled = false;
+            hudButtons.Add(steerButton);
+            DockPanel.SetDock(steerButton, Dock.Right);
+            composer.Children.Add(steerButton);
+
             inputBox = new TextBox
             {
-                Margin = new Thickness(0, 8, 0, 0),
+                VerticalContentAlignment = VerticalAlignment.Center,
                 Background = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)),
                 Foreground = Brushes.White,
                 CaretBrush = Brushes.White,
@@ -277,12 +296,14 @@ namespace WpfShell
                 AcceptsReturn = false
             };
             inputBox.KeyDown += InputKeyDown;
-            Grid.SetRow(inputBox, 5);
-            grid.Children.Add(inputBox);
+            inputBox.TextChanged += delegate { steerButton.IsEnabled = !string.IsNullOrWhiteSpace(inputBox.Text); };
+            composer.Children.Add(inputBox);
+            Grid.SetRow(composer, 5);
+            grid.Children.Add(composer);
 
             hintText = new TextBlock
             {
-                Text = L.IsEnglish ? "Enter to send · ↑ ↓ history · ⋯ more actions" : "Enter 发送 · ↑ ↓ 输入历史 · ⋯ 迷你模式与快捷回复",
+                Text = HudLabel("Enter 排队 · Ctrl+Enter 引导 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Steer · ↑ ↓ History"),
                 Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
                 FontSize = 10,
                 Margin = new Thickness(0, 4, 0, 0)
@@ -367,6 +388,7 @@ namespace WpfShell
                 Cursor = Cursors.Hand
             };
             button.SetResourceReference(StyleProperty, "HudButton");
+            Motion.Attach(button);
             button.Click += delegate { click(); };
             return button;
         }
@@ -408,7 +430,7 @@ namespace WpfShell
             if (hintText != null) hintText.Foreground = PartBrush("hint", new SolidColorBrush(HudColors.Mix(on, backgroundColor, 65)));
             if (sessionLabel != null) sessionLabel.Foreground = PartBrush("session", new SolidColorBrush(HudColors.Mix(on, backgroundColor, 85)));
             Brush buttonBrush = PartBrush("button", onBrush);
-            foreach (Button button in headerButtons) button.Foreground = buttonBrush;
+            foreach (Button button in hudButtons) button.Foreground = buttonBrush;
             inputBox.Foreground = PartBrush("inputText", onBrush);
             inputBox.CaretBrush = inputBox.Foreground;
             inputBox.Background = PartBrush("inputBg", new SolidColorBrush(Color.FromArgb(30, on.R, on.G, on.B)));
@@ -631,11 +653,11 @@ namespace WpfShell
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                SendCurrent();
+                SendCurrent(steer: Keyboard.Modifiers == ModifierKeys.Control);
             }
         }
 
-        private async void SendCurrent()
+        private async void SendCurrent(bool steer)
         {
             string text = (inputBox.Text ?? "").Trim();
             if (text.Length == 0) return;
@@ -645,12 +667,12 @@ namespace WpfShell
                 return;
             }
             inputBox.Text = "";
-            AddEntry("你", text, true);
+            AddEntry(steer ? HudLabel("你 · 引导", "You · Steer") : HudLabel("你", "You"), text, true);
             string recipient = currentSessionId;
-            string error = await bridge.SendAsync(recipient, text);
+            string error = await bridge.SendAsync(recipient, text, steer);
             if (error != null)
             {
-                statusText.Text = "发送失败：" + error;
+                statusText.Text = (steer ? HudLabel("引导失败：", "Steer failed: ") : HudLabel("发送失败：", "Send failed: ")) + error;
                 if (recipient == currentSessionId && inputBox.Text.Length == 0) inputBox.Text = text;
             }
             else replies.Record(recipient, text);

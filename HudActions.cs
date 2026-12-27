@@ -106,8 +106,9 @@ namespace WpfShell
         private void ApplyView()
         {
             timelineContainer.Visibility = scroll.Visibility = compact || monitor ? Visibility.Collapsed : Visibility.Visible;
-            inputBox.Visibility = hintText.Visibility = scroll.Visibility;
+            composer.Visibility = hintText.Visibility = scroll.Visibility;
             activityList.Visibility = monitor ? Visibility.Visible : Visibility.Collapsed;
+            if (!compact) Motion.Enter(monitor ? activityList : scroll, 4);
             UpdateActivity();
         }
 

@@ -90,14 +90,6 @@ namespace WpfShell
                 await HudLauncher.TryOpenAsync(Window.GetWindow(open), HudLauncher.ProfileOf(controller));
             };
             root.Children.Add(open);
-            root.Children.Add(new TextBlock
-            {
-                Text = (DshExternalTools.L.IsEnglish ? "Click the bridge status at the top to install offline. Manage notifications in Settings." : "点击顶部桥接状态可离线安装或管理插件。通知开关在左侧「设置」里。"),
-                FontSize = 11,
-                Foreground = (Brush)Application.Current.FindResource("MutedBrush"),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 0, 0, 16)
-            });
 
             root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "HUD detail level" : "悬浮窗内容详细度")));
             ComboBox detailBox = new ComboBox

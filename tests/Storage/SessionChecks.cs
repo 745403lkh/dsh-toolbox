@@ -16,6 +16,35 @@ static class SessionChecks
     public static void Run(string root, Action<bool, string> check)
     {
         string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+        string archiveHome = Dir("archive-home"), archiveProject = Dir("archive-project");
+        var archiveEditor = new SessionEditorService(archiveHome, Dir("archive-history"));
+        Dir("archive-home/storages");
+        var archiveIndex = JsonSerializer.Serialize(new
+        {
+            unit = new { name = "workspace", version = 2 },
+            global = new { workspaceIds = new[] { "archive" }, archivedSessionIds = new[] { "session-archived", "stale" } },
+            tables = new { workspaces = new { archive = new { path = archiveProject, title = "Archive fixture", sessionIds = new[] { "session-active", "session-archived" } } } }
+        });
+        File.WriteAllText(archiveEditor.WorkspaceJsonPath, archiveIndex);
+        foreach (var id in new[] { "session-active", "session-archived" })
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(archiveHome, "sessions", SessionEditorService.EncodeWorkspacePath(archiveProject), id)).FullName;
+            SessionRepairService.WriteEventsForEdit(Path.Combine(folder, Log), [new JsonObject { ["type"] = "session", ["id"] = id, ["cwd"] = archiveProject }]);
+        }
+        var archiveWorkspace = archiveEditor.ListWorkspaces().Single();
+        var archiveSessions = archiveEditor.ListSessions(archiveWorkspace);
+        check(archiveSessions.Count == 2 && archiveSessions.Count(s => s.MatchesArchiveFilter(SessionArchiveFilter.All)) == 2, "all sessions include archived and active");
+        check(archiveSessions.Single(s => s.MatchesArchiveFilter(SessionArchiveFilter.Archived)).Id == "session-archived", "archived filter reads DSH global archivedSessionIds");
+        check(archiveSessions.Single(s => s.MatchesArchiveFilter(SessionArchiveFilter.Unarchived)).Id == "session-active", "unarchived filter excludes archived sessions");
+        check(File.ReadAllText(archiveEditor.WorkspaceJsonPath) == archiveIndex, "archive filters never rewrite workspace index");
+        var archiveRoot = JsonNode.Parse(archiveIndex).AsObject();
+        archiveRoot["global"].AsObject().Remove("archivedSessionIds");
+        File.WriteAllText(archiveEditor.WorkspaceJsonPath, archiveRoot.ToJsonString());
+        check(archiveEditor.ListSessions(archiveWorkspace).All(s => s.IsArchived == false), "legacy index without archival list defaults to unarchived");
+        archiveRoot["global"]["archivedSessionIds"] = "invalid";
+        File.WriteAllText(archiveEditor.WorkspaceJsonPath, archiveRoot.ToJsonString());
+        check(archiveEditor.ListSessions(archiveWorkspace).All(s => s.IsArchived == null && s.MatchesArchiveFilter(SessionArchiveFilter.All) && !s.MatchesArchiveFilter(SessionArchiveFilter.Archived) && !s.MatchesArchiveFilter(SessionArchiveFilter.Unarchived)), "malformed archive status is unknown, not misclassified");
+
         string project = Dir("project"), parent = Dir("destination"), home = Dir("home"), history = Dir("history");
         string target = Path.Combine(parent, "project");
         string Store(string path) => Path.Combine(home, "sessions", SessionEditorService.EncodeWorkspacePath(path));

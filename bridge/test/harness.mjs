@@ -90,6 +90,8 @@ check('MCP connectivity probe', (await settingsCall({...update,action:'probe',ns
 let sent = await fetch(base + '/send', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'session-test', text: '你好 DSH' }) }).then(j);
 check('send ok', sent.ok === true && prompts.length === 1);
 check('prompt shape', prompts[0].request.sessionId === 'session-test' && prompts[0].request.mode === 'queue' && prompts[0].request.content[0].text === '你好 DSH' && prompts[0].request.content[0].type === 'text');
+const guided = await fetch(base + '/send', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'session-test', text: '补充指令', mode: 'steer' }) }).then(j);
+check('steer once in the requested session', guided.ok && prompts.length === 2 && prompts[1].request.mode === 'steer' && prompts[1].request.sessionId === 'session-test' && prompts[1].request.content[0].text === '补充指令');
 check('send needs both fields', (await fetch(base + '/send', { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: 'session-test' }) }).then(j)).ok === false);
 
 for (const fn of listeners['agent/assistant-stream']) fn({ agent: { session: { id: 'session-test' } }, frame: { chunk: { type: 'text-delta', text: '你好，' } } });

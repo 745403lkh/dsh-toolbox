@@ -45,6 +45,8 @@ namespace WpfShell
         public override string ToString() { return Display; }
     }
 
+    internal enum SessionArchiveFilter { All, Unarchived, Archived }
+
     /// <summary>A single stored conversation. Reusable by any session-aware feature.</summary>
     public class SessionConversationInfo
     {
@@ -58,6 +60,15 @@ namespace WpfShell
         public int EventCount;
         public int FrameCount;
         public string Title;
+        // null means the archive state could not be established from the index.
+        public bool? IsArchived { get; internal set; }
+
+        internal bool MatchesArchiveFilter(SessionArchiveFilter filter) => filter switch
+        {
+            SessionArchiveFilter.Archived => IsArchived == true,
+            SessionArchiveFilter.Unarchived => IsArchived == false,
+            _ => true
+        };
 
         public string ShortId
         {
