@@ -19,15 +19,19 @@ namespace WpfShell
         public string Path;
         public string Title;
         public int SessionCount;
+        internal string[] IndexedIds = Array.Empty<string>();
+        internal int? AvailableCount;
+        private string CountLabel => AvailableCount.HasValue && AvailableCount != SessionCount
+            ? $"{AvailableCount}/{SessionCount}" : SessionCount.ToString(CultureInfo.InvariantCulture);
 
-        public string ShortDisplay => (string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileName(Path) : Title) + "  ·  " + SessionCount;
+        public string ShortDisplay => (string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileName(Path) : Title) + "  ·  " + CountLabel;
 
         public string Display
         {
             get
             {
                 string name = string.IsNullOrEmpty(Title) ? Path : Title;
-                return name + "  (" + SessionCount.ToString(CultureInfo.InvariantCulture) + ")  ·  " + Path;
+                return name + "  (" + CountLabel + ")  ·  " + Path;
             }
         }
 
@@ -215,7 +219,9 @@ namespace WpfShell
             }
         }
 
-        public List<SessionEditWorkspace> ListWorkspaces()
+        public List<SessionEditWorkspace> ListWorkspaces() => ListWorkspaces(false);
+
+        internal List<SessionEditWorkspace> ListWorkspaces(bool includeAvailability)
         {
             List<SessionEditWorkspace> result = new List<SessionEditWorkspace>();
             if (!File.Exists(workspaceJsonPath)) return result;
@@ -225,13 +231,57 @@ namespace WpfShell
             {
                 JsonObject item = pair.Value as JsonObject;
                 if (item == null) continue;
-                result.Add(new SessionEditWorkspace
+                var ids = ReadStringList(item["sessionIds"]).ToArray();
+                var workspace = new SessionEditWorkspace
                 {
                     Id = pair.Key,
                     Path = WorkspacePath(root, item),
                     Title = ReadString(item, "title"),
-                    SessionCount = ReadStringList(item["sessionIds"]).Count
-                });
+                    SessionCount = ids.Length, IndexedIds = ids
+                };
+                if (includeAvailability)
+                {
+                    try
+                    {
+                        var logs = new SessionCatalog(dshHome).ListSessions(EncodeWorkspacePath(workspace.Path));
+                        workspace.AvailableCount = logs.Select(s => s.Id).Intersect(ids, StringComparer.Ordinal).Count();
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Show the load error when opened. */ }
+                }
+                result.Add(workspace);
+            }
+            return result;
+        }
+
+        internal record SessionGap(string Id, bool Duplicate, string[] OtherLogs);
+
+        internal List<SessionGap> InspectSessionGaps(SessionEditWorkspace workspace, List<SessionConversationInfo> loaded)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var present = loaded.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+            var missing = workspace.IndexedIds.Where(id => !present.Contains(id)).ToHashSet(StringComparer.Ordinal);
+            var other = new List<(string Id, string Path)>();
+            if (missing.Count > 0 && Directory.Exists(sessionsRoot))
+            {
+                RejectLinkedDirectory(sessionsRoot);
+                foreach (var folder in new DirectoryInfo(sessionsRoot).EnumerateDirectories())
+                {
+                    if (folder.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                        folder.Name.Equals(EncodeWorkspacePath(workspace.Path), StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (var dir in folder.EnumerateDirectories())
+                    {
+                        if (!missing.Contains(dir.Name) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                        var log = new FileInfo(Path.Combine(dir.FullName, "session.v4.jsonl.zstd"));
+                        if (log.Exists && !log.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            other.Add((dir.Name, log.FullName));
+                    }
+                }
+            }
+            var result = new List<SessionGap>();
+            foreach (string id in workspace.IndexedIds)
+            {
+                if (!seen.Add(id)) result.Add(new(id, true, Array.Empty<string>()));
+                else if (missing.Contains(id)) result.Add(new(id, false, other.Where(x => x.Id == id).Select(x => x.Path).ToArray()));
             }
             return result;
         }
@@ -274,11 +324,45 @@ namespace WpfShell
         public SessionEditResult CopySession(string from, string to, string id) => EditSessions(from, to, new[] { id }, true);
         public SessionEditResult MoveSession(string from, string to, string id) => EditSessions(from, to, new[] { id }, false);
         public SessionEditResult DeleteSession(string from, string id) => EditSessions(from, null, new[] { id }, false);
-        public int CopyWorkspace(string from, string to, Action<int, int> progress) => EditSessions(from, to, null, true, progress).Count;
+        public int CopyWorkspace(string from, string to, Action<int, int> progress, Func<int, string[], bool> confirmSkip = null)
+            => EditSessions(from, to, null, true, progress, confirmSkip).Count;
         public int MergeWorkspace(string from, string to, Action<int, int> progress) => EditSessions(from, to, null, false, progress).Count;
         public int DeleteWorkspace(string from, Action<int, int> progress) => EditSessions(from, null, null, false, progress).Count;
 
-        public SessionEditResult EditSessions(string from, string to, IEnumerable<string> selection, bool copy, Action<int,int> progress = null)
+        // Only non-destructive whole-workspace copies may omit unavailable logs.
+        // Decide before creating a backup, staging files or changing the index.
+        private static List<string> CheckCopySources(string folder, List<string> ids, bool includeProject,
+            Func<int, string[], bool> confirmSkip)
+        {
+            var valid = new List<string>();
+            var issues = new List<string>();
+            foreach (string id in ids)
+            {
+                string log = Path.Combine(folder, id, "session.v4.jsonl.zstd");
+                try
+                {
+                    RejectLinkedDirectory(log);
+                    var events = SessionRepairService.ReadEventsForEdit(log);
+                    if (events.Count == 0 || ReadString(events[0], "type") != "session" || ReadString(events[0], "id") != id)
+                        throw new InvalidDataException("会话头与索引不匹配");
+                    valid.Add(id);
+                }
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+                {
+                    issues.Add(id + " · 缺少会话目录或 v4 日志");
+                }
+                catch (InvalidDataException ex) { issues.Add(id + " · " + ex.Message); }
+            }
+            if (issues.Count == 0) return valid;
+            if (confirmSkip == null || (!includeProject && valid.Count == 0))
+                throw new InvalidDataException("未复制。请核对源会话目录：" + folder + "\n" + string.Join("\n", issues));
+            if (!confirmSkip(valid.Count, issues.ToArray())) throw new OperationCanceledException();
+            if (ManifestStore.DshProcessCount() != 0) throw new InvalidOperationException("请先退出 DSH。");
+            return valid;
+        }
+
+        public SessionEditResult EditSessions(string from, string to, IEnumerable<string> selection, bool copy, Action<int,int> progress = null,
+            Func<int, string[], bool> confirmSkip = null)
         {
             using var lease = LockWorkspace();
             using var trash = to == null ? LockTrash() : null;
@@ -291,6 +375,7 @@ namespace WpfShell
             string path = target == null ? null : WorkspacePath(root, target);
             var remaining = ReadStringList(source["sessionIds"]);
             var ids = selection == null ? remaining.ToArray() : selection.Distinct().ToArray();
+            if (copy && selection == null) ids = CheckCopySources(folder, remaining, false, confirmSkip).ToArray();
             if (ids.Except(remaining).Any()) throw new InvalidDataException("会话不属于源工作区。");
             foreach (string id in ids)
             {
@@ -387,7 +472,8 @@ namespace WpfShell
         /// environment + workspace record pointing there, and copies every session with a
         /// new id (cwd = newDir). The original workspace / directory is untouched.
         /// </summary>
-        public SessionEditResult DuplicateWorkspace(string sourceWorkspaceId, string newTitle, string newDir, Action<int, int> progress)
+        public SessionEditResult DuplicateWorkspace(string sourceWorkspaceId, string newTitle, string newDir, Action<int, int> progress,
+            Func<int, string[], bool> confirmSkip = null)
         {
             using var lease = LockWorkspace();
             JsonObject root = LoadIndex();
@@ -417,6 +503,7 @@ namespace WpfShell
                 : newTitle.Trim();
             List<string> sourceIds = ReadStringList(sourceWs["sessionIds"]);
             string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath));
+            sourceIds = CheckCopySources(sourceFold, sourceIds, true, confirmSkip);
 
             string backup = BackupIndex("copy-workspace");
             if (!JsonNode.DeepEquals(root, JsonNode.Parse(File.ReadAllText(Path.Combine(backup, "workspace.json")))))
@@ -612,19 +699,13 @@ namespace WpfShell
             if (oldId != expectedId) throw new InvalidDataException("会话头与工作区索引不匹配：" + expectedId);
             if (!string.IsNullOrEmpty(newId)) header["id"] = newId;
             header["cwd"] = newCwd;
-            if (!string.IsNullOrEmpty(newId))
+            // Moves and relinks keep the header ID, but imported logs may have
+            // missing or stale delivery ownership. Normalize only these markers.
+            foreach (JsonObject evt in events)
             {
-                // DSH validates that delivery markers belong to the session header id, and other
-                // events (job owners, timeline) also name the session. Rewrite them all on copy.
-                foreach (JsonObject evt in events)
-                {
-                    if (ReadString(evt, "type") == "session-log-deepseek/delivery-accepted")
-                    {
-                        JsonObject data = evt["data"] as JsonObject;
-                        if (data != null) data["sessionId"] = newId;
-                    }
-                    RewriteSessionId(evt, oldId, newId);
-                }
+                if (ReadString(evt, "type") == "session-log-deepseek/delivery-accepted" && evt["data"] is JsonObject data)
+                    data["sessionId"] = newId ?? expectedId;
+                if (!string.IsNullOrEmpty(newId)) RewriteSessionId(evt, oldId, newId);
             }
             SessionRepairService.WriteEventsForEdit(destLog, events);
             VerifyCopiedSession(destLog, newId ?? expectedId);

@@ -23,7 +23,7 @@ namespace WpfShell
             Title = T("DSH 在线设置", "DSH live settings");
             Width = 990; Height = 670; MinWidth = 700; MinHeight = 380;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
-            SetResourceReference(BackgroundProperty, "PageBrush");
+            Theme.StyleDialog(this);
             SetResourceReference(ForegroundProperty, "InkBrush");
             Resources[typeof(Button)] = FindResource("ActionStyle");
             var layout = new DockPanel { Margin = new Thickness(20) };
@@ -34,11 +34,11 @@ namespace WpfShell
             DockPanel.SetDock(reload, Dock.Right);
             header.Children.Add(reload);
             header.Children.Add(new TextBlock { Text = Title, FontSize = 21, FontWeight = FontWeights.SemiBold });
-            DockPanel.SetDock(header, Dock.Top);
+            var titleBar = Theme.DialogHeader(this, header);
+            DockPanel.SetDock(titleBar, Dock.Top);
             DockPanel.SetDock(status, Dock.Top);
-            layout.Children.Add(header);
+            layout.Children.Add(titleBar);
             layout.Children.Add(status);
-            layout.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
             DockPanel.SetDock(groups, Dock.Left);
             layout.Children.Add(groups);
             scroll.Content = rows;
@@ -52,8 +52,7 @@ namespace WpfShell
                 Motion.Enter(rows, 4);
             };
             groups.Visibility = Visibility.Collapsed;
-            Content = layout;
-            Motion.Dialog(this);
+            Content = Theme.DialogFrame(layout);
             Loaded += async delegate { await Reload(); };
         }
 

@@ -1,10 +1,10 @@
 # DSH Toolbox
 
-[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.4 release notes](docs/RELEASE-1.5.4.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.5 release notes](docs/RELEASE-1.5.5.md) · [Changelog](CHANGELOG.md)
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
-> **1.5.4** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
+> **1.5.5** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
 
 ## Quick start
 
@@ -14,6 +14,8 @@ DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness
 4. Use **Backup & Restore** to choose a backup scope, estimate its size and create a snapshot. Close DSH before restoring backups or repairing sessions.
 
 > The executable is unsigned. Verify the download source and compare its SHA-256 digest with the release page before running it. Diagnostics run locally.
+
+Choose Ungrouped in the session picker or search by title, path or ID in Session Editor → Ungrouped. Missing folders and conflicting assignments are read-only in the review. Exit DSH and select the sessions to restore. Entries marked for workspace recreation use the original folder. The toolbox backs up the index and preserves logs and archive status.
 
 ## Preview
 
@@ -53,9 +55,11 @@ Switch themes in **Settings → Appearance → Toolbox theme**.
 
 ## Floating HUD and notifications
 
-The always-on-top HUD shows the active conversation, tool calls and results. Switch sessions from the header or press Enter to queue a prompt. Click **Steer** or press Ctrl+Enter to guide the running task. Failed steering requests are never automatically queued. The default shortcut is `Ctrl+Alt+H`. Adjust opacity, text size, colors and shortcuts under **Floating HUD**.
+The always-on-top HUD shows the active conversation, tool calls and results. Switch sessions from the header or press Enter to queue a prompt. Press Ctrl+Enter to guide the running task. Failed steering requests are never automatically queued. The default shortcut is `Ctrl+Alt+H`. Adjust opacity, text size, colors and shortcuts under **Floating HUD**.
 
-Windows notifications cover all sessions while the toolbox is running, including in the system tray. Use **Settings** to control notifications. Check the workspace, session and full command before approving an action. If the command is missing, review it in DSH.
+The HUD and Session Editor share a composer. Select one session, type `/` to find commands and skills, or use **+**, paste or drag to add up to eight files and images (12 MiB total). Shift+Enter inserts a line break. Choose permissions, model and reasoning effort, or click the context meter for details. DSH also saves the selected model as its default. For an older bridge, use **Repair with bundled version** and restart DSH.
+
+Windows notifications cover all sessions while the toolbox is running, including in the system tray. Use **Settings** to control notifications. In the HUD, review the workspace, session and full command, then choose **Allow once** or **Reject**. If the workspace or command is unavailable, review the request in DSH. Completion and approval alerts use distinct Windows sounds and flash the background DSH taskbar icon three times. Click the notification body to return to DSH.
 
 ### Install the bridge
 
@@ -65,7 +69,7 @@ Recommended: click the bridge status at the top of the toolbox to install, updat
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.5.4.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
+The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.5.5.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
 
 ## Why it exists
 
@@ -292,7 +296,7 @@ dsh-toolbox/
 
 - GitHub: https://github.com/745403lkh/dsh-toolbox
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Release notes: [docs/RELEASE-1.5.4.md](docs/RELEASE-1.5.4.md)
+- Release notes: [docs/RELEASE-1.5.5.md](docs/RELEASE-1.5.5.md)
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## License

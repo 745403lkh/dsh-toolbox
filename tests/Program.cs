@@ -32,6 +32,11 @@ static void TestEmbeddedBridge(string root)
     Check(BridgeInstaller.IsInstalled(bridgeProfile) && BridgeInstaller.Intact(bridgeProfile)
         && BridgeInstaller.InstalledVersion(bridgeProfile) == BridgeClient.ExpectedVersion, "embedded bridge files and version");
     Check(Directory.GetFiles(bridgeProfile, "*.bak-toolbox-*").Any(f => File.ReadAllText(f) == original), "bridge backup");
+    var spec = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(bridgeManifest)).GetProperty("dependencies").GetProperty(BridgeInstaller.PackageName).GetString();
+    Check(spec.StartsWith("file:") && File.Exists(Path.Combine(spec[5..], "lib", "index.js")), "offline bridge source available to package manager");
+    File.Delete(Path.Combine(link, "lib", "composer.js"));
+    Check(File.Exists(Path.Combine(spec[5..], "lib", "composer.js")), "cleaning the live bridge cannot empty the offline package");
+    Check(!BridgeInstaller.Intact(bridgeProfile) && BridgeInstaller.Install(bridgeProfile, out _) && BridgeInstaller.Intact(bridgeProfile), "upgrade same-version bridge with missing composer");
     File.WriteAllText(Path.Combine(link, "lib", "settings.js"), "damaged");
     Check(!BridgeInstaller.Intact(bridgeProfile), "detect damaged bridge");
     Check(BridgeInstaller.Install(bridgeProfile, out _) && BridgeInstaller.Intact(bridgeProfile), "repair embedded bridge");
@@ -40,6 +45,33 @@ static void TestEmbeddedBridge(string root)
     Directory.CreateDirectory(link);
     var before = File.ReadAllText(bridgeManifest);
     Check(!BridgeInstaller.Install(bridgeProfile, out _) && Directory.Exists(link) && File.ReadAllText(bridgeManifest) == before, "preserve independent bridge directory");
+    Check(!BridgeInstaller.Install(bridgeProfile, out _, true) && Directory.Exists(link), "never migrate an unidentified directory");
+    File.WriteAllText(Path.Combine(link, "package.json"), """{"name":"dsh-toolbox-bridge","version":"1.3.0"}""");
+    File.WriteAllText(Path.Combine(link, "local.txt"), "preserve");
+    Check(BridgeInstaller.CanMigratePackage(bridgeProfile) && !BridgeInstaller.Install(bridgeProfile, out _),
+        "standalone bridge requires migration opt-in");
+    Check(BridgeInstaller.Install(bridgeProfile, out _, true) && BridgeInstaller.Intact(bridgeProfile) &&
+        File.ReadAllText(Path.Combine(Directory.GetDirectories(bridgeProfile, "*.bridge").Single(), "local.txt")) == "preserve",
+        "standalone bridge migrates with original directory preserved");
+    Check(BridgeInstaller.Uninstall(bridgeProfile, out _), "uninstall migrated bridge");
+}
+
+if (args.Contains("--profile-bom-only"))
+{
+    var testDir = Directory.CreateTempSubdirectory("profile-bom-").FullName;
+    try
+    {
+        var bomStore = new ManifestStore(testDir);
+        string text = "{\r\n    \"name\":\"fixture\",\"dsh\":{\"profile\":{\"bundles\":[\"@deepseek-ai/dsh-base\"]}}}";
+        File.WriteAllText(bomStore.ManifestPath, text, new UTF8Encoding(true));
+        var diagnostics = bomStore.Diagnose();
+        Check(diagnostics.Any(d => d.Level == "ERROR" && d.Title.Contains("UTF-8 BOM")) &&
+            !diagnostics.Any(d => d.Level == "OK" && d.Title == "profile/package.json"), "diagnosis reports BOM without false OK");
+        File.WriteAllText(bomStore.ManifestPath, text, new UTF8Encoding(false));
+        Check(bomStore.Diagnose().Any(d => d.Level == "OK" && d.Title == "profile/package.json"), "clean profile passes diagnosis");
+    }
+    finally { Directory.Delete(testDir, true); }
+    return;
 }
 
 if (args.Contains("--bridge-only"))
@@ -172,10 +204,25 @@ Check(duplicateResult.Count==1 && File.ReadAllText(Path.Combine(duplicateProject
 Reject(()=>editor.DuplicateWorkspace("a","copy",duplicateProject,null),"refuse existing destination");
 Directory.CreateDirectory(Path.Combine(newStore,"s","assets","sub"));
 File.WriteAllText(Path.Combine(newStore,"s","assets","sub","nested.txt"),"attachment");
+using (var encoder = new Compressor(3))
+    File.WriteAllBytes(Path.Combine(newStore,"s",sessionFile),encoder.Wrap(Encoding.UTF8.GetBytes("""
+        {"type":"session","id":"s"}
+        {"type":"session-log-deepseek/delivery-accepted","seq":1,"data":{"throughSeq":0}}
+        {"type":"session-log-deepseek/delivery-accepted","seq":2,"data":{"sessionId":"stale","throughSeq":1}}
+        {"type":"other","seq":3,"data":{"sessionId":"stale"}}
+        """ + "\n")).ToArray());
 editor.MoveSession("a",duplicateResult.NewWorkspaceId,"s");
 Reject(()=>editor.MergeWorkspace(duplicateResult.NewWorkspaceId,"a",(i,n)=>throw new OperationCanceledException()),"rollback interrupted merge");
 Check(editor.ListWorkspaces().Single(w=>w.Id==duplicateResult.NewWorkspaceId).SessionCount==2 && !Directory.Exists(Path.Combine(newStore,"s")),"rollback keeps both sessions");
 editor.MoveSession(duplicateResult.NewWorkspaceId,"a","s");
+using (var decoder = new Decompressor())
+{
+    var rows = Encoding.UTF8.GetString(decoder.Unwrap(File.ReadAllBytes(Path.Combine(newStore,"s",sessionFile))))
+        .Split('\n',StringSplitOptions.RemoveEmptyEntries).Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+    Check(rows.Skip(1).Take(2).All(row => row.GetProperty("data").GetProperty("sessionId").GetString()=="s")
+        && rows[2].GetProperty("data").GetProperty("throughSeq").GetInt32()==1
+        && rows[3].GetProperty("data").GetProperty("sessionId").GetString()=="stale","move repairs only delivery ownership");
+}
 Check(File.ReadAllText(Path.Combine(newStore,"s","assets","sub","nested.txt"))=="attachment","move preserves nested attachments");
 editor.DeleteWorkspace(duplicateResult.NewWorkspaceId,null);
 Check(editor.ListWorkspaces().Single().Title=="After deletion" && editor.ListWorkspaces().Single().SessionCount==1,"restore keeps newer workspace edits");

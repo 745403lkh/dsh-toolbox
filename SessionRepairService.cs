@@ -135,12 +135,21 @@ namespace WpfShell
 
             Dictionary<string, string> titles = LoadWorkspaceTitles();
             HashSet<string> indexedPaths = LoadIndexedWorkspacePaths();
+            // A hyphen can represent either a path separator or a literal hyphen.
+            // Match encoded keys before attempting the lossy display-name decoder.
+            var byKey = indexedPaths?.GroupBy(WorkspaceFormat.ProjectKey, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
             foreach (string dir in Directory.GetDirectories(SessionsRoot))
             {
-                string decoded = DecodeWorkspaceName(Path.GetFileName(dir));
+                string key = Path.GetFileName(dir);
+                string decoded = DecodeWorkspaceName(key);
                 // A workspace removed from workspace.json must not linger just because an
                 // unindexed session directory is still on disk (left over after a delete).
-                if (indexedPaths != null && !indexedPaths.Contains(decoded.TrimEnd('\\', '/'))) continue;
+                if (byKey != null)
+                {
+                    if (!byKey.TryGetValue(key, out var matches)) continue;
+                    if (matches.Length == 1) decoded = matches[0];
+                }
                 List<SessionConversationInfo> sessions = ListSessions(Path.GetFileName(dir), false);
                 if (sessions.Count == 0) continue;
                 string title;
@@ -408,7 +417,7 @@ namespace WpfShell
         private static readonly object TitleCacheLock = new object();
         private static readonly Dictionary<string, TitleCacheEntry> TitleCache = new Dictionary<string, TitleCacheEntry>();
 
-        /// <summary>Reads the DSH title (memoised by file length + mtime), preferring a user rename, then the first real prompt.</summary>
+        /// <summary>Reads the DSH title (memoised by file length + mtime), using the latest title event, then the first real prompt.</summary>
         public static string ReadTitle(string logPath)
         {
             try
@@ -430,63 +439,41 @@ namespace WpfShell
 
         private static string ReadTitleUncached(string logPath)
         {
+            // DSH projects the last session/title, even when a refresh supersedes a rename.
+            // Stream concatenated frames so titles survive long gaps and split JSON lines.
+            string latest = null, firstPrompt = null;
             try
             {
-                // Renames are appended near the end of the log. Read the tail first so a
-                // custom title is found without decompressing a long session end-to-end.
-                const int TailBytes = 4 * 1024 * 1024;
-                string userTitle = null;
-                string lastTitle = null;
-                foreach (string text in DecodeFrameTexts(ReadTail(logPath, TailBytes)))
+                using var file = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var decoded = new DecompressionStream(file);
+                using var reader = new StreamReader(decoded, Encoding.UTF8);
+                while (reader.ReadLine() is string line)
                 {
-                    foreach (string line in text.Replace("\r\n", "\n").Split('\n'))
+                    if (!line.Contains("session/title", StringComparison.Ordinal) &&
+                        (latest != null || firstPrompt != null || !line.Contains("user/message", StringComparison.Ordinal))) continue;
+                    JsonObject evt;
+                    try { evt = JsonNode.Parse(line) as JsonObject; }
+                    catch (JsonException) { continue; }
+                    if (evt?["data"] is not JsonObject data) continue;
+                    if (GetType(evt) == "session/title")
                     {
-                        if (line.Length == 0) continue;
-                        JsonObject evt;
-                        try { evt = JsonNode.Parse(line) as JsonObject; }
-                        catch { continue; }
-                        if (evt == null || GetType(evt) != "session/title") continue;
-
-                        JsonObject data = evt["data"] as JsonObject;
-                        string title = data == null ? null : ReadString(data, "title");
-                        if (string.IsNullOrWhiteSpace(title)) continue;
-                        title = CleanTitle(title);
-                        if (title == null) continue;
-                        lastTitle = title;
-                        JsonObject source = data["source"] as JsonObject;
-                        if (source != null && ReadString(source, "kind") == "user")
-                            userTitle = title;
+                        string title = ReadString(data, "title");
+                        if (!string.IsNullOrWhiteSpace(title)) latest = title;
                     }
-                }
-
-                if (userTitle != null) return userTitle;
-                if (lastTitle != null) return lastTitle;
-
-                const int PrefixBytes = 1024 * 1024;
-                foreach (string text in DecodeFrameTexts(ReadHead(logPath, PrefixBytes)))
-                {
-                    foreach (string line in text.Replace("\r\n", "\n").Split('\n'))
+                    else if (GetType(evt) == "user/message" && firstPrompt == null &&
+                        ReadString(data["source"] as JsonObject, "kind") == "user")
                     {
-                        if (line.Length == 0) continue;
-                        JsonObject evt;
-                        try { evt = JsonNode.Parse(line) as JsonObject; }
-                        catch { continue; }
-                        if (evt == null || GetType(evt) != "user/message") continue;
-
-                        JsonObject data = evt["data"] as JsonObject;
-                        JsonObject source = data == null ? null : data["source"] as JsonObject;
-                        string kind = source == null ? "" : ReadString(source, "kind");
-                        if (kind != "user") continue;
-
-                        string title = ExtractText(data);
-                        if (string.IsNullOrWhiteSpace(title)) continue;
-                        if (title.StartsWith("<", StringComparison.Ordinal)) continue;
-                        return CleanTitle(title);
+                        string text = ExtractText(data);
+                        if (!string.IsNullOrWhiteSpace(text) && !text.StartsWith("<", StringComparison.Ordinal))
+                            firstPrompt = text;
                     }
                 }
             }
-            catch { }
-            return null;
+            catch (Exception ex) when (ex is IOException or InvalidDataException or ZstdException)
+            {
+                // A final frame may still be in flight. Keep earlier complete records.
+            }
+            return latest == null ? CleanTitle(firstPrompt) : Regex.Replace(latest, "\\s+", " ").Trim();
         }
 
         private static string CleanTitle(string title)
@@ -496,16 +483,6 @@ namespace WpfShell
             if (title.Length == 0) return null;
             if (title.Length > 80) title = title.Substring(0, 80) + "…";
             return title;
-        }
-
-        private static byte[] ReadTail(string path, int count)
-        {
-            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-            {
-                int length = (int)Math.Min(count, stream.Length);
-                stream.Seek(-length, SeekOrigin.End);
-                return ReadBytes(stream, length);
-            }
         }
 
         private static byte[] ReadHead(string path, int count)
@@ -904,30 +881,15 @@ namespace WpfShell
             }
         }
 
-        /// <summary>Decodes every complete frame, starting at the first frame magic.</summary>
-        private static List<string> DecodeFrameTexts(byte[] raw)
+        internal static JsonObject ReadSessionHeader(string path)
         {
-            List<string> texts = new List<string>();
-            int first = -1;
-            for (int i = 0; i + 4 <= raw.Length; i++)
-            {
-                if (raw[i] == 0x28 && raw[i + 1] == 0xB5 && raw[i + 2] == 0x2F && raw[i + 3] == 0xFD)
-                {
-                    first = i;
-                    break;
-                }
-            }
-            if (first < 0) return texts;
-
-            byte[] slice = new byte[raw.Length - first];
-            Buffer.BlockCopy(raw, first, slice, 0, slice.Length);
-            int torn;
-            foreach (FrameInfo frame in ScanFrames(slice, out torn))
-            {
-                try { texts.Add(DecodeFrame(slice, frame)); }
-                catch { break; }
-            }
-            return texts;
+            byte[] raw = ReadHead(path, 256 * 1024);
+            var first = ScanFrames(raw, out _).FirstOrDefault();
+            if (first == null) throw new InvalidDataException("无法读取会话头。");
+            var line = DecodeFrame(raw, first).Split('\n', 2)[0];
+            if (JsonNode.Parse(line) is not JsonObject header || GetType(header) != "session")
+                throw new InvalidDataException("会话头格式错误。");
+            return header;
         }
 
         private static SessionLogData Load(string path)

@@ -54,27 +54,49 @@ namespace WpfShell
             menu.IsOpen = true;
         }
 
-        private async Task ChangeBridgeAsync(string profile, string title, bool uninstall)
+        internal static string ComposerProfile => Application.Current?.MainWindow is MainWindow main
+            ? main.CurrentProfile() : BridgeInstaller.DefaultProfile;
+
+        internal static async Task RepairComposerAsync(Window owner)
         {
-            if (MessageBox.Show(this, profile + "\n\n" + BridgeLabel(
+            string profile = ComposerProfile;
+            if (Version.TryParse(BridgeInstaller.InstalledVersion(profile), out var installed) &&
+                installed > Version.Parse(BridgeClient.ExpectedVersion))
+            {
+                MessageBox.Show(owner, BridgeLabel("已安装的桥接版本较新，请检查 DSH 配置路径并更新工具箱。",
+                    "A newer bridge is installed. Check the DSH profile and update the toolbox.") + "\n" + profile);
+                return;
+            }
+            await ChangeBridgeAsync(profile, BridgeLabel("更新输入框桥接", "Update composer bridge"), false, owner);
+        }
+
+        private static async Task ChangeBridgeAsync(string profile, string title, bool uninstall, Window owner = null)
+        {
+            owner ??= Application.Current.MainWindow;
+            var main = Application.Current.MainWindow as MainWindow;
+            bool migrate = !uninstall && BridgeInstaller.CanMigratePackage(profile);
+            string migration = migrate ? BridgeLabel(
+                "检测到独立安装的桥接插件。将完整移出并保留原插件目录，改用工具箱内置版本。\n\n",
+                "The existing standalone bridge folder will be moved to a backup and replaced with the bundled bridge.\n\n") : "";
+            if (MessageBox.Show(owner, profile + "\n\n" + migration + BridgeLabel(
                 "工具箱将备份当前配置。完成后请保存会话并重启 DSH。",
                 "The current profile will be backed up. After the change, save your session and restart DSH."),
                 title, MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
                 return;
-            BridgeMenuButton.IsEnabled = false;
+            if (main != null) main.BridgeMenuButton.IsEnabled = false;
             try
             {
                 var result = await Task.Run(() =>
                 {
                     bool ok = uninstall ? BridgeInstaller.Uninstall(profile, out string message)
-                        : BridgeInstaller.Install(profile, out message);
+                        : BridgeInstaller.Install(profile, out message, migrate);
                     return (ok, message);
                 });
-                await RefreshBridgePill();
-                MessageBox.Show(this, result.message, title, MessageBoxButton.OK,
+                if (main != null) await main.RefreshBridgePill();
+                MessageBox.Show(owner.IsLoaded ? owner : Application.Current.MainWindow, result.message, title, MessageBoxButton.OK,
                     result.ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
             }
-            finally { BridgeMenuButton.IsEnabled = true; }
+            finally { if (main != null) main.BridgeMenuButton.IsEnabled = true; }
         }
     }
 }

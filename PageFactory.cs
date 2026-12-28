@@ -459,7 +459,7 @@ namespace WpfShell
             root.RowDefinitions.Add(new RowDefinition());
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var header = Theme.DialogTitle(string.IsNullOrEmpty(bundle.DisplayName) ? bundle.Name : bundle.DisplayName + "  ·  " + bundle.Name, "plugin");
-            Grid.SetRow(header, 0); root.Children.Add(header);
+            root.Children.Add(Theme.DialogHeader(window, header));
             string readme = ReadReadme(bundle);
             var text = PluginDocument.Create(bundle, BuildPluginDetails(bundle), readme, false);
             Grid.SetRow(text, 1); root.Children.Add(text);
@@ -670,14 +670,16 @@ namespace WpfShell
                     var text = JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(editor.Text),
                         new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
                     if (text.Length > 250000) throw new InvalidOperationException(T("配置过大，请使用文本编辑。", "Too large for highlighting."));
-                    var block = new TextBlock { FontFamily = editor.FontFamily, FontSize = 14, Padding = new Thickness(12), Foreground = Brushes.Black };
+                    var block = new TextBlock { FontFamily = editor.FontFamily, FontSize = 14, Padding = new Thickness(12), Foreground = Ink };
                     var tokens = new System.Text.RegularExpressions.Regex("""("(?:\\.|[^"\\])*")(?=\s*:)|"(?:\\.|[^"\\])*"|[\w.+-]+|[^"\w.+-]+""");
                     foreach (System.Text.RegularExpressions.Match token in tokens.Matches(text))
-                        block.Inlines.Add(new Run(token.Value) { Foreground = token.Groups[1].Success ? Brushes.DarkBlue :
-                            token.Value.StartsWith('"') ? Brushes.DarkGreen : Brushes.DarkSlateGray });
-                    new Window { Owner = dialog, Title = dialog.Title, Width = 700, Height = 510, Background = Brushes.White,
+                        block.Inlines.Add(new Run(token.Value) { Foreground = token.Groups[1].Success ? Accent :
+                            token.Value.StartsWith('"') ? Success : Ink });
+                    var preview = new Window { Owner = dialog, Title = dialog.Title, Width = 700, Height = 510,
                         WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                        Content = new ScrollViewer { Content = block, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto } }.ShowDialog();
+                        Content = new ScrollViewer { Content = block, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto } };
+                    Theme.StyleDialog(preview);
+                    preview.ShowDialog();
                 }
                 catch (Exception error) { MessageBox.Show(dialog, error.Message); }
             }));
@@ -1242,7 +1244,31 @@ namespace WpfShell
                 {
                     var items = await Task.Run(() => store?.Diagnose() ?? new List<DiagItem>());
                     report.Text = await Task.Run(() => BuildDiagnosis(store, items));
-                    if (store != null && File.Exists(store.ManifestPath))
+                    var bom = items.FirstOrDefault(i => i.BomRepair != null)?.BomRepair;
+                    if (bom != null)
+                    {
+                        bool stopped = ManifestStore.DshProcessCount() == 0;
+                        var fix = Btn(stopped ? T("移除启动配置 BOM", "Remove profile BOM") :
+                            T("请退出 DSH 后重新诊断", "Exit DSH and run again"), async delegate {
+                            if (controller.Store?.ManifestPath != store.ManifestPath) { await RunDiagnosis(); return; }
+                            if (MessageBox.Show(store.ManifestPath + "\n\n" + T(
+                                "备份当前 package.json 并仅移除开头 3 个 BOM 字节？依赖路径和启动顺序保持不变。",
+                                "Back up the current package.json and remove only the three BOM bytes? Dependency paths and bundle order will be preserved."),
+                                T("确认修复", "Confirm repair"), MessageBoxButton.YesNo, MessageBoxImage.Question,
+                                MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                            toolbar.IsEnabled = false;
+                            try
+                            {
+                                string backup = await Task.Run(bom.Repair);
+                                MessageBox.Show(T("已移除 BOM，写后校验通过。备份位置", "BOM removed and verified. Backup saved in") + "\n" + backup);
+                            }
+                            catch (Exception error) { MessageBox.Show(error.Message); }
+                            finally { await RunDiagnosis(); }
+                        }, true);
+                        fix.IsEnabled = stopped;
+                        toolbar.Children.Add(fix);
+                    }
+                    else if (store != null && File.Exists(store.ManifestPath))
                     {
                         try
                         {
@@ -1679,7 +1705,7 @@ namespace WpfShell
             SessionEditorService service = new SessionEditorService(dshHome);
 
             List<SessionEditWorkspace> workspaces;
-            try { workspaces = service.ListWorkspaces(); }
+            try { workspaces = service.ListWorkspaces(includeAvailability: true); }
             catch (Exception error)
             {
                 StackPanel failed = new StackPanel();
@@ -1724,6 +1750,7 @@ namespace WpfShell
             dock.Children.Add(tabSessions);
             dock.Children.Add(tabWorkspaces);
             var utilities = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+            utilities.Children.Add(Btn(T("检查未分组", "Ungrouped"), () => ReviewGroups(service, refresh)));
             utilities.Children.Add(Btn(T("会话回收站", "Deleted sessions"), delegate
             {
                 var dialog = new Window { Title = T("会话回收站", "Deleted sessions"), Width = 620, Height = 400,
@@ -1878,6 +1905,7 @@ namespace WpfShell
             Grid.SetColumn(right, 2);
             panes.Children.Add(right);
             var workspaceList = new ListBox { ItemsSource = workspaces, DisplayMemberPath = "ShortDisplay", SelectedItem = initLeft,
+                ToolTip = T("会话数显示为可列出数 / 索引登记数，数量相同时只显示一个数字。", "Available / indexed sessions. Equal counts are shown once."),
                 Margin = new Thickness(0,0,10,0), VerticalAlignment = VerticalAlignment.Top, Height = 340 };
             panes.ColumnDefinitions.Insert(0, new ColumnDefinition { Width = new GridLength(0) });
             void Split(double share)
@@ -1912,6 +1940,24 @@ namespace WpfShell
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontSize = 13, Height = 340, Margin = new Thickness(0,36,0,0), VerticalAlignment = VerticalAlignment.Top };
             Grid.SetColumn(reader, 3);
             panes.Children.Add(reader);
+            var compose = new SessionComposer { SteerByDefault = HudPrefs.Load().SteerByDefault };
+            var recipient = new TextBlock { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis,
+                Margin = new Thickness(0, 6, 0, 0) };
+            body.Children.Add(recipient);
+            body.Children.Add(compose);
+            void SyncRecipient()
+            {
+                var active = !browseSessions && rightList.SelectedItems.Count == 1 && leftList.SelectedItems.Count == 0
+                    ? rightList : leftList;
+                var selected = active.SelectedItems.Count == 1 && (browseSessions || leftList.SelectedItems.Count + rightList.SelectedItems.Count == 1)
+                    ? active.SelectedItem as SessionConversationInfo : null;
+                compose.SelectSession(selected?.Id);
+                recipient.Text = selected == null ? T("请选择一个会话发送消息", "Select one conversation to send a message")
+                    : T("发送至 ", "Send to ") + selected.Title + "  ·  " + selected.Id;
+                recipient.ToolTip = recipient.Text;
+            }
+            leftList.SelectionChanged += delegate { SyncRecipient(); };
+            rightList.SelectionChanged += delegate { SyncRecipient(); };
             int reading = 0;
             async void ReadSelection()
             {
@@ -1936,6 +1982,12 @@ namespace WpfShell
                 catch (Exception ex) { if (ticket == reading) reader.Text = ex.Message; }
             }
             leftList.SelectionChanged += delegate { ReadSelection(); };
+            compose.TurnEnded += ReadSelection;
+            compose.Submitted += (_, text) => {
+                if (!browseSessions) return;
+                reader.AppendText("\n\n" + T("你", "You") + "\n" + text);
+                reader.ScrollToEnd();
+            };
             var filters = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
             var archiveFilter = new ComboBox { Width = 120, Height = 30, VerticalAlignment = VerticalAlignment.Top,
                 Margin = new Thickness(8,0,0,0), ItemsSource = new[] { T("全部会话", "All sessions"), T("未归档", "Unarchived"), T("已归档", "Archived") },
@@ -1960,6 +2012,11 @@ namespace WpfShell
             filters.Children.Add(Hint(" – "));
             filters.Children.Add(until);
             filters.Children.Add(archiveFilter);
+            filters.Children.Add(Btn(T("重置筛选", "Reset filters"), () => {
+                search.Clear();
+                since.SelectedDate = until.SelectedDate = null;
+                archiveFilter.SelectedIndex = 0;
+            }));
             body.Children.Insert(0, filters);
             // Keep the existing one-row list layout and add a themed badge for archived sessions.
             var rowTemplate = new DataTemplate(typeof(SessionConversationInfo));
@@ -1992,6 +2049,65 @@ namespace WpfShell
             }
             System.ComponentModel.ICollectionView leftView = null;
             System.ComponentModel.ICollectionView rightView = null;
+            Button GapButton(ComboBox combo, ListBox list)
+            {
+                var button = Btn(T("查看差异", "Details"), delegate { });
+                button.Visibility = Visibility.Collapsed;
+                button.Click += async delegate {
+                    if (combo.SelectedItem is not SessionEditWorkspace workspace ||
+                        list.ItemsSource is not List<SessionConversationInfo> loaded) return;
+                    button.IsEnabled = false;
+                    try
+                    {
+                        var gaps = await Task.Run(() => service.InspectSessionGaps(workspace, loaded));
+                        if (combo.SelectedItem != workspace || list.ItemsSource != loaded) return;
+                        var lines = new StringBuilder();
+                        lines.AppendLine(T("预期日志目录", "Expected log folder")).AppendLine(Path.Combine(
+                            service.DshHome, "sessions", SessionEditorService.EncodeWorkspacePath(workspace.Path)));
+                        foreach (var gap in gaps)
+                        {
+                            lines.AppendLine().AppendLine(gap.Id);
+                            if (gap.Duplicate) lines.AppendLine(T("索引重复登记", "Duplicate index entry"));
+                            else if (gap.OtherLogs.Length == 0) lines.AppendLine(T("未找到可访问的 v4 日志", "No accessible v4 log found"));
+                            else lines.AppendLine(T("其他目录存在同 ID 日志，请核对归属", "Same ID in another folder. Verify ownership."))
+                                .AppendLine(string.Join("\n", gap.OtherLogs));
+                        }
+                        var dialog = new Window { Owner = Window.GetWindow(list), Title = T("会话数量差异", "Session count details"),
+                            Width = 620, Height = 420, MinWidth = 360, MinHeight = 250, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                        Theme.StyleDialog(dialog);
+                        var panel = new DockPanel { Margin = new Thickness(16) };
+                        var header = Theme.DialogHeader(dialog, Theme.DialogTitle(dialog.Title, "repair"));
+                        DockPanel.SetDock(header, Dock.Top);
+                        panel.Children.Add(header);
+                        panel.Children.Add(new TextBox { IsReadOnly = true, Text = lines.ToString(), TextWrapping = TextWrapping.Wrap,
+                            VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 0) });
+                        dialog.Content = Theme.DialogFrame(panel);
+                        dialog.ShowDialog();
+                    }
+                    catch (Exception ex) { MessageBox.Show(ex.Message); }
+                    finally { button.IsEnabled = true; }
+                };
+                return button;
+            }
+            var leftGaps = GapButton(leftCombo, leftList);
+            var rightGaps = GapButton(rightCombo, rightList);
+            leftTools.Children.Add(leftGaps);
+            rightTools.Children.Add(rightGaps);
+            void UpdateCount(ListBox list)
+            {
+                bool first = list == leftList;
+                var label = first ? leftCount : rightCount;
+                var details = first ? leftGaps : rightGaps;
+                var workspace = (first ? leftCombo : rightCombo).SelectedItem as SessionEditWorkspace;
+                if (workspace == null || list.ItemsSource is not List<SessionConversationInfo> loaded) return;
+                int shown = list.Items.Count, hidden = loaded.Count - shown;
+                int missing = workspace.SessionCount - loaded.Count;
+                label.Text = T($"{shown} 个会话", $"{shown} sessions");
+                if (hidden > 0) label.Text += T($" · 筛选隐藏 {hidden} 条", $" · {hidden} filtered out");
+                if (missing > 0) label.Text += T($" · 索引中另有 {missing} 条未列出", $" · {missing} indexed entries unavailable");
+                if (missing < 0) label.Text += T(" · 索引已变化，请刷新", " · Index changed, refresh");
+                details.Visibility = missing > 0 ? Visibility.Visible : Visibility.Collapsed;
+            }
             bool matches(SessionConversationInfo item) =>
                 item.MatchesArchiveFilter(sessionEditArchiveFilter) &&
                 (!since.SelectedDate.HasValue || item.Modified.Date >= since.SelectedDate.Value.Date) &&
@@ -2006,8 +2122,7 @@ namespace WpfShell
                     if (list.ItemsSource == null) continue;
                     var view = list == leftList ? leftView : rightView;
                     if (view != null) view.Refresh();
-                    (list == leftList ? leftCount : rightCount).Text =
-                        (view == null ? 0 : view.Cast<object>().Count()) + T(" 个会话", " sessions");
+                    UpdateCount(list);
                 }
             }
             search.TextChanged += delegate { filterLists(); };
@@ -2045,6 +2160,7 @@ namespace WpfShell
             {
                 SessionEditWorkspace ws = leftCombo.SelectedItem as SessionEditWorkspace;
                 leftList.ItemsSource = null;
+                leftGaps.Visibility = Visibility.Collapsed;
                 if (ws == null) return;
                 leftCount.Text = T("正在加载…", "Loading…");
                 System.Threading.Tasks.Task.Run(delegate
@@ -2067,7 +2183,7 @@ namespace WpfShell
                                 if (sessionEditSelected.Contains(item.Id)) leftList.SelectedItems.Add(item);
                             guard = false;
                         }
-                        leftCount.Text = (leftView == null ? 0 : leftView.Cast<object>().Count()) + T(" 个会话", " sessions");
+                        UpdateCount(leftList);
                     }));
                 });
             };
@@ -2075,6 +2191,7 @@ namespace WpfShell
             {
                 SessionEditWorkspace ws = rightCombo.SelectedItem as SessionEditWorkspace;
                 rightList.ItemsSource = null;
+                rightGaps.Visibility = Visibility.Collapsed;
                 if (ws == null) return;
                 rightCount.Text = T("正在加载…", "Loading…");
                 System.Threading.Tasks.Task.Run(delegate
@@ -2097,7 +2214,7 @@ namespace WpfShell
                                 if (sessionEditSelected.Contains(item.Id)) rightList.SelectedItems.Add(item);
                             guard = false;
                         }
-                        rightCount.Text = (rightView == null ? 0 : rightView.Cast<object>().Count()) + T(" 个会话", " sessions");
+                        UpdateCount(rightList);
                     }));
                 });
             };
@@ -2175,6 +2292,7 @@ namespace WpfShell
             setBusy = busy => {
                 controls(busy);
                 filters.IsEnabled = panes.IsEnabled = preview.IsEnabled = !busy;
+                compose.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
             };
             filters.Children.Insert(0, mode);
             void ArrangePanes()
@@ -2184,7 +2302,7 @@ namespace WpfShell
                 panes.ColumnDefinitions[0].Width = new GridLength(wide ? 196 : 0);
                 leftCombo.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
                 reader.Margin = new Thickness(0,wide ? 6 : 36,0,0);
-                double height = Math.Clamp((Window.GetWindow(body)?.ActualHeight ?? 720) - 442, 172, 650);
+                double height = Math.Clamp((Window.GetWindow(body)?.ActualHeight ?? 720) - 532, 145, 650);
                 reader.Height = leftList.Height = rightList.Height = workspaceList.Height = height;
             }
             Window parent = null;
@@ -2207,6 +2325,7 @@ namespace WpfShell
                 mode.Content = browseSessions ? T("双栏整理", "Organize") : T("阅读模式", "Read");
                 right.Visibility = copy.Visibility = move.Visibility = browseSessions ? Visibility.Collapsed : Visibility.Visible;
                 reader.Visibility = browseSessions ? Visibility.Visible : Visibility.Collapsed;
+                SyncRecipient();
                 ArrangePanes();
                 if (browseSessions && sessionEditActiveSide != 0)
                 {
@@ -2241,10 +2360,12 @@ namespace WpfShell
                     try
                     {
                         var output = await Task.Run(() => SessionTranscript.ToolPreview(item.LogPath));
-                        new Window { Owner = dialog, Title = T("最近 100 条工具事件", "Last 100 tool events"), Width = 660, Height = 480,
+                        var eventsWindow = new Window { Owner = dialog, Title = T("最近 100 条工具事件", "Last 100 tool events"), Width = 660, Height = 480,
                             WindowStartupLocation = WindowStartupLocation.CenterOwner, Content = new TextBox { IsReadOnly = true,
                             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap, Padding = new Thickness(10),
-                            Text = output.Length == 0 ? T("没有工具事件。", "No tool events.") : output } }.ShowDialog();
+                            Text = output.Length == 0 ? T("没有工具事件。", "No tool events.") : output } };
+                        Theme.StyleDialog(eventsWindow);
+                        eventsWindow.ShowDialog();
                     }
                     catch (Exception error) { MessageBox.Show(error.Message); }
                 });
@@ -2475,6 +2596,83 @@ namespace WpfShell
                 catch (Exception ex) { MessageBox.Show(ex.Message, dialog.Title); return; }
                 refresh();
             };
+            async Task CheckJsonEncoding(string project, bool afterCopy)
+            {
+                var caption = T("检查 JSON 编码", "Check JSON encoding");
+                try
+                {
+                    var files = await Task.Run(() => SessionEditorService.FindJsonBoms(project));
+                    if (files.Count == 0)
+                    {
+                        if (!afterCopy) MessageBox.Show(T("未发现带 UTF-8 BOM 的项目 JSON。检查范围为 16 MiB 以内的 .json 文件，跳过链接、.git 和 node_modules。",
+                            "No UTF-8 BOM found in project .json files up to 16 MiB. Links, .git and node_modules are excluded."), caption);
+                        return;
+                    }
+                    var dialog = new Window { Title = caption, Width = 640, Height = 390, MinWidth = 420, MinHeight = 300,
+                        Owner = Application.Current.MainWindow, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                    Theme.StyleDialog(dialog);
+                    var panel = new DockPanel { Margin = new Thickness(16) };
+                    void DockItem(UIElement item, Dock side) { DockPanel.SetDock(item, side); panel.Children.Add(item); }
+                    DockItem(Theme.DialogHeader(dialog, Theme.DialogTitle(caption, "repair")), Dock.Top);
+                    DockItem(Hint(T($"发现 {files.Count} 个带 UTF-8 BOM 的 JSON 文件，可能导致 DSH 解析失败。请选择要修复的文件。移除 BOM 后仍无法解析的文件仅供查看。",
+                        $"{files.Count} JSON files have a UTF-8 BOM that can prevent parsing. Select one to repair. Files that would still fail to parse are read-only.")), Dock.Top);
+                    var list = new ListBox { Margin = new Thickness(0, 10, 0, 10) };
+                    var repair = Btn(T("备份并移除 BOM", "Back up and remove BOM"), delegate { });
+                    repair.IsEnabled = false;
+                    DockItem(repair, Dock.Bottom);
+                    foreach (var file in files)
+                        list.Items.Add(new ListBoxItem { Tag = file, ToolTip = file.Path,
+                            Content = (file.Hash == null ? T("[仅查看] ", "[Read only] ") : "") + Path.GetRelativePath(project, file.Path) });
+                    list.SelectionChanged += delegate { repair.IsEnabled = (list.SelectedItem as ListBoxItem)?.Tag is JsonBomFile { Hash: not null }; };
+                    repair.Click += delegate {
+                        if (list.SelectedItem is not ListBoxItem { Tag: JsonBomFile file } row || !controller.AllowWrite()) return;
+                        if (MessageBox.Show(dialog, file.Path + "\n\n" + T("备份此文件并只移除开头的 3 个 BOM 字节？",
+                            "Back up this file and remove only the first three BOM bytes?"), caption, MessageBoxButton.YesNo,
+                            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                        try
+                        {
+                            var backup = service.RepairJsonBom(project, file);
+                            list.Items.Remove(row);
+                            MessageBox.Show(dialog, T("已移除 BOM。备份位置", "BOM removed. Backup saved in") + "\n" + backup, caption);
+                            if (list.Items.Count == 0) dialog.Close();
+                        }
+                        catch (Exception ex) { MessageBox.Show(dialog, ex.Message, caption); }
+                    };
+                    panel.Children.Add(list);
+                    dialog.Content = Theme.DialogFrame(panel);
+                    dialog.ShowDialog();
+                }
+                catch (Exception ex) { MessageBox.Show(T("编码检查未完成。", "Encoding check incomplete. ") + ex.Message, caption); }
+            }
+
+            bool ConfirmPartialCopy(SessionEditWorkspace ws, int available, string[] issues)
+            {
+                return Application.Current.Dispatcher.Invoke(() => {
+                    var dialog = new Window { Title = T("部分会话无法复制", "Some sessions cannot be copied"),
+                        Width = 640, Height = 410, MinWidth = 440, MinHeight = 310, Owner = Application.Current.MainWindow,
+                        WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                    Theme.StyleDialog(dialog);
+                    var panel = new DockPanel { Margin = new Thickness(16) };
+                    void DockItem(UIElement item, Dock side) { DockPanel.SetDock(item, side); panel.Children.Add(item); }
+                    DockItem(Theme.DialogHeader(dialog, Theme.DialogTitle(dialog.Title, "repair")), Dock.Top);
+                    DockItem(Hint(T($"可复制 {available} 条，跳过 {issues.Length} 条。源工作区、索引记录和日志均保留。",
+                        $"{available} available, {issues.Length} skipped. Source records and logs will be kept.")), Dock.Top);
+                    var buttons = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right };
+                    var cancel = Btn(T("取消", "Cancel"), () => dialog.DialogResult = false);
+                    cancel.IsCancel = true;
+                    cancel.IsDefault = true;
+                    buttons.Children.Add(cancel);
+                    buttons.Children.Add(Btn(available == 0 ? T("仅复制项目文件", "Copy project files only")
+                        : T("跳过异常会话并复制", "Skip unavailable and copy"), () => dialog.DialogResult = true));
+                    DockItem(buttons, Dock.Bottom);
+                    panel.Children.Add(new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 10, 0, 10),
+                        Text = Path.Combine(service.DshHome, "sessions", SessionEditorService.EncodeWorkspacePath(ws.Path)) +
+                            "\n\n" + string.Join("\n", issues) });
+                    dialog.Content = Theme.DialogFrame(panel);
+                    return dialog.ShowDialog() == true;
+                });
+            }
             Action<SessionEditWorkspace> startDuplicate = delegate(SessionEditWorkspace ws)
             {
                 if (ws == null) return;
@@ -2489,22 +2687,27 @@ namespace WpfShell
                 {
                     SessionEditResult result = null;
                     string error = null;
+                    int skipped = 0;
                     try
                     {
                         result = service.DuplicateWorkspace(ws.Id, title, dir, delegate(int done, int total)
                         {
                             Application.Current.Dispatcher.BeginInvoke(new Action(delegate { status.Text = T("正在复制工作区 ", "Copying workspace ") + done + " / " + total + "…"; }));
-                        });
+                        }, (count, issues) => { skipped = issues.Length; return ConfirmPartialCopy(ws, count, issues); });
                     }
+                    catch (OperationCanceledException) { }
                     catch (Exception ex) { error = ex.Message; }
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                     {
                         setBusy(false);
                         if (error != null) { status.Text = T("复制工作区失败。", "Copy workspace failed."); MessageBox.Show(error, T("复制工作区失败", "Copy workspace failed"), MessageBoxButton.OK, MessageBoxImage.Error); return; }
-                        MessageBox.Show(T("已复制工作区「" + title + "」，会话 " + result.Count + " 个。\n新目录：" + dir, "Copied workspace \"" + title + "\" (" + result.Count + " sessions).\nNew folder: " + dir), T("复制完成", "Copy complete"));
+                        if (result == null) { status.Text = T("已取消复制。", "Copy cancelled."); return; }
+                        MessageBox.Show(T($"已复制工作区「{title}」，会话 {result.Count} 条，跳过 {skipped} 条。\n新目录：{dir}",
+                            $"Copied workspace \"{title}\". {result.Count} sessions copied, {skipped} skipped.\nNew folder: {dir}"), T("复制完成", "Copy complete"));
                         sessionEditWsSourceId = result.NewWorkspaceId;
                         sessionEditWsTargetId = null;
                         refresh();
+                        _ = CheckJsonEncoding(dir, true);
                     }));
                 });
             };
@@ -2586,21 +2789,24 @@ namespace WpfShell
                 status.Text = T("正在复制会话…", "Copying sessions…");
                 System.Threading.Tasks.Task.Run(delegate
                 {
-                    int count = 0;
+                    int count = 0, skipped = 0;
                     string error = null;
                     try
                     {
                         count = service.CopyWorkspace(from.Id, to.Id, delegate(int done, int total)
                         {
                             Application.Current.Dispatcher.BeginInvoke(new Action(delegate { status.Text = T("正在复制 ", "Copying ") + done + " / " + total + "…"; }));
-                        });
+                        }, (available, issues) => { skipped = issues.Length; return ConfirmPartialCopy(from, available, issues); });
                     }
+                    catch (OperationCanceledException) { count = -1; }
                     catch (Exception ex) { error = ex.Message; }
                     Application.Current.Dispatcher.BeginInvoke(new Action(delegate
                     {
                         setBusy(false);
                         if (error != null) { MessageBox.Show(error, T("复制失败", "Copy failed"), MessageBoxButton.OK, MessageBoxImage.Error); status.Text = T("复制会话失败。", "Copy sessions failed."); return; }
-                        MessageBox.Show(T("已复制 " + count + " 个会话到「" + wsName(to) + "」。", "Copied " + count + " sessions to \"" + wsName(to) + "\"."), T("复制完成", "Copy complete"));
+                        if (count < 0) { status.Text = T("已取消复制。", "Copy cancelled."); return; }
+                        MessageBox.Show(T($"已复制 {count} 条会话到「{wsName(to)}」，跳过 {skipped} 条。",
+                            $"Copied {count} sessions to \"{wsName(to)}\", skipped {skipped}."), T("复制完成", "Copy complete"));
                         refresh();
                     }));
                 });
@@ -2746,6 +2952,9 @@ namespace WpfShell
                 var miRename = new MenuItem { Header = T("重命名…", "Rename…"), InputGestureText = "F2" };
                 miRename.Click += delegate { rename(cardWs); };
                 menu.Items.Add(miRename);
+                var jsonCheck = new MenuItem { Header = T("检查 JSON 编码…", "Check JSON encoding…") };
+                jsonCheck.Click += async delegate { await CheckJsonEncoding(cardWs.Path, false); };
+                menu.Items.Add(jsonCheck);
                 var relink = new MenuItem { Header = T("重新关联目录…", "Relink directory…") };
                 relink.Click += async delegate
                 {
@@ -3023,7 +3232,7 @@ namespace WpfShell
         private static System.Net.Http.HttpClient CreateNpmHttpClient()
         {
             var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.5.4"); } catch { }
+            try { client.DefaultRequestHeaders.UserAgent.ParseAdd("dsh-toolbox/1.5.5"); } catch { }
             return client;
         }
 

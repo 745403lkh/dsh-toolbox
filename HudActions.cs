@@ -38,7 +38,6 @@ namespace WpfShell
 
     public partial class HudWindow
     {
-        private readonly ReplyHistory replies = new();
         private readonly List<(string Id, string State)> activity = new();
         private readonly ListBox activityList = new ListBox { Visibility = Visibility.Collapsed, FontSize = 12 };
         private Button moreButton;
@@ -106,7 +105,7 @@ namespace WpfShell
         private void ApplyView()
         {
             timelineContainer.Visibility = scroll.Visibility = compact || monitor ? Visibility.Collapsed : Visibility.Visible;
-            composer.Visibility = hintText.Visibility = scroll.Visibility;
+            composer.Visibility = scroll.Visibility;
             activityList.Visibility = monitor ? Visibility.Visible : Visibility.Collapsed;
             if (!compact) Motion.Enter(monitor ? activityList : scroll, 4);
             UpdateActivity();

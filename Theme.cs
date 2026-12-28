@@ -135,20 +135,50 @@ namespace WpfShell
 
         internal static Border DialogFrame(UIElement content)
         {
-            var edge = new Border { Child = content, BorderThickness = new Thickness(1), SnapsToDevicePixels = true };
-            edge.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+            var edge = new Border { Child = content, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), SnapsToDevicePixels = true };
+            edge.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
             edge.SetResourceReference(Border.BackgroundProperty, "PageBrush");
             return edge;
         }
 
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        internal static void WindowFrame(Window window)
+        {
+            window.SourceInitialized -= RoundWindow;
+            window.SourceInitialized += RoundWindow;
+        }
+
+        private static void RoundWindow(object sender, EventArgs e)
+        {
+            var handle = new System.Windows.Interop.WindowInteropHelper((Window)sender).Handle;
+            int roundSmall = 3;
+            DwmSetWindowAttribute(handle, 33, ref roundSmall, sizeof(int));
+        }
+
+        internal static DockPanel DialogHeader(Window window, UIElement title)
+        {
+            var head = new DockPanel { Background = Brushes.Transparent };
+            var close = FramelessClose(window);
+            DockPanel.SetDock(close, Dock.Right);
+            head.Children.Add(close);
+            head.Children.Add(title);
+            head.MouseLeftButtonDown += (_, e) => {
+                if (e.LeftButton == System.Windows.Input.MouseButtonState.Pressed) window.DragMove();
+            };
+            return head;
+        }
+
         internal static Button FramelessClose(Window window)
         {
+            WindowFrame(window);
             window.WindowStyle = WindowStyle.None;
             WindowChrome.SetWindowChrome(window, new WindowChrome
             {
                 CaptionHeight = 11, ResizeBorderThickness = new Thickness(5),
                 // Keep a narrow DWM frame for the system shadow without a native caption.
-                GlassFrameThickness = new Thickness(1), CornerRadius = new CornerRadius(0),
+                GlassFrameThickness = new Thickness(1), CornerRadius = new CornerRadius(5),
                 UseAeroCaptionButtons = false
             });
             var label = DshExternalTools.L.IsEnglish ? "Close" : "关闭";
@@ -168,6 +198,7 @@ namespace WpfShell
 
         internal static void StyleDialog(Window window)
         {
+            WindowFrame(window);
             window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
             Motion.Dialog(window);
             window.SetResourceReference(Window.BackgroundProperty, "PageBrush");

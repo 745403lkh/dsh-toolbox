@@ -37,21 +37,61 @@ namespace WpfShell
         [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int command);
         [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
 
-        /// <summary>Bring the DSH window to the front without un-maximizing it (used when a toast is clicked).</summary>
+        [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] private static extern bool FlashWindowEx(ref FlashInfo info);
+        [StructLayout(LayoutKind.Sequential)]
+        private struct FlashInfo
+        {
+            public uint Size;
+            public IntPtr Window;
+            public uint Flags, Count, Timeout;
+        }
+
+        private static IntPtr DshWindow()
+        {
+            foreach (string name in new[] { "DeepSeek Harness", "dsh-desktop", "dsh" })
+            {
+                IntPtr handle = IntPtr.Zero;
+                foreach (var process in System.Diagnostics.Process.GetProcessesByName(name))
+                {
+                    using (process)
+                        try { if (handle == IntPtr.Zero) handle = process.MainWindowHandle; }
+                        catch (InvalidOperationException) { }
+                }
+                if (handle != IntPtr.Zero) return handle;
+            }
+            return IntPtr.Zero;
+        }
+
+        public static void FlashDsh()
+        {
+            try
+            {
+                var handle = DshWindow();
+                if (handle == IntPtr.Zero || handle == GetForegroundWindow()) return;
+                var info = new FlashInfo { Size = (uint)Marshal.SizeOf<FlashInfo>(), Window = handle,
+                    Flags = 2 /* FLASHW_TRAY */, Count = 3 };
+                FlashWindowEx(ref info);
+            }
+            catch (Exception e) { NativeNotifications.Log("flash: " + e.Message); }
+        }
+
         public static void FocusDsh()
         {
             try
             {
-                foreach (System.Diagnostics.Process process in System.Diagnostics.Process.GetProcessesByName("DeepSeek Harness"))
+                var handle = DshWindow();
+                if (handle == IntPtr.Zero)
                 {
-                    IntPtr handle = process.MainWindowHandle;
-                    if (handle == IntPtr.Zero) continue;
-                    if (IsIconic(handle)) ShowWindow(handle, 9);
-                    SetForegroundWindow(handle);
-                    break;
+                    string exe = DshExternalTools.ManifestStore.FindDshExecutable();
+                    if (exe != null) System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(exe)
+                        { UseShellExecute = true, WorkingDirectory = System.IO.Path.GetDirectoryName(exe) })?.Dispose();
+                    return;
                 }
+                if (IsIconic(handle)) ShowWindow(handle, 9);
+                if (!SetForegroundWindow(handle)) FlashDsh();
             }
-            catch { }
+            catch (Exception e) { NativeNotifications.Log("focus: " + e.Message); }
         }
     }
 
@@ -149,7 +189,7 @@ namespace WpfShell
                     Width = 100,
                     FontSize = 12,
                     VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = new SolidColorBrush(Color.FromRgb(55, 65, 81)),
+                    Foreground = (Brush)Application.Current.FindResource("InkBrush"),
                     Margin = new Thickness(0, 0, 6, 0)
                 });
                 string partKey = part.Key;
@@ -495,7 +535,8 @@ namespace WpfShell
             PreviewControls p = new PreviewControls();
             p.Shell = new Border
             {
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = new CornerRadius(5),
+                Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = 0.55 },
                 Padding = new Thickness(12, 8, 12, 10),
                 Margin = new Thickness(0, 0, 0, 14),
                 BorderThickness = new Thickness(1),
@@ -568,7 +609,7 @@ namespace WpfShell
             Border send = new Border { Padding = new Thickness(6, 4, 6, 4), Margin = new Thickness(6, 0, 0, 0), BorderThickness = new Thickness(0), Child = p.SendLabel };
             DockPanel.SetDock(send, Dock.Right);
             composer.Children.Add(send);
-            p.Input = new TextBox { Text = "输入一句话发给当前会话…", FontSize = 12, IsReadOnly = true, Padding = new Thickness(8, 5, 8, 5), BorderThickness = new Thickness(1), AcceptsReturn = false };
+            p.Input = new TextBox { Text = "输入 / 以使用命令", FontSize = 12, IsReadOnly = true, Padding = new Thickness(8, 5, 8, 5), BorderThickness = new Thickness(1), AcceptsReturn = false };
             composer.Children.Add(p.Input);
             stack.Children.Add(composer);
 
@@ -606,10 +647,8 @@ namespace WpfShell
             p.TreeToggle.Foreground = buttonBrush;
             p.SendLabel.Foreground = buttonBrush;
             foreach (TextBlock action in p.ActionLabels) action.Foreground = buttonBrush;
-            p.SendLabel.Text = DshExternalTools.L.IsEnglish ? "Send" : "发送";
-            p.Hint.Text = prefs.SteerByDefault
-                ? (DshExternalTools.L.IsEnglish ? "Enter Send · Ctrl+Enter Send · ↑ ↓ History" : "Enter 发送（插话） · Ctrl+Enter 发送 · ↑ ↓ 历史")
-                : (DshExternalTools.L.IsEnglish ? "Enter Queue · Ctrl+Enter Send · ↑ ↓ History" : "Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史");
+            p.SendLabel.Text = "↵";
+            p.Hint.Text = DshExternalTools.L.IsEnglish ? "Permissions   ＋                       Model      Effort     ◔ —" : "会话权限   ＋                              模型      思考强度     ◔ —";
             p.ProgressPanel.Visibility = prefs.ShowProgress ? Visibility.Visible : Visibility.Collapsed;
             p.TreePanel.Visibility = prefs.ShowTaskTree ? Visibility.Visible : Visibility.Collapsed;
 
@@ -724,7 +763,8 @@ namespace WpfShell
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Slider slider = new Slider { Minimum = min, Maximum = max, Value = value, VerticalAlignment = VerticalAlignment.Center };
             if (tick > 0) { slider.IsSnapToTickEnabled = true; slider.TickFrequency = tick; }
-            TextBlock valueText = new TextBlock { Width = 46, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Foreground = new SolidColorBrush(Color.FromRgb(55, 65, 81)), FontSize = 11 };
+            TextBlock valueText = new TextBlock { Width = 46, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center, FontSize = 11 };
+            valueText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             valueText.Text = Math.Round(slider.Value) + suffix;
             slider.ValueChanged += delegate
             {

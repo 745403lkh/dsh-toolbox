@@ -21,9 +21,9 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
-    <Version>1.5.4</Version>
-    <AssemblyVersion>1.5.4.0</AssemblyVersion>
-    <FileVersion>1.5.4.0</FileVersion>
+    <Version>1.5.5</Version>
+    <AssemblyVersion>1.5.5.0</AssemblyVersion>
+    <FileVersion>1.5.5.0</FileVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <NoWarn>CA1416</NoWarn>
     <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
@@ -36,7 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="bridge/package.json;bridge/cordis.patch.yml;bridge/README.md;bridge/icon.png;bridge/lib/index.js;bridge/lib/settings.js"
+    <EmbeddedResource Include="bridge/package.json;bridge/cordis.patch.yml;bridge/README.md;bridge/icon.png;bridge/lib/index.js;bridge/lib/settings.js;bridge/lib/composer.js"
                       LogicalName="Bridge.%(Filename)%(Extension)" />
     <Resource Include="icons\*.png" />
     <Resource Include="app-256.png" />

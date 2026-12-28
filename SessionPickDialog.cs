@@ -24,8 +24,7 @@ namespace WpfShell
             MinHeight = 420;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
-            Resources[typeof(Button)] = FindResource("ActionStyle");
-            SetResourceReference(BackgroundProperty, "PageBrush");
+            Theme.StyleDialog(this);
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
             Grid root = new Grid { Margin = new Thickness(14) };
@@ -33,17 +32,7 @@ namespace WpfShell
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-            TextBlock hint = new TextBlock
-            {
-                Text = "选择工作区和会话（与修复工具使用同一个选择器）",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(72, 101, 129)),
-                Margin = new Thickness(0, 0, 0, 8)
-            };
-            var header = new StackPanel();
-            header.Children.Add(Theme.DialogTitle("切换会话", "hud"));
-            header.Children.Add(hint);
-            root.Children.Add(header);
+            root.Children.Add(Theme.DialogHeader(this, Theme.DialogTitle(Title, "hud")));
 
             picker = new WorkspaceSessionPicker(dshHome);
             Grid.SetRow(picker, 1);
@@ -71,8 +60,7 @@ namespace WpfShell
             Grid.SetRow(buttons, 2);
             root.Children.Add(buttons);
 
-            Content = root;
-            Motion.Dialog(this);
+            Content = Theme.DialogFrame(root);
         }
     }
 }

@@ -27,9 +27,6 @@ namespace WpfShell
         [DllImport("user32.dll")] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hWnd, int index);
         [DllImport("user32.dll")] private static extern int SetWindowLong(IntPtr hWnd, int index, int value);
-        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
-        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int command);
-        [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr hWnd);
 
         private const int GWL_EXSTYLE = -20;
         private const int WS_EX_TRANSPARENT = 0x20;
@@ -41,7 +38,7 @@ namespace WpfShell
         private readonly StackPanel conversationPanel;
         private readonly ScrollViewer scroll;
         private readonly TextBox inputBox;
-        private readonly DockPanel composer;
+        private readonly SessionComposer composer;
         private readonly TextBlock sessionLabel;
         private List<HudSessionItem> sessionItems = new List<HudSessionItem>();
         private readonly List<Entry> entries = new List<Entry>();
@@ -72,7 +69,6 @@ namespace WpfShell
         private StackPanel taskTreeBody;
         private Button taskTreeToggleButton;
         private TextBlock titleText;
-        private TextBlock hintText;
         private Border shellBorder;
         private readonly List<Button> hudButtons = new List<Button>();
         private bool manualSession;
@@ -279,61 +275,39 @@ namespace WpfShell
             Grid.SetRow(scroll, 4);
             grid.Children.Add(scroll);
 
-            composer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
-            var steerButton = SmallButton(HudLabel("发送", "Send"), () =>
-            {
-                inputBox.Focus();
-                SendCurrent(steer: true);
-            });
-            steerButton.ToolTip = HudLabel("发送到正在执行的任务（插话，Ctrl+Enter）", "Send to the running task (steer, Ctrl+Enter)");
-            steerButton.Margin = new Thickness(6, 0, 0, 0);
-            steerButton.MinWidth = 46;
-            steerButton.IsEnabled = false;
-            hudButtons.Add(steerButton);
-            DockPanel.SetDock(steerButton, Dock.Right);
-            composer.Children.Add(steerButton);
-
-            inputBox = new TextBox
-            {
-                VerticalContentAlignment = VerticalAlignment.Center,
-                Background = new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)),
-                Foreground = Brushes.White,
-                CaretBrush = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
-                BorderThickness = new Thickness(1),
-                Padding = new Thickness(8, 5, 8, 5),
-                FontSize = fontSize,
-                AcceptsReturn = false
-            };
-            inputBox.KeyDown += InputKeyDown;
-            inputBox.TextChanged += delegate { steerButton.IsEnabled = !string.IsNullOrWhiteSpace(inputBox.Text); };
-            composer.Children.Add(inputBox);
+            composer = new SessionComposer { SteerByDefault = steerByDefault };
+            inputBox = composer.Input;
+            composer.Submitted += (id, text) => AddEntry(HudLabel("你", "You"), text, true);
             Grid.SetRow(composer, 5);
             grid.Children.Add(composer);
-
-            hintText = new TextBlock
-            {
-                Text = steerByDefault
-                    ? HudLabel("Enter 发送（插话） · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Send · Ctrl+Enter Send · ↑ ↓ History")
-                    : HudLabel("Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Send · ↑ ↓ History"),
-                Foreground = new SolidColorBrush(Color.FromRgb(148, 163, 184)),
-                FontSize = 10,
-                Margin = new Thickness(0, 4, 0, 0)
-            };
-            Grid.SetRow(hintText, 6);
-            grid.Children.Add(hintText);
             AttachMonitor(grid, timelineArea);
 
             shellBorder = new Border
             {
-                CornerRadius = new CornerRadius(12),
+                CornerRadius = new CornerRadius(5),
+                Margin = new Thickness(8),
                 Padding = new Thickness(12, 8, 12, 10),
                 Background = shellBrush,
                 BorderBrush = new SolidColorBrush(Color.FromArgb(70, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
                 Child = grid
             };
-            Content = shellBorder;
+            var shadow = new Border {
+                CornerRadius = shellBorder.CornerRadius, Margin = shellBorder.Margin,
+                BorderBrush = shellBrush, BorderThickness = new Thickness(4),
+                IsHitTestVisible = false,
+                Effect = new System.Windows.Media.Effects.DropShadowEffect {
+                    BlurRadius = 10, ShadowDepth = 2, Direction = 270, Opacity = 0.55, Color = Colors.Black
+                }
+            };
+            Content = new Grid { Children = { shadow, shellBorder } };
+            StateChanged += delegate {
+                bool full = WindowState == WindowState.Maximized;
+                shadow.Visibility = full ? Visibility.Collapsed : Visibility.Visible;
+                shellBorder.Margin = new Thickness(full ? 0 : 8);
+                shellBorder.CornerRadius = new CornerRadius(full ? 0 : 5);
+            };
+            AttachApprovals(grid);
             ApplyOpacity();
 
             HudPrefs.Saved += OnPrefsSaved;
@@ -436,7 +410,7 @@ namespace WpfShell
             Color on = HudColors.ReadableOn(backgroundColor);
             Brush onBrush = new SolidColorBrush(on);
             if (titleText != null) titleText.Foreground = PartBrush("title", onBrush);
-            if (hintText != null) hintText.Foreground = PartBrush("hint", new SolidColorBrush(HudColors.Mix(on, backgroundColor, 65)));
+            composer.SetValue(TextElement.ForegroundProperty, PartBrush("hint", onBrush));
             if (sessionLabel != null) sessionLabel.Foreground = PartBrush("session", new SolidColorBrush(HudColors.Mix(on, backgroundColor, 85)));
             Brush buttonBrush = PartBrush("button", onBrush);
             foreach (Button button in hudButtons) button.Foreground = buttonBrush;
@@ -490,7 +464,7 @@ namespace WpfShell
             menu.Items.Add("退出悬浮窗", null, delegate { tray.Visible = false; Close(); });
             tray.ContextMenuStrip = menu;
             tray.DoubleClick += delegate { ToggleShow(); };
-            tray.BalloonTipClicked += delegate { FocusDsh(); };
+            tray.BalloonTipClicked += delegate { HudLauncher.FocusDsh(); };
         }
 
         private static System.Drawing.Icon LoadTrayIcon()
@@ -627,9 +601,9 @@ namespace WpfShell
             try
             {
                 if (clickThrough)
-                    NativeNotifications.Show("点击穿透：开", "鼠标可以穿过悬浮窗；用「显示 / 隐藏」快捷键可恢复操作。");
+                    NativeNotifications.Show("点击穿透：开", "鼠标可以穿过悬浮窗；用「显示 / 隐藏」快捷键可恢复操作。", false);
                 else
-                    NativeNotifications.Show("点击穿透：关", "现在可以操作悬浮窗。");
+                    NativeNotifications.Show("点击穿透：关", "现在可以操作悬浮窗。", false);
             }
             catch { }
             if (IsVisible == false && clickThrough) Show();
@@ -650,43 +624,6 @@ namespace WpfShell
             SetWindowLong(hwnd, GWL_EXSTYLE, style);
         }
 
-        private void InputKeyDown(object sender, KeyEventArgs e)
-        {
-            if ((e.Key == Key.Up || e.Key == Key.Down) && Keyboard.Modifiers == ModifierKeys.None && currentSessionId != null)
-            {
-                inputBox.Text = replies.Browse(currentSessionId, inputBox.Text, e.Key == Key.Up);
-                inputBox.CaretIndex = inputBox.Text.Length;
-                e.Handled = true;
-                return;
-            }
-            if (e.Key == Key.Enter)
-            {
-                e.Handled = true;
-                SendCurrent(steer: steerByDefault || Keyboard.Modifiers == ModifierKeys.Control);
-            }
-        }
-
-        private async void SendCurrent(bool steer)
-        {
-            string text = (inputBox.Text ?? "").Trim();
-            if (text.Length == 0) return;
-            if (string.IsNullOrEmpty(currentSessionId))
-            {
-                statusText.Text = "没有可用会话（先在 DSH 里打开一个会话）";
-                return;
-            }
-            inputBox.Text = "";
-            AddEntry(steer ? HudLabel("你 · 发送", "You · Send") : HudLabel("你", "You"), text, true);
-            string recipient = currentSessionId;
-            string error = await bridge.SendAsync(recipient, text, steer);
-            if (error != null)
-            {
-                statusText.Text = HudLabel("发送失败：", "Send failed: ") + error;
-                if (recipient == currentSessionId && inputBox.Text.Length == 0) inputBox.Text = text;
-            }
-            else replies.Record(recipient, text);
-        }
-
         private void OnBridgeEventThread(BridgeEvent ev)
         {
             Dispatcher.BeginInvoke(new Action(delegate { OnBridgeEvent(ev); }));
@@ -696,7 +633,7 @@ namespace WpfShell
         private bool FollowSession(BridgeEvent ev)
         {
             if (string.IsNullOrEmpty(currentSessionId)) { currentSessionId = ev.SessionId; UpdateSessionLabel(); RequestTimelineForCurrent(); }
-            if ((!manualSession || followDsh) && inputBox.Text.Length == 0 && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
+            if ((!manualSession || followDsh) && !composer.HasDraft && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
             {
                 currentSessionId = ev.SessionId;
                 entries.Clear();
@@ -771,7 +708,7 @@ namespace WpfShell
                 else if (ev.Type == "approval")
                 {
                     NativeNotifications.Log("hud: approval event " + ev.ApprovalId + " tool=" + ev.ToolName + " notifyEnabled=" + notifyEnabled);
-                    statusText.Text = "需要授权：" + (string.IsNullOrEmpty(ev.ToolName) ? "操作" : ev.ToolName) + "（见系统通知）";
+                    statusText.Text = HudLabel("等待授权", "Approval pending");
                 }
                 else if (ev.Type == "approval-ended")
                 {
@@ -1170,9 +1107,7 @@ namespace WpfShell
                         }
                     }
                     items.Sort(delegate (HudSessionItem a, HudSessionItem b) { return b.Modified.CompareTo(a.Modified); });
-                    if (items.Count > 20) items = items.GetRange(0, 20);
-                    // Only these 20 rows are shown; reading all 300+ titles blocked the UI on open.
-                    foreach (HudSessionItem item in items) item.Title = SessionRepairService.ReadTitle(item.LogPath);
+                    if (items.Count > 0) items[0].Title = SessionRepairService.ReadTitle(items[0].LogPath);
                 }
                 catch { }
                 try
@@ -1183,7 +1118,7 @@ namespace WpfShell
                         {
                             sessionItems = items;
                             if (currentSessionId == null && items.Count > 0) currentSessionId = items[0].Id;
-                            HudSessionItem selected = items.Count > 0 ? items[0] : null;
+                            HudSessionItem selected = null;
                             foreach (HudSessionItem item in items)
                             {
                                 if (item.Id == currentSessionId) { selected = item; break; }
@@ -1199,18 +1134,30 @@ namespace WpfShell
             });
         }
 
-        private void UpdateSessionLabel()
+        private void UpdateSessionLabel(string knownTitle = null)
         {
-            string title = null;
+            composer.SelectSession(currentSessionId);
+            string title = knownTitle;
             foreach (HudSessionItem item in sessionItems)
             {
-                if (item.Id == currentSessionId) { title = item.Title; break; }
+                if (item.Id != currentSessionId) continue;
+                title ??= item.Title;
+                if (title == null) LoadSessionTitle(item);
+                else item.Title = title;
+                break;
             }
             if (string.IsNullOrEmpty(title)) title = "未命名会话";
             string shortId = currentSessionId ?? "";
             if (shortId.StartsWith("session-", StringComparison.Ordinal)) shortId = shortId.Substring(8);
             if (shortId.Length > 8) shortId = shortId.Substring(0, 8);
             sessionLabel.Text = "当前会话：" + title + "  ·  " + shortId;
+        }
+
+        private async void LoadSessionTitle(HudSessionItem item)
+        {
+            var title = await System.Threading.Tasks.Task.Run(() => SessionRepairService.ReadTitle(item.LogPath));
+            if (item.Id == currentSessionId && title != null && item.Title == null && sessionItems.Contains(item))
+                UpdateSessionLabel(title);
         }
 
         /// <summary>The 设置 button: bring up the main window's HUD settings page (or start it with --hud-settings).</summary>
@@ -1241,7 +1188,7 @@ namespace WpfShell
                 if (result != true || dialog.Selected == null) return;
                 manualSession = true;
                 currentSessionId = dialog.Selected.Id;
-                UpdateSessionLabel();
+                UpdateSessionLabel(dialog.Selected.Title);
                 ShowSession(dialog.Selected.LogPath);
                 RequestTimelineForCurrent();
             }
@@ -1306,10 +1253,7 @@ namespace WpfShell
                 collapseTools = prefs.CollapseTools;
                 if (collapseToolsItem != null) collapseToolsItem.IsChecked = collapseTools;
                 if (followDsh) manualSession = false;
-                if (hintText != null)
-                    hintText.Text = steerByDefault
-                        ? HudLabel("Enter 发送（插话） · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Send · Ctrl+Enter Send · ↑ ↓ History")
-                        : HudLabel("Enter 排队 · Ctrl+Enter 发送 · ↑ ↓ 历史", "Enter Queue · Ctrl+Enter Send · ↑ ↓ History");
+                composer.SteerByDefault = steerByDefault;
                 partColors = prefs.PartColors ?? new Dictionary<string, string>();
                 bool notifyChanged = notifyEnabled != prefs.Notify;
                 notifyEnabled = prefs.Notify;
@@ -1324,24 +1268,6 @@ namespace WpfShell
                     try { var sync = bridge.SetNotificationsAsync(notifyEnabled); } catch { }
                 }
             }));
-        }
-
-        private static void FocusDsh()
-        {
-            try
-            {
-                foreach (System.Diagnostics.Process process in System.Diagnostics.Process.GetProcessesByName("DeepSeek Harness"))
-                {
-                    IntPtr handle = process.MainWindowHandle;
-                    if (handle == IntPtr.Zero) continue;
-                    // Only restore a minimized window. Calling ShowWindow(SW_SHOW) on a
-                    // full-screen / maximized window made DSH fall back to windowed mode.
-                    if (IsIconic(handle)) ShowWindow(handle, 9);
-                    SetForegroundWindow(handle);
-                    break;
-                }
-            }
-            catch { }
         }
 
         private void TryRestoreSettings()
@@ -1428,7 +1354,7 @@ namespace WpfShell
 
         private Edge HitEdge(Point p)
         {
-            const double b = 8;
+            const double b = 12;
             bool left = p.X <= b;
             bool right = p.X >= ActualWidth - b;
             bool top = p.Y <= b;

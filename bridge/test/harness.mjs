@@ -217,6 +217,82 @@ const beforeLarge = prompts.length;
 const large = await post('/send', { sessionId: 'session-test', text: '你'.repeat(350000) }).catch(() => null);
 check('oversize body returns 413 without sending', large?.status === 413 && prompts.length === beforeLarge);
 
+// Composer reads must not resume a session. Command and upload calls must use its exact agent.
+const agent = { session: { id: 'session-test' } };
+let resumed = 0, changed, ran, uploaded;
+const views = { permissions: { currentValue: 'workspace-write', options: [] },
+  contextPressure: { projectedTokens: 15, pressureTokens: 10, contextWindow: 100 },
+  modelSelection: { next: { provider: 'provider', model: 'pro', reasoningEffort: 'high' } } };
+const services = {
+  sessions: { get: id => id === 'session-test' ? agent.session : undefined },
+  sessionProjections: { snapshot: session => ({ values: session === agent.session ? views : {} }),
+    restore: () => ({ snapshot: { values: views } }) },
+  commands: { list: () => [{ name: 'compact' }, { name: 'permission' }],
+    execute: async (a, line) => { ran = [a, line]; return { result: { kind: 'success', text: 'done' } }; } },
+  sessionSkillCatalog: { list: async () => ({ skills: [{ name: 'review' }] }) },
+  fileUploads: { upload: async (a, file) => { uploaded = [a, file]; return { receiptId: 'receipt' }; } }
+};
+ctx.get = key => services[key];
+Object.assign(ctx.sessionController, {
+  resolveAgent: async () => { resumed++; return { agent }; },
+  inspect: async id => ({ meta: { id }, events: [], inheritedEventCount: 0 }),
+  modelCatalog: async () => ({ groups: [{ id: 'provider', models: [{ id: 'pro', reasoning: { efforts: [{ id: 'high' }] } }] }] }),
+  selectModel: async request => ({ selected: changed = request })
+});
+const compose = (action, overrides = {}) => post('/composer', { action, sessionId: 'session-test', ...overrides }).then(j);
+ctx.sessionController.list = async () => ({ items: [
+  { sessionId: 'assigned' }, { sessionId: 'child', origin: 'subagent' },
+  { sessionId: 'old', cwd: 'C:/gone', projections: { values: { title: 'Historical', private: 'must-not-leak' } } },
+  { sessionId: 'other-backend' }
+] });
+const ungrouped = () => post('/composer', { action: 'ungrouped' }).then(j);
+check('unavailable membership never marks every session ungrouped', !(await ungrouped()).ok);
+services.workspaceRegistry = { list: () => [{ sessionIds: ['assigned'] }] };
+const discovered = await ungrouped();
+check('desktop ungrouped includes historical sessions without local logs or agent activation',
+  discovered.sessions.length === 2 && discovered.sessions[0].title === 'Historical' &&
+  discovered.sessions[1].id === 'other-backend' && !JSON.stringify(discovered).includes('must-not-leak') && !resumed);
+const live = await compose('state');
+const cold = await compose('state', { sessionId: 'cold' });
+check('composer reads live and cold state without activating agents', live.current.model === 'pro' && live.used === 15 &&
+  live.capacity === 100 && cold.permissions.currentValue === 'workspace-write' && !resumed);
+check('composer selects model and effort', (await compose('model', live.current)).ok && changed.sessionId === 'session-test' && changed.reasoningEffort === 'high');
+check('unsupported effort rejected', !(await compose('model', { ...live.current, reasoningEffort: 'unknown' })).ok);
+const legacyCatalog = ctx.sessionController.modelCatalog;
+delete ctx.sessionController.modelCatalog;
+delete ctx.sessionController.inspect;
+let released = 0;
+const desktopViews = { ...views, permissions: { currentValue: 'auto-review' } };
+services.sessionProjections = { getProjections: () => ({ values: desktopViews }) };
+services.sessionQuery = { observeSession: async id => ({
+  header: { id }, projections: { values: desktopViews }, [Symbol.dispose]() { released++; }
+}) };
+services.permissionPresets = { catalog: () => ({ options: [{ value: 'auto-review' }, { value: 'read-only' }] }) };
+services.modelController = { catalog: legacyCatalog };
+const desktop = await compose('state');
+const historical = await compose('state', { sessionId: 'cold' });
+check('desktop merges permissions and catalog for live sessions', desktop.permissions.options.length === 2 &&
+  desktop.permissions.currentValue === 'auto-review' && desktop.groups[0].models[0].id === desktop.current.model);
+check('desktop releases cold observation without resuming', released === 1 && !resumed &&
+  historical.permissions.options.length === 2 && historical.current.reasoningEffort === 'high' && historical.used === 15);
+check('desktop model writes validate against the split catalog', (await compose('model', desktop.current)).ok &&
+  !(await compose('model', { ...desktop.current, model: 'missing' })).ok);
+check('desktop permission selection uses the confirmed command', (await compose('submit', {
+  text: '/permission read-only', confirmPermission: true })).ok && ran[1] === '/permission read-only');
+ran = undefined;
+check('slash menu includes skills', (await compose('commands')).commands.some(c => c.name === 'review'));
+check('unknown command and unconfirmed permission never sent', !(await compose('submit', { text: '/missing' })).ok &&
+  !(await compose('submit', { text: '/permission danger-full-access' })).ok && !ran && prompts.length === beforeLarge);
+check('command executes on exact agent', (await compose('submit', { text: '/compact' })).result === 'done' && ran[0] === agent && prompts.length === beforeLarge);
+check('skill invocation goes to model', (await compose('submit', { text: '/review' })).ok && prompts.at(-1).request.content[0].text === '/review');
+const files = [{ name: 'demo.txt', data: 'YWJj' }, { name: 'image.png', mediaType: 'image/png', data: 'YWJj' }];
+check('reject wrong session before upload', !(await compose('submit', { files, sessionId: 'other' })).ok && !uploaded);
+check('reject invalid attachment', !(await compose('submit', { files: [{ name: '../test', data: 'YWJj' }] })).ok && !uploaded);
+const delivered = await compose('submit', { files, mode: 'steer' });
+const sentParts = prompts.at(-1).request.content;
+check('native image and staged file receipt sent together', delivered.ok && uploaded[0] === agent && sentParts[0].receiptId === 'receipt' &&
+  sentParts[1].type === 'image' && prompts.at(-1).request.mode === 'steer');
+
 const onDispose = requestApproval(approvalRequest, async () => 'delegated');
 for (const fn of listeners['dispose'] || []) fn();
 check('dispose returns pending approval to host', await onDispose === 'delegated');

@@ -16,6 +16,22 @@ namespace WpfShell
         private static bool started;
         private static readonly System.Collections.Generic.Dictionary<string, BridgeEvent> pending = new();
         private static bool reviewing;
+        internal static event Action ApprovalsChanged;
+        internal static BridgeEvent NextApproval()
+        {
+            BridgeEvent next = null;
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            foreach (var item in pending.Values)
+                if (item.ApprovalReady && item.ExpiresAt > now && (next == null || item.ExpiresAt < next.ExpiresAt)) next = item;
+            return next;
+        }
+
+        private static void RemoveApproval(string id)
+        {
+            if (!pending.Remove(id)) return;
+            NativeNotifications.DismissApproval(id);
+            ApprovalsChanged?.Invoke();
+        }
 
         public static BridgeClient Client
         {
@@ -43,13 +59,27 @@ namespace WpfShell
             try
             {
                 if (Client.Connected) { var sync = Client.SetNotificationsAsync(HudPrefs.Load().Notify); }
+                else RunOnUi(ClearApprovals);
             }
             catch { }
         }
 
         private static void OnPrefsSaved()
         {
-            try { var sync = Client.SetNotificationsAsync(HudPrefs.Load().Notify); } catch { }
+            try
+            {
+                bool enabled = HudPrefs.Load().Notify;
+                if (!enabled) RunOnUi(ClearApprovals);
+                var sync = Client.SetNotificationsAsync(enabled);
+            }
+            catch { }
+        }
+
+        private static void ClearApprovals()
+        {
+            foreach (string id in pending.Keys) NativeNotifications.DismissApproval(id);
+            pending.Clear();
+            ApprovalsChanged?.Invoke();
         }
 
         private static void OnEventThread(BridgeEvent ev)
@@ -90,9 +120,10 @@ namespace WpfShell
                 else if (ev.Type == "approval")
                 {
                     if (!prefs.Notify) return;
-                    if (string.IsNullOrWhiteSpace(ev.SessionId) || string.IsNullOrWhiteSpace(ev.Command) ||
+                    if (string.IsNullOrWhiteSpace(ev.SessionId) || string.IsNullOrWhiteSpace(ev.Command) || string.IsNullOrWhiteSpace(ev.ToolName) ||
                         string.IsNullOrEmpty(ev.ApprovalId) || ev.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;
-                    pending[ev.ApprovalId] = ev;
+                    if (!pending.TryAdd(ev.ApprovalId, ev)) return;
+                    ExpireApproval(ev);
                     string sessionId = ev.SessionId;
                     BridgeEvent captured = ev;
                     NativeNotifications.Log("app: approval toast " + ev.ApprovalId + " tool=" + ev.ToolName + " session=" + (sessionId ?? ""));
@@ -101,18 +132,30 @@ namespace WpfShell
                         string name = ResolveSessionName(sessionId);
                         RunOnUi(delegate
                         {
-                            if (!pending.ContainsKey(captured.ApprovalId)) return;
+                            if (!pending.TryGetValue(captured.ApprovalId, out var current) || current != captured ||
+                                captured.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;
+                            captured.ApprovalSource = name;
+                            captured.ApprovalReady = true;
+                            ApprovalsChanged?.Invoke();
                             NativeNotifications.ShowApproval(captured.ApprovalId, captured.ToolName, captured.Reason, captured.ExpiresAt, name);
                         });
                     });
                 }
                 else if (ev.Type == "approval-ended")
                 {
-                    NativeNotifications.DismissApproval(ev.ApprovalId);
-                    pending.Remove(ev.ApprovalId);
+                    RemoveApproval(ev.ApprovalId);
                 }
             }
             catch (Exception error) { NativeNotifications.Log("app: HandleEvent error " + error.Message); }
+        }
+
+        private static async void ExpireApproval(BridgeEvent request)
+        {
+            long remaining;
+            while ((remaining = request.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) > 0)
+                await Task.Delay((int)Math.Min(remaining, 60000));
+            if (pending.TryGetValue(request.ApprovalId, out var current) && current == request)
+                RemoveApproval(request.ApprovalId);
         }
 
         private static void RunOnUi(Action action)
@@ -204,14 +247,26 @@ namespace WpfShell
                 }
                 finally { reviewing = false; }
             }
-            if (!pending.Remove(id) || request.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;
+            SubmitApproval(request, outcome);
+        }
+
+        internal static void AnswerFromHud(BridgeEvent request, bool allow)
+        {
+            if (request == null || (allow && request.ApprovalSource == null)) return;
+            SubmitApproval(request, allow ? "allowed-once" : "rejected");
+        }
+
+        private static async void SubmitApproval(BridgeEvent request, string outcome)
+        {
+            string id = request.ApprovalId;
+            if (!pending.TryGetValue(id, out var current) || current != request || !Client.Connected ||
+                request.ExpiresAt <= DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) return;
+            RemoveApproval(id);
             try
             {
-                var task = Client.RespondApprovalAsync(id, outcome);
-                task.ContinueWith(t =>
-                {
-                    try { NativeNotifications.Log("app: approval response -> " + (t.IsFaulted ? "fault" : (t.Result ?? "ok"))); } catch { }
-                });
+                string error = await Client.RespondApprovalAsync(id, outcome);
+                NativeNotifications.Log("app: approval response -> " + (error ?? "ok"));
+                if (error != null) NativeNotifications.Show("授权未送达", "请回到 DSH 检查操作状态。");
             }
             catch (Exception error) { NativeNotifications.Log("app: approval response error " + error.Message); }
         }

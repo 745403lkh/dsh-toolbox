@@ -5,6 +5,7 @@ using System.IO;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -29,6 +30,8 @@ namespace WpfShell
         public string SessionId;
         public string Text;
         public string ApprovalId;
+        internal string ApprovalSource { get; set; }
+        internal bool ApprovalReady { get; set; }
         public string ToolName;
         public string Reason;
         public string Command;
@@ -49,7 +52,7 @@ namespace WpfShell
     /// </summary>
     public class BridgeClient : IDisposable
     {
-        public const string ExpectedVersion = "1.5.4";
+        public const string ExpectedVersion = "1.5.5";
 
         private readonly HttpClient http = BridgeEndpoint.CreateClient(TimeSpan.FromSeconds(8));
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
@@ -305,6 +308,26 @@ namespace WpfShell
             }
             catch { }
             return null;
+        }
+
+        private static readonly HttpClient composerHttp = BridgeEndpoint.CreateClient(TimeSpan.FromMinutes(2));
+
+        internal async Task<JsonNode> ComposeAsync(object payload)
+        {
+            var peer = endpoint;
+            if (peer == null || !Connected) throw new InvalidOperationException(StatusNote);
+            using var request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/composer");
+            request.Headers.Add("x-toolbox-token", peer.Token);
+            request.Content = new ByteArrayContent(JsonSerializer.SerializeToUtf8Bytes(payload));
+            request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            using var response = await composerHttp.SendAsync(request, cts.Token);
+            if ((int)response.StatusCode == 404)
+                throw new NotSupportedException(DshExternalTools.L.IsEnglish
+                    ? "Reinstall the bundled bridge and restart DSH." : "请从工具箱离线重装内置桥接插件并重启 DSH。");
+            var result = JsonNode.Parse(await response.Content.ReadAsStringAsync());
+            if (!response.IsSuccessStatusCode || result?["ok"]?.GetValue<bool>() != true)
+                throw new InvalidOperationException(result?["error"]?.ToString() ?? response.ReasonPhrase);
+            return result;
         }
 
         public async Task<JsonElement> SettingsAsync(object payload)

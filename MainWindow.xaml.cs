@@ -20,6 +20,7 @@ namespace WpfShell
         public MainWindow()
         {
             InitializeComponent();
+            Theme.WindowFrame(this);
             StateChanged += delegate { UpdateFrame(); };
             DisplayOptions.Restore(this);
             UpdateFrame();

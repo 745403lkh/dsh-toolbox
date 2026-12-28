@@ -23,10 +23,11 @@ import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { settingsRequest } from './settings.js';
+import { composerRequest } from './composer.js';
 
 export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
-export const VERSION = '1.5.4';
+export const VERSION = '1.5.5';
 
 const MAX_EVENTS = 400;
 
@@ -44,13 +45,13 @@ const CLIENT_FRESH_MS = 15000;
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
-async function readJson(req, res) {
+async function readJson(req, res, limit = MAX_BODY_BYTES) {
   const chunks = [];
   let bytes = 0;
   // Leave the socket open on overflow so the client receives the HTTP error.
   for await (const chunk of req.iterator({ destroyOnReturn: false })) {
     bytes += chunk.length;
-    if (bytes > MAX_BODY_BYTES) {
+    if (bytes > limit) {
       req.resume();
       sendJson(res, 413, { ok: false, error: 'body-too-large' });
       return null;
@@ -204,6 +205,7 @@ export function apply(ctx, config = {}) {
       // Skip replayed/seeded history: only events from the last 30 seconds.
       if (typeof event.time === 'number' && Math.abs(Date.now() - event.time) > 30000) return;
       const data = event.data && typeof event.data === 'object' ? event.data : {};
+      if (['model/selection', 'permission/preset', 'approval/policy', 'sandbox/mode'].includes(event.type)) push({ type: 'composer-changed', sessionId });
       if (event.type === 'tool/call') {
         const callId = typeof data.callId === 'string' ? data.callId : '';
         const name = typeof data.name === 'string' ? data.name : 'tool';
@@ -312,6 +314,19 @@ export function apply(ctx, config = {}) {
       }
       if (req.headers['x-toolbox-token'] !== token) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
+      }
+
+      if (url.pathname === '/composer' && req.method === 'POST') {
+        const body = await readJson(req, res, 18 * MAX_BODY_BYTES);
+        if (!body) return;
+        const abort = new AbortController();
+        res.once('close', () => { if (!res.writableEnded) abort.abort(); });
+        try {
+          const reply = await composerRequest(ctx, body, push, abort.signal);
+          return sendJson(res, 200, { ok: true, ...reply });
+        } catch (error) {
+          return sendJson(res, 400, { ok: false, error: String(error?.message || error).slice(0, 512) });
+        }
       }
 
       if (url.pathname === '/settings' && req.method === 'POST') {

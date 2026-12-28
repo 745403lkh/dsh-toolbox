@@ -1,10 +1,10 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.4 发布说明](docs/RELEASE-1.5.4.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.5 发布说明](docs/RELEASE-1.5.5.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
-> **1.5.4** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
+> **1.5.5** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
 
 ## 快速开始
 
@@ -14,6 +14,8 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 4. 在 **备份恢复** 中选择备份范围、估算大小并创建备份。恢复备份或修复会话前请退出 DSH。
 
 > 程序未签名。运行前请确认下载来源，并核对发布页提供的 SHA-256。诊断在本机进行。
+
+在「切换会话 → 未分组」中查找未归入现有工作区的普通会话。也可以在「会话编辑 → 检查未分组」按标题、路径或 ID 搜索。原目录缺失或归属不明确的记录仅供查看。退出 DSH 后勾选需要恢复的项目，标有「重建工作区」的会话会按原目录重新建组。工具箱先备份索引，保留日志和归档状态。
 
 ## 界面预览
 
@@ -56,9 +58,11 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 悬浮窗可以在使用其他应用时显示 DSH 会话进度。
 
 - 实时显示当前会话的 assistant 文本流、思考过程、工具调用（名称 + 参数）和结果；「我发送的内容 / 思考 / 工具调用 / AI 输出」可分别配色，并可在 HUD 设置里开关隔行区分和折叠工具参数与结果
-- 顶部「切换会话」按钮复用会话选择器；底部输入框按 Enter 排队发送，点击「发送」或按 Ctrl+Enter 向当前会话正在执行的任务插话发送。发送失败不会自动改为排队。
+- 悬浮窗和「会话编辑」共用输入框。单选会话后可输入 `/` 搜索命令和技能，用「＋」、粘贴或拖放添加图片和文件（最多 8 个，共 12 MiB），也可切换权限、模型和思考强度，点击上下文百分比查看用量。模型选择会按 DSH 的行为同步保存为默认值。
+- Enter 或 ↵ 按默认方式发送，Shift+Enter 换行，Ctrl+Enter 插话。草稿和附件在当前面板内按会话保留。若已安装旧版桥接，请从顶部桥接菜单选择「用内置版本修复」并重启 DSH。
 - 等待授权时弹 Windows 系统通知（Toast），带「查看并确认 / 拒绝」按钮。允许前需核对工作区、会话和完整命令，缺少命令时由 DSH 处理。此功能需要当前源码配套的桥接插件；约 12 秒没人处理会自动交回 DSH 的桌面弹窗
-- 任务完成时弹 Windows 系统通知（WinRT Toast，带工具箱图标），点击回到 DSH
+- 悬浮窗内可核对工作区、会话和完整命令，然后直接选择「仅允许本次」或「拒绝」。无法核实工作区时请回到 DSH 确认
+- 任务完成和授权通知使用不同的 Windows 提示音，DSH 在后台时任务栏图标闪烁三次。点击通知正文或授权通知的「打开 DSH」可回到 DSH 窗口
 - **DSH 里任意对话**的授权请求与完成都会提醒，不限于悬浮窗当前显示的会话
 - 桥接连接是应用级的：只要工具箱进程还在（窗口或托盘后台），关掉悬浮窗也照常弹通知、处理授权；通知开关在左侧「设置」里
 - 悬浮窗可拖边调大小/全屏；快捷键在总览「悬浮窗 HUD」页里调整（默认 `Ctrl+Alt+H` 显示/隐藏）
@@ -74,7 +78,7 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.5.4.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
+脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.5.5.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
 
 ## 为什么需要它
 
@@ -316,7 +320,7 @@ dsh-toolbox/
 
 - GitHub：https://github.com/745403lkh/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 发布说明：[docs/RELEASE-1.5.4.md](docs/RELEASE-1.5.4.md)
+- 发布说明：[docs/RELEASE-1.5.5.md](docs/RELEASE-1.5.5.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)
 
 ## 许可

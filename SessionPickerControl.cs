@@ -87,8 +87,6 @@ namespace WpfShell
             sessions = new ListBox
             {
                 MinHeight = 220,
-                Background = Brushes.White,
-                BorderBrush = new SolidColorBrush(Color.FromRgb(196, 220, 239)),
                 BorderThickness = new Thickness(1)
             };
             ScrollViewer.SetVerticalScrollBarVisibility(sessions, ScrollBarVisibility.Auto);
@@ -149,7 +147,14 @@ namespace WpfShell
             {
                 List<SessionWorkspaceInfo> list = null;
                 string error = null;
-                try { list = catalog.ListWorkspaces(); }
+                try
+                {
+                    list = catalog.ListWorkspaces();
+                    var ungrouped = new SessionEditorService(catalog.DshHome).ListUngroupedSessions(false);
+                    if (ungrouped.Count > 0)
+                        list.Add(new SessionWorkspaceInfo { Id = ":ungrouped", Name = DshExternalTools.L.IsEnglish ? "Ungrouped" : "未分组",
+                            SessionCount = ungrouped.Count });
+                }
                 catch (Exception ex) { error = ex.Message; }
                 try
                 {
@@ -204,7 +209,9 @@ namespace WpfShell
                 {
                     List<SessionConversationInfo> loaded = null;
                     string error = null;
-                    try { loaded = catalog.ListSessions(workspaceId, true); }
+                    try { loaded = workspaceId == ":ungrouped"
+                        ? new SessionEditorService(catalog.DshHome).ListUngroupedSessions(true)
+                        : catalog.ListSessions(workspaceId, true); }
                     catch (Exception ex) { error = ex.Message; }
                     try
                     {

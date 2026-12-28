@@ -69,7 +69,7 @@ namespace WpfShell
                 if (handler != null) handler(id, action == "allow" ? "allowed-once" : "rejected");
                 return;
             }
-            HudLauncher.FocusDsh();
+            if (action == "open" || argument.Length == 0) HudLauncher.FocusDsh();
         }
 
         private static string IconPath()
@@ -97,13 +97,19 @@ namespace WpfShell
         }
 
         /// <summary>Shows a native Windows toast: title, message and the app icon on the left.</summary>
-        public static void Show(string title, string message)
+        public static void Show(string title, string message, bool taskNotification = true)
         {
             try
             {
                 Initialize();
                 Log("toast Show: " + title);
                 ToastContentBuilder builder = new ToastContentBuilder();
+                if (taskNotification)
+                {
+                    builder.AddArgument("action", "open");
+                    builder.AddAudio(new Uri("ms-winsoundevent:Notification.Default"));
+                    HudLauncher.FlashDsh();
+                }
                 builder.AddText(title);
                 if (!string.IsNullOrEmpty(message)) builder.AddText(message);
                 string icon = IconPath();
@@ -123,6 +129,36 @@ namespace WpfShell
             return tag;
         }
 
+        private static ToastContentBuilder BuildApproval(string approvalId, string toolName, string reason, long expiresAt, string sessionName)
+        {
+            ToastContentBuilder builder = new ToastContentBuilder();
+            builder.AddAudio(new Uri("ms-winsoundevent:Notification.IM"));
+            builder.AddArgument("action", "open");
+            builder.AddArgument("id", approvalId ?? "");
+            string tool = string.IsNullOrEmpty(toolName) ? "操作" : toolName;
+            string detail = reason ?? "";
+            if (detail.Length > 90) detail = detail.Substring(0, 90) + "…";
+            string countdown = "";
+            if (expiresAt > 0)
+            {
+                double remain = (expiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000.0;
+                if (remain > 0) countdown = Math.Ceiling(remain).ToString("0") + " 秒内未处理将交回 DSH 窗口";
+            }
+            string name = (sessionName ?? "").Trim();
+            if (name.Length > 30) name = name.Substring(0, 30) + "…";
+            // Line 1: where it needs approval (session title when known). Line 2: what + why + countdown.
+            builder.AddText(string.IsNullOrEmpty(name) ? "需要授权：" + tool : "需要授权 · " + name);
+            string second = string.IsNullOrEmpty(name) ? detail : tool + (detail.Length > 0 ? " · " + detail : "");
+            if (countdown.Length > 0) second = second.Length > 0 ? second + " · " + countdown : countdown;
+            // The toolkit allows only a small number of text lines per toast: keep it at two.
+            if (second.Length > 0) builder.AddText(second);
+            string id = approvalId ?? "";
+            builder.AddButton(new ToastButton("查看并确认", "action=allow;id=" + Uri.EscapeDataString(id)));
+            builder.AddButton(new ToastButton("拒绝", "action=deny;id=" + Uri.EscapeDataString(id)));
+            builder.AddButton(new ToastButton("打开 DSH", "action=open"));
+            return builder;
+        }
+
         /// <summary>Shows the native approval toast with 查看并确认 / 拒绝 buttons; sessionName is the conversation title when known.</summary>
         public static void ShowApproval(string approvalId, string toolName, string reason, long expiresAt, string sessionName = null)
         {
@@ -130,35 +166,14 @@ namespace WpfShell
             {
                 Initialize();
                 Log("toast ShowApproval: " + approvalId + " tool=" + toolName + " session=" + (sessionName ?? ""));
-                ToastContentBuilder builder = new ToastContentBuilder();
-                builder.AddArgument("action", "open");
-                builder.AddArgument("id", approvalId ?? "");
-                string tool = string.IsNullOrEmpty(toolName) ? "操作" : toolName;
-                string detail = reason ?? "";
-                if (detail.Length > 90) detail = detail.Substring(0, 90) + "…";
-                string countdown = "";
-                if (expiresAt > 0)
-                {
-                    double remain = (expiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000.0;
-                    if (remain > 0) countdown = Math.Ceiling(remain).ToString("0") + " 秒内未处理将交回 DSH 窗口";
-                }
-                string name = (sessionName ?? "").Trim();
-                if (name.Length > 30) name = name.Substring(0, 30) + "…";
-                // Line 1: where it needs approval (session title when known). Line 2: what + why + countdown.
-                builder.AddText(string.IsNullOrEmpty(name) ? "需要授权：" + tool : "需要授权 · " + name);
-                string second = string.IsNullOrEmpty(name) ? detail : tool + (detail.Length > 0 ? " · " + detail : "");
-                if (countdown.Length > 0) second = second.Length > 0 ? second + " · " + countdown : countdown;
-                // The toolkit allows only a small number of text lines per toast: keep it at two.
-                if (second.Length > 0) builder.AddText(second);
-                string id = approvalId ?? "";
-                builder.AddButton(new ToastButton().SetContent("查看并确认").AddArgument("action", "allow").AddArgument("id", id));
-                builder.AddButton(new ToastButton().SetContent("拒绝").AddArgument("action", "deny").AddArgument("id", id));
+                HudLauncher.FlashDsh();
+                var builder = BuildApproval(approvalId, toolName, reason, expiresAt, sessionName);
                 string icon = IconPath();
                 if (!string.IsNullOrEmpty(icon))
                 {
                     try { builder.AddAppLogoOverride(new Uri(icon), ToastGenericAppLogoCrop.Circle); } catch { }
                 }
-                string tag = TagFor(id);
+                string tag = TagFor(approvalId);
                 builder.Show(delegate (Windows.UI.Notifications.ToastNotification toast)
                 {
                     toast.Tag = tag;

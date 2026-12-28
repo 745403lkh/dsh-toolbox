@@ -43,8 +43,7 @@ namespace WpfShell
             MinHeight = 560;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             ShowInTaskbar = false;
-            Resources[typeof(Button)] = FindResource("ActionStyle");
-            SetResourceReference(BackgroundProperty, "PageBrush");
+            Theme.StyleDialog(this);
             Language = System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN");
             FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI");
 
@@ -53,7 +52,7 @@ namespace WpfShell
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
 
             StackPanel header = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-            header.Children.Add(Theme.DialogTitle("会话日志修复", "repair"));
+            header.Children.Add(Theme.DialogHeader(this, Theme.DialogTitle(Title, "repair")));
             header.Children.Add(new TextBlock
             {
                 Text = "检查会话日志的 seq 连续性、投递记录和 turn/step；修复后重新编号并复验，也可以随时从备份恢复，不改对话内容。",
@@ -151,7 +150,6 @@ namespace WpfShell
 
             issueList = new ListBox
             {
-                Background = Brushes.White,
                 BorderBrush = Line,
                 BorderThickness = new Thickness(1),
                 FontSize = 11,
@@ -177,8 +175,7 @@ namespace WpfShell
 
             Grid.SetRow(body, 1);
             root.Children.Add(body);
-            Content = root;
-            Motion.Dialog(this);
+            Content = Theme.DialogFrame(root);
 
         }
 

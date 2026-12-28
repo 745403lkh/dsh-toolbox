@@ -5,7 +5,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../SessionEditorService.cs;../../SessionTrash.cs;../../SessionRepairService.cs;../../WorkspaceMigration.cs" />
+    <Compile Include="../../WorkspaceJsonCheck.cs" />
+    <Compile Include="../../src-exe/ProfileBom.cs" />
+    <Compile Include="../../SessionEditorService.cs;../../SessionTrash.cs;../../SessionRepairService.cs;../../WorkspaceMigration.cs;../../SessionGrouping.cs" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
     <Compile Include="../../src-exe/ToolboxWriteLock.cs;../../BackupSchedule.cs;../../BackupService.cs;../../WorkspaceFormat.cs" />
   </ItemGroup>

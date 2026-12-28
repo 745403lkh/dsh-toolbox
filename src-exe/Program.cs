@@ -14,9 +14,9 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("DSH 工具箱")]
 [assembly: System.Reflection.AssemblyDescription("DSH rescue and debug console")]
 [assembly: System.Reflection.AssemblyProduct("dsh-external-tools")]
-[assembly: System.Reflection.AssemblyVersion("1.5.4.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.5.4.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("1.5.4")]
+[assembly: System.Reflection.AssemblyVersion("1.5.5.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.5.5.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("1.5.5")]
 
 namespace DshExternalTools
 {
@@ -61,6 +61,7 @@ namespace DshExternalTools
     /// <summary>One diagnostic finding.</summary>
     public class DiagItem
     {
+        internal ProfileBom BomRepair;
         public string Level;
         public string Title;
         public string Detail;
@@ -85,8 +86,8 @@ namespace DshExternalTools
 
     internal static class Program
     {
-        public const string Version = "1.5.4";
-        public const string DisplayVersion = "1.5.4";
+        public const string Version = "1.5.5";
+        public const string DisplayVersion = "1.5.5";
 
 #if !WPF_SHELL
         [STAThread]
@@ -1344,8 +1345,16 @@ namespace DshExternalTools
             Dictionary<string, object> doc = null;
             try
             {
+                var bom = ProfileBom.Inspect(ProfileDir);
+                if (bom != null)
+                {
+                    var finding = Item("ERROR", "profile/package.json · UTF-8 BOM",
+                        "检测到文件头 EF BB BF，DSH 的 JSON.parse 可能失败。请退出 DSH 后移除 BOM。仅处理当前配置，无需恢复旧备份。\n" + ManifestPath);
+                    finding.BomRepair = bom;
+                    items.Add(finding);
+                }
                 doc = ReadDoc();
-                items.Add(Item("OK", "profile/package.json", "可解析：" + ManifestPath));
+                if (bom == null) items.Add(Item("OK", "profile/package.json", "可解析：" + ManifestPath));
             }
             catch (Exception error)
             {

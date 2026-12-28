@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## [1.5.5] - 2026-12-28
+
+- 悬浮窗支持单次审批、通知跳转、提示音和任务栏闪烁。悬浮窗与会话编辑共用输入框，支持附件、命令、权限、模型和思考强度选择。
+- 修复长会话标题、会话移动和工作区复制问题，新增未分组检查与恢复、索引差异明细、启动配置 BOM 检测与修复。
+- HUD approvals, notification navigation, sounds and taskbar flashing. Shared composer with attachments, commands, permissions and model controls.
+- Fix long-session titles, session moves and workspace copies. Review ungrouped sessions, inspect mismatched counts and repair UTF-8 BOMs in the active profile.
+
 ## [1.5.4-beta6] - 2026-12-27
 
 - 重做 HUD 设置的实时预览：按当前悬浮窗还原圆角、内边距、标题/状态/操作按钮、会话名、进度条、任务树、输入框与「发送」按钮、底部提示。

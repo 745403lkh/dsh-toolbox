@@ -33,7 +33,7 @@ namespace WpfShell
         }
 
         private static readonly string[] Files =
-            { "package.json", "cordis.patch.yml", "README.md", "icon.png", "lib/index.js", "lib/settings.js" };
+            { "package.json", "cordis.patch.yml", "README.md", "icon.png", "lib/index.js", "lib/settings.js", "lib/composer.js" };
 
         private static Stream Embedded(string file) =>
             typeof(BridgeInstaller).Assembly.GetManifestResourceStream("Bridge." + Path.GetFileName(file))
@@ -57,7 +57,7 @@ namespace WpfShell
             {
                 string version = InstalledVersion(profile);
                 if (version == null) return false;
-                foreach (string file in new[] { "lib/index.js", "lib/settings.js", "cordis.patch.yml" })
+                foreach (string file in new[] { "package.json", "lib/index.js", "lib/settings.js", "lib/composer.js", "cordis.patch.yml" })
                 {
                     string path = Path.Combine(folder, file);
                     if (!File.Exists(path)) return false;
@@ -108,7 +108,23 @@ namespace WpfShell
             return false;
         }
 
-        public static bool Install(string profile, out string message)
+        public static bool CanMigratePackage(string profile)
+        {
+            try
+            {
+                string modules = Path.Combine(profile, "node_modules");
+                string folder = Path.Combine(modules, PackageName);
+                return Directory.Exists(folder) &&
+                    !File.GetAttributes(modules).HasFlag(FileAttributes.ReparsePoint) &&
+                    !File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint) &&
+                    !File.GetAttributes(Path.Combine(folder, "package.json")).HasFlag(FileAttributes.ReparsePoint) &&
+                    Version.TryParse(InstalledVersion(profile), out var version) &&
+                    version <= Version.Parse(BridgeClient.ExpectedVersion);
+            }
+            catch { return false; }
+        }
+
+        public static bool Install(string profile, out string message, bool migratePackage = false)
         {
             message = "";
             try
@@ -135,7 +151,10 @@ namespace WpfShell
 
                 JsonObject dependencies = root["dependencies"] as JsonObject;
                 if (dependencies == null) { dependencies = new JsonObject(); root["dependencies"] = dependencies; }
-                dependencies[PackageName] = "link:" + target.Replace('\\', '/');
+                // Keep pnpm's offline source independent of the active junction. Cleaning
+                // node_modules through the junction must never erase the reinstall source.
+                string source = target + "-source";
+                dependencies[PackageName] = "file:" + source.Replace('\\', '/');
 
                 JsonObject dsh = root["dsh"] as JsonObject;
                 if (dsh == null) { dsh = new JsonObject(); root["dsh"] = dsh; }
@@ -151,20 +170,23 @@ namespace WpfShell
                 if (!present) bundles.Add(PackageName);
 
                 string output = root.ToJsonString(WriteOptions);
+                string packageBackup = migratePackage ? backup + ".bridge" : null;
                 try
                 {
+                    Extract(source);
                     Extract(target);
-                    CommitProfile(pkgPath, original, output, link, target);
+                    CommitProfile(pkgPath, original, output, link, target, packageBackup);
                 }
                 catch
                 {
                     try
                     {
-                        if (Directory.Exists(target) && !string.Equals(new DirectoryInfo(link).LinkTarget, target, StringComparison.OrdinalIgnoreCase))
+                        foreach (string folder in new[] { target, source })
                         {
-                            foreach (string file in Files) File.Delete(Path.Combine(target, file));
-                            Directory.Delete(Path.Combine(target, "lib"));
-                            Directory.Delete(target);
+                            if (!Directory.Exists(folder) || string.Equals(new DirectoryInfo(link).LinkTarget, folder, StringComparison.OrdinalIgnoreCase)) continue;
+                            foreach (string file in Files) File.Delete(Path.Combine(folder, file));
+                            Directory.Delete(Path.Combine(folder, "lib"));
+                            Directory.Delete(folder);
                         }
                     }
                     catch (IOException) { }
@@ -173,6 +195,7 @@ namespace WpfShell
                 }
 
                 message = "桥接插件已安装（版本 " + BridgeClient.ExpectedVersion + "）。\n重启 DSH 后生效；之后打开悬浮窗，标题栏显示「已连接」即可用。\n\n备份：" + backup;
+                if (packageBackup != null) message += "\n原插件目录：" + packageBackup;
                 return true;
             }
             catch (Exception error)
@@ -229,7 +252,7 @@ namespace WpfShell
                 throw new IOException("此处已有普通文件或目录，已保留: " + path);
         }
 
-        private static void CommitProfile(string path, string original, string output, string link, string target)
+        private static void CommitProfile(string path, string original, string output, string link, string target, string packageBackup = null)
         {
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -238,8 +261,10 @@ namespace WpfShell
                 using var verify = JsonDocument.Parse(File.ReadAllText(temp));
                 if (File.ReadAllText(path).TrimStart('\uFEFF') != original)
                     throw new IOException("配置已变化，请重试。");
-                string previous = link + "." + Guid.NewGuid().ToString("N");
-                bool moved = new DirectoryInfo(link).LinkTarget != null;
+                if (packageBackup != null && !CanMigratePackage(Path.GetDirectoryName(path)))
+                    throw new IOException("原桥接目录已变化或无法识别，未替换。");
+                string previous = packageBackup ?? link + "." + Guid.NewGuid().ToString("N");
+                bool moved = packageBackup != null || new DirectoryInfo(link).LinkTarget != null;
                 if (moved) Directory.Move(link, previous);
                 else if (Directory.Exists(link) || File.Exists(link))
                     throw new IOException("此处已有普通文件或目录，已保留: " + link);
@@ -250,6 +275,9 @@ namespace WpfShell
                     {
                         CreateJunction(Path.GetFullPath(link), target);
                         created = true;
+                        string profile = Path.GetDirectoryName(path);
+                        if (InstalledVersion(profile) != BridgeClient.ExpectedVersion || !Intact(profile))
+                            throw new IOException("桥接目录联接校验失败，已取消安装。");
                     }
                     if (File.ReadAllText(path).TrimStart('\uFEFF') != original)
                         throw new IOException("配置已变化，请重试。");
@@ -261,7 +289,7 @@ namespace WpfShell
                     if (moved) Directory.Move(previous, link);
                     throw;
                 }
-                if (moved)
+                if (moved && packageBackup == null)
                 {
                     try { RemoveLinkOrDirectory(previous); }
                     catch (IOException) { }
