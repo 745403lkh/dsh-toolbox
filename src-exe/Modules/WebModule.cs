@@ -69,7 +69,12 @@ namespace DshExternalTools.Modules
                   "    CLI: " + (DshEnvironment.CliBinPath == null ? "not found" : "found")
                 : "当前 DSH: " + (DshEnvironment.InstalledVersion ?? "未找到") +
                   "    CLI: " + (DshEnvironment.CliBinPath == null ? "未找到" : "已找到");
-            if (DshEnvironment.State == DshVersionState.Matched)
+            if (DshEnvironment.InstalledIsNewer)
+            {
+                state.Text = L.T(DshEnvironment.StateText);
+                state.ForeColor = Ui.Warn;
+            }
+            else if (DshEnvironment.State == DshVersionState.Matched)
             {
                 state.Text = L.T("版本匹配，可以启动");
                 state.ForeColor = Ui.Success;

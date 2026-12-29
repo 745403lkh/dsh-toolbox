@@ -1,7 +1,9 @@
 using System;
 using System.IO;
 using System.Text;
+#if NET8_0_OR_GREATER
 using System.Text.Json;
+#endif
 
 namespace DshExternalTools
 {
@@ -20,9 +22,12 @@ namespace DshExternalTools
         {
             string path = Path.Combine(Path.GetFullPath(profile), "package.json");
             byte[] bytes = File.ReadAllBytes(path);
-            return bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? new ProfileBom(path, bytes) : null;
+            return bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF
+                ? new ProfileBom(path, bytes) : null;
         }
 
+        // The legacy WinForms diagnostic view only reports the finding.
+#if NET8_0_OR_GREATER
         private static void RequireStopped()
         {
             if (ManifestStore.DshProcessCount() != 0)
@@ -94,5 +99,6 @@ namespace DshExternalTools
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
+#endif
     }
 }

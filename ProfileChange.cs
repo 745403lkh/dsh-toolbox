@@ -64,7 +64,7 @@ namespace WpfShell
             var before = File.ReadAllText(store.ManifestPath);
             var root = JsonNode.Parse(before);
             var list = root["dsh"]["profile"]["bundles"].AsArray();
-            var doc = store.ReadDoc();
+            var doc = (System.Collections.Generic.Dictionary<string, object>)ManifestStore.Parse(before);
             foreach (string name in names.Distinct())
             {
                 if (string.IsNullOrWhiteSpace(name) || store.IsProtected(name) || name == "dsh-external-tools")
@@ -79,15 +79,7 @@ namespace WpfShell
 
         public void Apply(bool force = false)
         {
-            if ((!force && ManifestStore.DshProcessCount() != 0) || File.Exists(store.SafeModePath))
-                throw new InvalidOperationException(L.IsEnglish ? "Exit DSH and safe mode first." : "请先退出安全模式并关闭 DSH。");
-            using var guard = new FileStream(store.ManifestPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            if (File.ReadAllText(store.ManifestPath) != before)
-                throw new IOException(L.IsEnglish ? "Profile changed. Reopen the editor." : "配置已被修改，请重新打开编辑器。");
-            store.BackupManifest("编辑配置前");
-            store.WriteManifest(after, before);
-            try { store.ReadDoc(); }
-            catch { store.WriteManifest(before, after); throw; }
+            store.CommitManifest(before, after, "编辑配置前", force);
         }
     }
 }

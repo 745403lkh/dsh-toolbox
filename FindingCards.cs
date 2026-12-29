@@ -1,3 +1,4 @@
+using static WpfShell.PageControls;
 using System;
 using System.Linq;
 using System.Windows;
@@ -7,7 +8,7 @@ using DshExternalTools;
 
 namespace WpfShell
 {
-    internal static partial class PageFactory
+    internal static partial class DiagnosePage
     {
         private static Border DiagnosticCard(UIElement content)
         {

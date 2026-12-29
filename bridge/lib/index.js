@@ -29,6 +29,12 @@ export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
 export const VERSION = '1.5.5';
 
+// Additive discovery contract. Unknown protocol versions must not enable writes.
+const capabilities = Object.freeze({
+  protocol: 1, events: true, send: true, approval: true, timeline: true,
+  notifications: true, composer: true, settings: true,
+});
+
 const MAX_EVENTS = 400;
 
 // Diagnostics for approval claiming: %LOCALAPPDATA%\dsh-toolbox\bridge.log
@@ -90,6 +96,9 @@ function textOf(request) {
 }
 
 export function apply(ctx, config = {}) {
+  const fiber = ctx.fiber;
+  if (fiber?.isLive === false || fiber?.signal?.aborted) return;
+  const lifetime = new AbortController();
   const leaseMs = Number(config.approvalLeaseMs) > 0 ? Number(config.approvalLeaseMs) : DEFAULT_LEASE_MS;
   const stateDir = join(process.env.LOCALAPPDATA || join(os.homedir(), 'AppData', 'Local'), 'dsh-toolbox');
   const stateFile = join(stateDir, 'bridge.json');
@@ -98,12 +107,14 @@ export function apply(ctx, config = {}) {
   const pending = new Map();
   let nextId = 1;
   let lastPoll = 0;
+  let lastLinkPoll = 0;
   let disposed = false;
   // Toolbox-side "notifications" toggle. When off the bridge does not claim
   // approval/request at all, so the desktop prompt answers as before.
   let notifyEnabled = true;
 
   function push(event) {
+    if (disposed) return;
     const item = { id: nextId++, t: Date.now(), ...event };
     events.push(item);
     while (events.length > MAX_EVENTS) events.shift();
@@ -254,7 +265,8 @@ export function apply(ctx, config = {}) {
       const sessionId = sessionIdOf(request?.agent) ?? null;
       const toolName = typeof request?.toolName === 'string' ? request.toolName : '';
       const command = typeof request?.command === 'string' ? request.command : '';
-      // Without a complete operation and a session, let the host own the prompt.
+      // 0.4.1 Auto may supply just the first callId for a response-wide decision.
+      // Never reconstruct a command from that ID, a translated reason or the stream.
       if (typeof sessionId !== 'string' || !sessionId.trim() || !toolName.trim() ||
           !command.trim() || command.length > 32768) return delegate();
       const reason = textOf(request);
@@ -308,30 +320,42 @@ export function apply(ctx, config = {}) {
 
   const server = http.createServer(async (req, res) => {
     try {
+      const unavailable = () => sendJson(res, 503, { ok: false, error: 'host-unloading' });
+      if (disposed) return unavailable();
+      const readBody = async limit => {
+        const body = await readJson(req, res, limit);
+        if (disposed) { unavailable(); return null; }
+        return body;
+      };
       const url = new URL(req.url || '/', 'http://127.0.0.1');
       if (url.pathname === '/health') {
-        return sendJson(res, 200, { ok: true, name, version: VERSION, pid: process.pid, settingsProtocol: 1, notifications: notifyEnabled });
+        return sendJson(res, 200, { ok: true, name, version: VERSION, pid: process.pid, settingsProtocol: 1, capabilities, notifications: notifyEnabled });
       }
       if (req.headers['x-toolbox-token'] !== token) {
         return sendJson(res, 401, { ok: false, error: 'unauthorized' });
       }
 
       if (url.pathname === '/composer' && req.method === 'POST') {
-        const body = await readJson(req, res, 18 * MAX_BODY_BYTES);
+        const body = await readBody(18 * MAX_BODY_BYTES);
         if (!body) return;
         const abort = new AbortController();
+        const cancel = () => abort.abort();
+        lifetime.signal.addEventListener('abort', cancel, { once: true });
         res.once('close', () => { if (!res.writableEnded) abort.abort(); });
         try {
           const reply = await composerRequest(ctx, body, push, abort.signal);
+          if (disposed) return unavailable();
           return sendJson(res, 200, { ok: true, ...reply });
         } catch (error) {
           return sendJson(res, 400, { ok: false, error: String(error?.message || error).slice(0, 512) });
+        } finally {
+          lifetime.signal.removeEventListener('abort', cancel);
         }
       }
 
       if (url.pathname === '/settings' && req.method === 'POST') {
         try {
-          const body = await readJson(req, res);
+          const body = await readBody();
           if (!body) return;
           if (body.action !== 'list' && body.instance !== settingsInstance)
             return sendJson(res, 409, { ok: false, error: 'host-changed' });
@@ -347,6 +371,7 @@ export function apply(ctx, config = {}) {
         const list = events.filter((event) => event.id > since);
         sendJson(res, 200, { ok: true, version: VERSION, lastId: nextId - 1, events: list });
         lastPoll = Date.now();
+        if (req.headers['x-toolbox-session-link'] === '1') lastLinkPoll = lastPoll;
         return;
       }
 
@@ -365,7 +390,7 @@ export function apply(ctx, config = {}) {
       }
 
       if (url.pathname === '/config' && req.method === 'POST') {
-        const body = await readJson(req, res);
+        const body = await readBody();
         if (!body) return;
         if (typeof body.notifications !== 'boolean')
           return sendJson(res, 400, { ok: false, error: 'notifications must be boolean' });
@@ -378,7 +403,7 @@ export function apply(ctx, config = {}) {
       }
 
       if (url.pathname === '/send' && req.method === 'POST') {
-        const body = await readJson(req, res);
+        const body = await readBody();
         if (!body) return;
         const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
         const text = typeof body.text === 'string' ? body.text.trim() : '';
@@ -392,7 +417,8 @@ export function apply(ctx, config = {}) {
             requestId: `toolbox-${randomUUID()}`,
             sessionId,
             mode,
-          }, new AbortController().signal);
+          }, lifetime.signal);
+          if (disposed) return unavailable();
           push({ type: 'user-sent', sessionId, text, mode });
           return sendJson(res, 200, { ok: true });
         } catch (error) {
@@ -401,7 +427,7 @@ export function apply(ctx, config = {}) {
       }
 
       if (url.pathname === '/approval' && req.method === 'POST') {
-        const body = await readJson(req, res);
+        const body = await readBody();
         if (!body) return;
         const entry = pending.get(body.id);
         // A delayed timer (e.g. after resume) must not extend the displayed deadline.
@@ -422,6 +448,30 @@ export function apply(ctx, config = {}) {
   });
 
   server.on('clientError', (_error, socket) => { try { socket.destroy(); } catch { } });
+
+  // Browser clients use DSH's authenticated origin. No token, local file path or
+  // loopback endpoint is exposed to the browser. CLI-only hosts need no WebServer.
+  ctx.inject?.(['webServer'], web => {
+    web.effect(() => web.webServer.register({
+      kind: 'exact', auth: 'required', path: '/dsh-toolbox/open-session',
+      async handler(req, res, peer) {
+        const fail = status => sendJson(res, status, { ok: false });
+        if (peer?.principal?.kind !== 'owner') return fail(403);
+        if (req.method !== 'POST') return fail(405);
+        if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return fail(415);
+        const body = await readJson(req, res, 2048);
+        if (!body) return;
+        const { sessionId } = body;
+        if (Object.keys(body).length !== 1 || typeof sessionId !== 'string' || !sessionId ||
+            sessionId.length > 512 || sessionId.trim() !== sessionId || sessionId === '.' || sessionId === '..' ||
+            /[\x00-\x1f\x7f\\/:]/u.test(sessionId)) return fail(400);
+        const age = Date.now() - lastLinkPoll;
+        if (disposed || !lastLinkPoll || age < 0 || age > 5000) return fail(409);
+        push({ type: 'toolbox-open-session', sessionId, requestId: randomUUID() });
+        return sendJson(res, 202, { ok: true });
+      },
+    }), 'dsh-toolbox: session navigation');
+  });
 
   // ---- wiring -------------------------------------------------------------
 
@@ -449,6 +499,8 @@ export function apply(ctx, config = {}) {
     if (disposedOnce) return;
     disposedOnce = true;
     disposed = true;
+    lifetime.abort();
+    hostSignal?.removeEventListener('abort', cleanup);
     try { detachStream(); } catch { }
     try { detachApproval(); } catch { }
     try { detachSession(); } catch { }
@@ -465,7 +517,13 @@ export function apply(ctx, config = {}) {
     } catch { }
   };
 
+  // 0.4.1 aborts the captured signal synchronously at UNLOADING. Older hosts
+  // still use effect/dispose. Never restart or dispose the fiber from here.
+  const hostSignal = fiber?.signal;
+  if (hostSignal?.aborted) { cleanup(); return; }
+  hostSignal?.addEventListener('abort', cleanup, { once: true });
   server.listen(0, '127.0.0.1', () => {
+    if (disposed) { server.close(); return; }
     try {
       const address = server.address();
       mkdirSync(stateDir, { recursive: true });
@@ -473,6 +531,7 @@ export function apply(ctx, config = {}) {
         name,
         version: VERSION,
         settingsProtocol: 1,
+        capabilities,
         port: address.port,
         token,
         pid: process.pid,

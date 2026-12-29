@@ -66,7 +66,7 @@ namespace WpfShell
             int columns = pinned.Count == 4 ? 2 : Math.Clamp(pinned.Count, 1, 3);
             HomeTools.Columns = columns;
             int rows = Math.Max(2, (pinned.Count + columns - 1) / columns);
-            double height = Math.Clamp((WorkspaceSurface.ActualHeight - 420) / rows, 64, 96);
+            double height = Math.Clamp((WorkspaceSurface.ActualHeight - 494) / rows, 70, 88);
             foreach (FrameworkElement card in HomeTools.Children) card.MinHeight = height;
         }
 
@@ -90,7 +90,12 @@ namespace WpfShell
                     FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
                 label.SetResourceReference(TextBlock.TextProperty, "Card" + key + "Title");
                 label.SetResourceReference(TextBlock.FontSizeProperty, "CardTitleSize");
-                var card = new Button { Tag = id, Content = new DockPanel { Children = { box, label } },
+                var hint = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.Normal,
+                    TextWrapping = TextWrapping.Wrap, MaxHeight = 34, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 0) };
+                hint.SetResourceReference(TextBlock.TextProperty, "Card" + key + "Desc");
+                hint.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+                var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { label, hint } };
+                var card = new Button { Tag = id, Content = new DockPanel { Children = { box, text } },
                     HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(16, 9, 16, 9) };
                 card.SetResourceReference(StyleProperty, "CardButtonStyle");
                 card.SetResourceReference(AutomationProperties.NameProperty, "Card" + key + "Title");
@@ -100,7 +105,7 @@ namespace WpfShell
                 Motion.Attach(card, true);
                 if (id != "hud")
                 {
-                    HomeTools.Children.Add(card);
+                    HomeTools.Children.Add(new Grid { Children = { card } });
                     continue;
                 }
 
@@ -140,7 +145,7 @@ namespace WpfShell
 
         private void ShowToolEditor(bool editing)
         {
-            foreach (var item in new FrameworkElement[] { HealthAction, ToolsHeader, HomeTools, RecentTools, ProfileRow })
+            foreach (var item in new FrameworkElement[] { HealthAction, ContinueSection, ToolsHeader, HomeTools, RecentTools, ProfileRow })
                 item.Visibility = editing ? Visibility.Collapsed : Visibility.Visible;
             ToolEditor.Visibility = EditActions.Visibility = editing ? Visibility.Visible : Visibility.Collapsed;
         }

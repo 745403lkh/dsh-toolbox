@@ -7,8 +7,8 @@
   <ItemGroup>
     <Compile Include="../../WorkspaceJsonCheck.cs" />
     <Compile Include="../../src-exe/ProfileBom.cs" />
-    <Compile Include="../../SessionEditorService.cs;../../SessionTrash.cs;../../SessionRepairService.cs;../../WorkspaceMigration.cs;../../SessionGrouping.cs" />
+    <Compile Include="../../SessionEditorService.cs;../../src/Application/SessionEditModels.cs;../../SessionEditJournal.cs;../../SessionTrash.cs;../../SessionRepairService.cs;../../WorkspaceMigration.cs;../../SessionGrouping.cs" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
-    <Compile Include="../../src-exe/ToolboxWriteLock.cs;../../BackupSchedule.cs;../../BackupService.cs;../../WorkspaceFormat.cs" />
+    <Compile Include="../../src-exe/ToolboxWriteLock.cs;../../src-exe/ProfilePairJournal.cs;../../BackupSchedule.cs;../../BackupService.cs;../../BackupRestoreJournal.cs;../../WorkspaceFormat.cs" />
   </ItemGroup>
 </Project>

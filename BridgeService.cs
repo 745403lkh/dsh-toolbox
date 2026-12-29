@@ -97,6 +97,13 @@ namespace WpfShell
         {
             try
             {
+                if (ev.Type == "toolbox-open-session")
+                {
+                    if (Application.Current?.MainWindow is MainWindow window && client?.Connected == true &&
+                        DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - ev.T is >= 0 and <= 8000)
+                        window.OpenLinkedSession(ev.SessionId);
+                    return;
+                }
                 if (ev.Type != "turn-end" && ev.Type != "approval" && ev.Type != "approval-ended") return;
                 var prefs = HudPrefs.Load();
                 if (ev.Type == "turn-end")

@@ -74,11 +74,71 @@
             </Setter.Value>
         </Setter>
     </Style>
-    <Style x:Key="NavButtonStyle" TargetType="Button" BasedOn="{StaticResource ActionStyle}">
+    <!-- Keep hover behind the selected surface. FocusVisualStyle is keyboard-only. -->
+    <LinearGradientBrush x:Key="RailSelectionBrush" StartPoint="0,0" EndPoint="1,0.06">
+        <GradientStop Color="#B4EAFF" Offset="0"/>
+        <GradientStop Color="#83DCFF" Offset="1"/>
+    </LinearGradientBrush>
+    <Style x:Key="RailActionStyle" TargetType="Button">
+        <Setter Property="Background" Value="#99FFFFFF"/>
+        <Setter Property="Foreground" Value="{StaticResource InkBrush}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="FocusVisualStyle">
+            <Setter.Value>
+                <Style TargetType="Control">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Control">
+                                <Border BorderBrush="#0875B9" BorderThickness="2" CornerRadius="6"/>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid Background="Transparent">
+                        <Border x:Name="hover" CornerRadius="6"/>
+                        <Border x:Name="surface" Background="{TemplateBinding Background}" CornerRadius="6"/>
+                        <Path x:Name="slashes" Visibility="Collapsed" HorizontalAlignment="Right" Margin="0,0,8,0"
+                              Fill="#65FFFFFF" Data="M0,36 L12,0 H16 L4,36 Z M8,36 L20,0 H29 L17,36 Z"
+                              Width="29" Stretch="Fill" IsHitTestVisible="False"/>
+                        <Border x:Name="press" CornerRadius="6"/>
+                        <ContentPresenter Margin="{TemplateBinding Padding}" RecognizesAccessKey="True"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="hover" Property="Background" Value="#DEFFFFFF"/>
+                        </Trigger>
+                        <Trigger Property="Selector.IsSelected" Value="True">
+                            <Setter TargetName="surface" Property="Background" Value="{StaticResource RailSelectionBrush}"/>
+                            <Setter TargetName="slashes" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="HorizontalContentAlignment" Value="Center">
+                            <Setter TargetName="slashes" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="press" Property="Background" Value="#301497DB"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value=".5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+    <Style x:Key="NavButtonStyle" TargetType="Button" BasedOn="{StaticResource RailActionStyle}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="Padding" Value="12,1" />
+        <Setter Property="Padding" Value="14,1" />
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
         <Setter Property="Height" Value="36"/>
         <Setter Property="Margin" Value="0,1"/>
@@ -102,8 +162,8 @@
     <SolidColorBrush x:Key="SelectionBrush" Color="#72DAFF"/>
 
     <Style x:Key="NavImage" TargetType="Image">
-        <Setter Property="Width" Value="24"/>
-        <Setter Property="Height" Value="24"/>
+        <Setter Property="Width" Value="21"/>
+        <Setter Property="Height" Value="21"/>
         <Setter Property="Margin" Value="0,0,10,0"/>
     </Style>
     <Thickness x:Key="ModuleTitleInset">46,3,22,4</Thickness>

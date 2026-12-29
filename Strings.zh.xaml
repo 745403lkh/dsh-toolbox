@@ -24,6 +24,9 @@
     <sys:String x:Key="StatDsh">DSH 进程</sys:String>
     <sys:String x:Key="StatBackup">配置备份</sys:String>
     <sys:String x:Key="StatSafety">安全模式</sys:String>
+    <sys:String x:Key="RecentSessionsLabel">最近会话</sys:String>
+    <sys:String x:Key="SessionArchivedTag">已归档</sys:String>
+    <sys:String x:Key="FindSession">查找会话</sys:String>
     <sys:String x:Key="Tools">常用工具</sys:String>
     <sys:String x:Key="CustomizeTools">自定义</sys:String>
     <sys:String x:Key="ResetTools">恢复默认</sys:String>

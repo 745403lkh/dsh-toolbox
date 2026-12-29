@@ -28,12 +28,13 @@ namespace WpfShell
             var ws = RequireWorkspace(GetWorkspacesTable(root), id);
             ws["title"] = RequireWorkspace(GetWorkspacesTable(previous), id)["title"]?.DeepClone();
             ws["updatedAt"] = Now();
-            BackupIndex("undo-rename");
+            BackupIndex("undo-rename", root);
             SaveIndex(root);
         }
 
         public void PurgeDeleted(string entry)
         {
+            using var lease = DshExternalTools.ToolboxWriteLock.Workspace(dshHome);
             using var trash = LockTrash();
             if (!DeletedSessions().Contains(entry)) throw new InvalidOperationException("回收站记录不存在。");
             string folder = Path.Combine(backupRoot, entry);
@@ -56,9 +57,11 @@ namespace WpfShell
 
         public void RestoreDeleted(string entry)
         {
+            if (string.IsNullOrWhiteSpace(entry)) throw new InvalidOperationException("回收站记录不存在。");
+            if (HasPendingSessionEdit && !RecoverPendingSessionEditCore(entry)) return;
+            using var lease = LockWorkspace();
             using var trash = LockTrash();
             if (!DeletedSessions().Contains(entry)) throw new InvalidOperationException("回收站记录不存在。");
-            using var lease = LockWorkspace();
             string id = entry.Substring(27);
             if (id.Length == 0 || id.EndsWith('.') || id.Trim() != id) throw new InvalidDataException("无效会话 ID。");
             string dir = Path.Combine(backupRoot, entry);
@@ -104,23 +107,32 @@ namespace WpfShell
             RejectLinkedDirectory(Path.GetDirectoryName(target), allowMissing: true);
             if (Path.Exists(target)) throw new IOException("目标会话目录已存在。");
             VerifyCopiedSession(Path.Combine(stash, "session.v4.jsonl.zstd"), id);
-            if (indexed)
+            string backup = BackupIndex(indexed ? "recover-session" : "restore-session", root);
+            if (!indexed)
+            {
+                ids.Insert(0, id);
+                foreach (string flag in new[] { "pinnedSessionIds", "archivedSessionIds" })
+                    if (root["global"]?[flag] is JsonArray flags && ReadStringList(previous["global"]?[flag]).Contains(id)
+                        && !ReadStringList(flags).Contains(id)) flags.Add(id);
+                ws["updatedAt"] = Now();
+            }
+            var journal = BeginSessionJournal(root, backup);
+            try
             {
                 CheckIndexUnchanged(root);
-                MoveDirectory(stash, target);
-                try { CheckIndexUnchanged(root); }
-                catch { MoveDirectory(target, stash); throw; }
-                return;
+                StashJournaled(journal, stash, target, restore: true);
+                PrepareCommit(journal, root, keepIndex: indexed);
+                if (indexed) CheckIndexUnchanged(root);
+                else SaveIndex(root);
+                SessionJournalCheckpoint?.Invoke("index-committed");
             }
-            BackupIndex("restore-session");
-            ids.Insert(0, id);
-            foreach (string flag in new[] { "pinnedSessionIds", "archivedSessionIds" })
-                if (root["global"]?[flag] is JsonArray flags && ReadStringList(previous["global"]?[flag]).Contains(id)
-                    && !ReadStringList(flags).Contains(id)) flags.Add(id);
-            ws["updatedAt"] = Now();
-            MoveDirectory(stash, target);
-            try { SaveIndex(root); }
-            catch { MoveDirectory(target, stash); throw; }
+            catch (Exception failure)
+            {
+                try { if (ResolveJournal(journal, ordinaryFailure: true)) return; }
+                catch (Exception recovery) { throw new AggregateException("会话恢复未完成，请检查恢复记录：" + JournalPath, failure, recovery); }
+                throw;
+            }
+            if (!ResolveJournal(journal)) throw new IOException("会话恢复未提交，已恢复原状态。");
         }
     }
 }

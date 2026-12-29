@@ -40,6 +40,8 @@ namespace WpfShell
     {
         private readonly List<(string Id, string State)> activity = new();
         private readonly ListBox activityList = new ListBox { Visibility = Visibility.Collapsed, FontSize = 12 };
+        private string[] displayedActivityIds = Array.Empty<string>();
+        private string[] displayedActivityText = Array.Empty<string>();
         private Button moreButton;
         private StackPanel timelineContainer;
         private bool compact, monitor;
@@ -54,8 +56,8 @@ namespace WpfShell
             activityList.MouseDoubleClick += delegate
             {
                 int i = activityList.SelectedIndex;
-                if (i < 0 || i >= activity.Count) return;
-                var item = sessionItems.Find(s => s.Id == activity[i].Id);
+                if (i < 0 || i >= displayedActivityIds.Length) return;
+                var item = sessionItems.Find(s => s.Id == displayedActivityIds[i]);
                 if (item == null) { LoadSessions(); return; }
                 manualSession = true;
                 currentSessionId = item.Id;
@@ -97,9 +99,17 @@ namespace WpfShell
                 if (item.State != null) statusText.Text = item.State;
             }
             if (!monitor) return;
-            activityList.ItemsSource = activity.Count == 0
+            string[] ids = activity.Select(a => a.Id).ToArray();
+            string[] labels = activity.Count == 0
                 ? new[] { HudLabel("等待会话活动…", "Waiting for activity…") }
                 : activity.Select(a => a.State + "   ·   " + (sessionItems.Find(s => s.Id == a.Id)?.Title ?? a.Id)).ToArray();
+            if (displayedActivityIds.SequenceEqual(ids) && displayedActivityText.SequenceEqual(labels)) return;
+            int selected = activityList.SelectedIndex;
+            string selectedId = selected >= 0 && selected < displayedActivityIds.Length ? displayedActivityIds[selected] : null;
+            displayedActivityIds = ids;
+            displayedActivityText = labels;
+            activityList.ItemsSource = labels;
+            if (selectedId != null) activityList.SelectedIndex = Array.IndexOf(ids, selectedId);
         }
 
         private void ApplyView()
@@ -107,7 +117,7 @@ namespace WpfShell
             timelineContainer.Visibility = scroll.Visibility = compact || monitor ? Visibility.Collapsed : Visibility.Visible;
             composer.Visibility = scroll.Visibility;
             activityList.Visibility = monitor ? Visibility.Visible : Visibility.Collapsed;
-            if (!compact) Motion.Enter(monitor ? activityList : scroll, 4);
+            if (!compact && DisplayOptions.Effects.Transitions) Motion.Enter(monitor ? activityList : scroll, 4);
             UpdateActivity();
         }
 

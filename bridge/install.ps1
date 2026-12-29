@@ -24,6 +24,7 @@ $lib = Join-Path $store 'lib'
 New-Item -ItemType Directory -Force -Path $lib | Out-Null
 Copy-Item -LiteralPath (Join-Path $src 'lib\settings.js') -Destination $lib -Force
 Copy-Item -LiteralPath (Join-Path $src 'lib\composer.js') -Destination $lib -Force
+Copy-Item -LiteralPath (Join-Path $src 'lib\client.js') -Destination $lib -Force
 Copy-Item -LiteralPath (Join-Path $src 'lib\index.js') -Destination $lib -Force
 
 $link = Join-Path $Profile "node_modules\$name"

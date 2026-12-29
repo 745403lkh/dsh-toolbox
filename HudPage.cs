@@ -9,28 +9,15 @@ using System.Runtime.InteropServices;
 
 namespace WpfShell
 {
-    /// <summary>Shared "open the HUD" check: the HUD only works when the bridge plugin is running.</summary>
+    /// <summary>Open the HUD even when the bridge is offline.</summary>
     public static class HudLauncher
     {
-        public static string ProfileOf(DshExternalTools.MainForm controller)
-        {
-            return (controller == null || controller.Store == null || string.IsNullOrEmpty(controller.Store.ProfileDir))
-                ? BridgeInstaller.DefaultProfile : controller.Store.ProfileDir;
-        }
 
-        public static async Task<bool> TryOpenAsync(Window owner, string profile)
+        public static Task<bool> TryOpenAsync(Window owner, string profile, Func<bool> canOpen = null)
         {
-            BridgeState state = await BridgeProbe.CheckAsync(profile);
-            if (state != BridgeState.Running)
-            {
-                string body = state == BridgeState.NotInstalled
-                    ? "请安装或开启桥接插件。\n\n点击工具箱顶部的桥接状态，选择「离线安装」。\n安装后重启 DSH，并确认插件开关已打开。"
-                    : "请安装或开启桥接插件。\n\n桥接插件已安装但没有运行：请确认 DSH 已启动、插件开关已打开，然后重试。";
-                MessageBox.Show(owner ?? Application.Current.MainWindow, body, "DSH 工具箱", MessageBoxButton.OK, MessageBoxImage.Information);
-                return false;
-            }
+            if (canOpen != null && !canOpen()) return Task.FromResult(false);
             HudWindow.ShowOrActivate();
-            return true;
+            return Task.FromResult(true);
         }
 
         [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -98,16 +85,18 @@ namespace WpfShell
     /// <summary>The "悬浮窗 HUD" module page in the toolbox: open the HUD and edit its appearance.</summary>
     public static class HudPage
     {
-        public static FrameworkElement Create(DshExternalTools.MainForm controller, Action refresh)
+        public static FrameworkElement Create(string profile, Action refresh)
         {
             HudPrefs prefs = HudPrefs.Load();
             bool loading = true;
 
             var sections = new StackPanel();
+            var pageState = new HudViewModel();
+            sections.Unloaded += delegate { pageState.BeginHistory(); };
             StackPanel Section()
             {
                 var group = new StackPanel();
-                sections.Children.Add(PageFactory.Card(group));
+                sections.Children.Add(PageControls.Card(group));
                 return group;
             }
             StackPanel root = Section();
@@ -127,9 +116,17 @@ namespace WpfShell
             open.SetResourceReference(Control.ForegroundProperty, "PrimaryTextBrush");
             open.Click += async delegate
             {
-                await HudLauncher.TryOpenAsync(Window.GetWindow(open), HudLauncher.ProfileOf(controller));
+                if (!open.IsEnabled) return;
+                var ticket = pageState.BeginHistory();
+                open.IsEnabled = false;
+                try { await HudLauncher.TryOpenAsync(Window.GetWindow(open), profile,
+                    () => open.IsLoaded && pageState.CanApplyHistory(ticket)); }
+                finally { open.IsEnabled = true; }
             };
             root.Children.Add(open);
+            root.Children.Add(PageControls.Hint(DshExternalTools.L.IsEnglish
+                ? "Offline, you can browse local history and position the HUD. Sending and approvals require a bridge connection."
+                : "离线时可查看本地记录、拖动悬浮窗。发送消息和审批需要连接桥接插件。"));
 
             root.Children.Add(Label((DshExternalTools.L.IsEnglish ? "HUD detail level" : "悬浮窗内容详细度")));
             ComboBox detailBox = new ComboBox

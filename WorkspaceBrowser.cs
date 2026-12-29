@@ -1,3 +1,4 @@
+using static WpfShell.PageControls;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -12,7 +13,7 @@ using System.Windows.Media;
 
 namespace WpfShell
 {
-    internal static partial class PageFactory
+    internal sealed partial class SessionEditPage
     {
         // Highlight a valid drop target without moving or repainting a live visual of the source.
         private sealed class DragPreview : Adorner
@@ -104,7 +105,7 @@ namespace WpfShell
             from.PreviewMouseLeftButtonUp += delegate { pressed = null; };
             from.PreviewMouseMove += (_, e) =>
             {
-                if (pressed == null || e.LeftButton != MouseButtonState.Pressed || !move.IsEnabled || !copy.IsEnabled) return;
+                if (!to.IsVisible || pressed == null || e.LeftButton != MouseButtonState.Pressed || !move.IsEnabled || !copy.IsEnabled) return;
                 var delta = e.GetPosition(from) - start;
                 if (Math.Abs(delta.X) < SystemParameters.MinimumHorizontalDragDistance) return;
                 feedback = DragPreview.Create(pressed);
@@ -145,6 +146,7 @@ namespace WpfShell
             private readonly List<CardEntry> entries = new();
             private readonly WrapPanel cards;
             private readonly SessionEditorService service;
+            private readonly PageLease lease;
             private readonly TextBox query = new() { Width = 210, Padding = new Thickness(6), Margin = new Thickness(8,0,10,0) };
             private readonly ComboBox order = new() { Width = 130, SelectedIndex = 0, VerticalContentAlignment = VerticalAlignment.Center };
             private readonly CheckBox starred = new() { Content = T("仅收藏", "Starred"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12,0,12,0) };
@@ -152,10 +154,11 @@ namespace WpfShell
             private bool metadataReady;
             private static string Favorites => Path.Combine(BridgeClient.StateDirectory, "workspace-stars.json");
 
-            internal WorkspaceBrowser(StackPanel page, WrapPanel cards, SessionEditorService service)
+            internal WorkspaceBrowser(StackPanel page, WrapPanel cards, SessionEditorService service, PageLease lease)
             {
                 this.cards = cards;
                 this.service = service;
+                this.lease = lease;
                 try { stars = JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(Favorites)) ?? new(); }
                 catch { stars = new(); }
                 var tools = new WrapPanel { Margin = new Thickness(0,4,0,10) };
@@ -209,10 +212,10 @@ namespace WpfShell
                     {
                         long bytes = await Task.Run(() => new DirectoryInfo(ws.Path).EnumerateFiles("*", new EnumerationOptions
                         { RecurseSubdirectories = true, IgnoreInaccessible = false, AttributesToSkip = FileAttributes.ReparsePoint }).Sum(f => f.Length));
-                        MessageBox.Show(ws.Path + "\n" + FormatBytes(bytes), T("项目文件（不含链接）", "Project files excluding links"));
+                        if (lease.IsCurrent) MessageBox.Show(ws.Path + "\n" + FormatBytes(bytes), T("项目文件（不含链接）", "Project files excluding links"));
                     }
-                    catch (Exception ex) { MessageBox.Show(ex.Message); }
-                    finally { size.IsEnabled = true; }
+                    catch (Exception ex) { if (lease.IsCurrent) MessageBox.Show(ex.Message); }
+                    finally { if (lease.IsCurrent) size.IsEnabled = true; }
                 };
                 menu.Items.Insert(1, size);
             }
@@ -220,6 +223,8 @@ namespace WpfShell
             internal async void Start()
             {
                 cards.Children.Add(Hint(T("正在读取工作区…", "Loading workspaces…")));
+                try
+                {
                 var metadata = await Task.Run(() =>
                 {
                     var catalog = new SessionCatalog(service.DshHome);
@@ -237,6 +242,7 @@ namespace WpfShell
                         return (entry, last, available: Directory.Exists(path));
                     }).ToArray();
                 });
+                if (!lease.IsCurrent) return;
                 foreach (var (entry,last,available) in metadata)
                 {
                     entry.Last = last;
@@ -248,6 +254,15 @@ namespace WpfShell
                 }
                 metadataReady = true;
                 Render();
+                }
+                catch (Exception ex)
+                {
+                    if (lease.IsCurrent)
+                    {
+                        cards.Children.Clear();
+                        cards.Children.Add(Hint(T("读取工作区失败：", "Failed to read workspaces: ") + ex.Message));
+                    }
+                }
             }
 
             private void Render()

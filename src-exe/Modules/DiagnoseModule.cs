@@ -104,7 +104,7 @@ namespace DshExternalTools.Modules
             builder.AppendLine(L.T("DSH 进程: ") + ManifestStore.DshProcessCount());
             builder.AppendLine(L.T("DSH 可执行文件: ") + (ManifestStore.FindDshExecutable() ?? L.T("未找到")));
             builder.AppendLine(L.T("DSH 版本: ") + (DshEnvironment.InstalledVersion ?? L.T("未找到")) +
-                L.T("（本工具验证 ") + DshEnvironment.SupportedLabel + " / " + L.T(DshEnvironment.StateText) + L.T("）"));
+                " (" + L.T("兼容目标") + " " + DshEnvironment.SupportedLabel + " / " + L.T(DshEnvironment.StateText) + ")");
             builder.AppendLine();
             int errors = 0;
             int warnings = 0;

@@ -45,12 +45,13 @@ namespace WpfShell
                             File.GetAttributes(item.LogPath).HasFlag(FileAttributes.ReparsePoint)) continue;
                         var header = SessionRepairService.ReadSessionHeader(item.LogPath);
                         if (ReadString(header, "id") != item.Id || ReadString(header, "origin") == "subagent") continue;
-                        string cwd = ReadString(header, "cwd").Replace('/', '\\');
+                        string rawCwd = ReadString(header, "cwd");
+                        string cwd = rawCwd.Replace('/', '\\');
                         if (owners.TryGetValue(item.Id, out string owner) && !string.IsNullOrEmpty(owner) &&
                             string.Equals(owner.Replace('/', '\\').TrimEnd('\\'), cwd.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) &&
                             string.Equals(EncodeWorkspacePath(owner), folder.Name, StringComparison.OrdinalIgnoreCase) &&
-                            (cwd.StartsWith(@"\\") || Directory.Exists(cwd))) continue;
-                        if (cwd.Length > 0) item.WorkspaceName = cwd;
+                            (cwd.StartsWith(@"\\") || Directory.Exists(rawCwd))) continue;
+                        if (rawCwd.Length > 0) item.WorkspaceName = OperatingSystem.IsWindows() ? cwd : rawCwd;
                         item.IsArchived = archived.Contains(item.Id);
                         if (withTitles) item.Title = SessionRepairService.ReadTitle(item.LogPath);
                         result.Add(item);
@@ -157,7 +158,7 @@ namespace WpfShell
                 ws["sessionIds"].AsArray().Add(item.Id);
                 ws["updatedAt"] = Now();
             }
-            string backup = BackupIndex("restore-groups");
+            string backup = BackupIndex("restore-groups", root);
             if (ManifestStore.DshProcessCount() != 0) throw new InvalidOperationException("请先退出 DSH。");
             SaveIndex(root);
             return backup;

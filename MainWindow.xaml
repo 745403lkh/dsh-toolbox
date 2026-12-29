@@ -4,15 +4,26 @@
         Title="{DynamicResource AppTitle}"
         WindowStyle="None" ResizeMode="CanResize"
         Icon="app.ico"
-        Width="1140" Height="740" UseLayoutRounding="True"
+        Width="1140" Height="740" UseLayoutRounding="True" SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
         MinWidth="1000" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         Foreground="{DynamicResource InkBrush}" FontFamily="Microsoft YaHei UI, Segoe UI"
         Background="{DynamicResource PageBrush}">
     <WindowChrome.WindowChrome>
-        <WindowChrome CaptionHeight="32" ResizeBorderThickness="6" CornerRadius="5" GlassFrameThickness="1" UseAeroCaptionButtons="False"/>
+        <WindowChrome CaptionHeight="46" ResizeBorderThickness="6" CornerRadius="5" GlassFrameThickness="1" UseAeroCaptionButtons="False"/>
     </WindowChrome.WindowChrome>
     <Window.Resources>
+        <Style x:Key="RailMarker" TargetType="Border">
+            <Setter Property="Width" Value="4"/>
+            <Setter Property="Height" Value="20"/>
+            <Setter Property="CornerRadius" Value="2"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+            <Setter Property="Background" Value="{DynamicResource AccentInkBrush}"/>
+            <Setter Property="Visibility" Value="Hidden"/>
+            <Setter Property="IsHitTestVisible" Value="False"/>
+        </Style>
         <Style x:Key="WindowAction" TargetType="Button">
             <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True"/>
             <Setter Property="Width" Value="46"/>
@@ -38,25 +49,33 @@
         </Style>
     </Window.Resources>
     <Grid x:Name="WindowFrame" Background="{DynamicResource PageBrush}">
-        <Grid.RowDefinitions><RowDefinition Height="36"/><RowDefinition/></Grid.RowDefinitions>
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1">
-            <DockPanel LastChildFill="False">
-                <Button x:Name="BridgeMenuButton" WindowChrome.IsHitTestVisibleInChrome="True"
-                        ToolTip="{DynamicResource ManageBridge}" AutomationProperties.Name="{DynamicResource ManageBridge}"
-                        Cursor="Hand" Click="ManageBridge_Click">
-                    <Button.Template><ControlTemplate TargetType="Button">
-                        <ContentPresenter/>
-                    </ControlTemplate></Button.Template>
-                <Border x:Name="BridgePill" Margin="12,5,0,4" Padding="9,2" CornerRadius="{DynamicResource PillRadius}"
-                        Background="{DynamicResource RowSelection}" VerticalAlignment="Center" BorderThickness="0">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse x:Name="BridgeDot" Width="7" Height="7" Fill="#9CA3AF" Margin="0,0,7,0"/>
-                        <TextBlock x:Name="BridgePillText" Text="{DynamicResource BridgeChecking}" FontSize="11" Foreground="{DynamicResource InkBrush}"/>
-                        <Path Data="M 0,0 L 3,3 L 6,0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="7,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition/></Grid.RowDefinitions>
+        <DockPanel LastChildFill="False">
+            <Border x:Name="BrandRail" Width="220" LayoutTransform="{Binding LayoutTransform, ElementName=WorkspaceSurface}" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
+                <Grid Margin="12,0" VerticalAlignment="Center">
+                    <Grid Visibility="{Binding Visibility, ElementName=FullRail}">
+                <StackPanel Orientation="Horizontal" Margin="0" Visibility="{DynamicResource ClassicVisibility}">
+                    <Border Width="34" Height="34" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
+                        <Image Source="app-256.png" Stretch="UniformToFill" />
+                    </Border>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="{DynamicResource BrandTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
+                        <TextBlock Text="{DynamicResource BrandSubtitle}" FontSize="10" Foreground="{DynamicResource FooterInk}" />
                     </StackPanel>
-                </Border>
-                </Button>
-                <TextBlock x:Name="BridgeHint" Margin="12,0" Visibility="Collapsed" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{DynamicResource WhaleVisibility}" Margin="0">
+                    <Image Source="icons/whale.png" Height="34" Margin="0,0,6,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <TextBlock Text="{DynamicResource AppTitle}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Visibility="{DynamicResource MCVisibility}" Margin="0">
+                    <Image Source="icons/mc-cube.png" Width="32" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                    <TextBlock Text="{DynamicResource AppTitle}" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="#FFF8E7" Margin="9,0,0,0"/>
+                </StackPanel>
+                <Image Visibility="{DynamicResource BAVisibility}" Source="icons/brand.png" Height="42" AutomationProperties.Name="{DynamicResource AppTitle}"/>
+                    </Grid>
+                    <Image Source="app-256.png" Width="28" Height="28" Visibility="{Binding Visibility, ElementName=NarrowRail}"/>
+                </Grid>
+            </Border>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                     <Button x:Name="PinWindow" Style="{StaticResource WindowAction}" Content="&#xE718;" ToolTip="{DynamicResource PinWindowLabel}" Click="Pin_Click"/>
                     <Border Height="14" Width="1" Background="{DynamicResource LineBrush}"/>
@@ -72,9 +91,26 @@
                         </Button.Style>
                     </Button>
                 </StackPanel>
-            </DockPanel>
-        </Border>
-        <Grid x:Name="WorkspaceSurface" Grid.Row="1" Background="{DynamicResource PageBrush}">
+                <Button x:Name="BridgeMenuButton" DockPanel.Dock="Right" WindowChrome.IsHitTestVisibleInChrome="True"
+                        ToolTip="{DynamicResource ManageBridge}" AutomationProperties.Name="{DynamicResource ManageBridge}"
+                        Cursor="Hand" Click="ManageBridge_Click">
+                    <Button.Template><ControlTemplate TargetType="Button">
+                        <ContentPresenter/>
+                    </ControlTemplate></Button.Template>
+                <Border x:Name="BridgePill" Margin="12,0,14,0" Padding="10,4" CornerRadius="{DynamicResource PillRadius}"
+                        Background="{DynamicResource RowSelection}" VerticalAlignment="Center" BorderThickness="0">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse x:Name="BridgeDot" Width="7" Height="7" Fill="#9CA3AF" Margin="0,0,7,0"/>
+                        <TextBlock x:Name="BridgePillText" Text="{DynamicResource BridgeChecking}" FontSize="11" Foreground="{DynamicResource InkBrush}"/>
+                        <Path Data="M 0,0 L 3,3 L 6,0" Stroke="{DynamicResource MutedBrush}" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Margin="7,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
+                    </StackPanel>
+                </Border>
+                </Button>
+                <TextBlock x:Name="PreviewLabel" Visibility="Collapsed" VerticalAlignment="Center" Margin="24,0,0,0" FontWeight="SemiBold" Foreground="{DynamicResource AccentInkBrush}"/>
+                <TextBlock x:Name="BridgeHint" DockPanel.Dock="Right" Margin="12,0" Visibility="Collapsed" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+        </DockPanel>
+
+        <Grid x:Name="WorkspaceSurface" Grid.Row="1">
         <Grid.ColumnDefinitions>
             <ColumnDefinition x:Name="RailWidth" Width="220" />
             <ColumnDefinition Width="*" />
@@ -87,7 +123,10 @@
         </Grid>
         <Border x:Name="NarrowRail" Visibility="Collapsed" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <StackPanel x:Name="RailButtons" Margin="7,10"/>
+                <Grid>
+                    <StackPanel x:Name="RailButtons" Margin="7,10"/>
+                    <Border x:Name="CompactMarker" Style="{StaticResource RailMarker}" Margin="1,0,0,0"/>
+                </Grid>
             </ScrollViewer>
         </Border>
         <Border x:Name="FullRail" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,1,0">
@@ -111,25 +150,8 @@
                 <TextBlock x:Name="FooterDsh" FontSize="11" Foreground="{DynamicResource FooterInk}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
                 </StackPanel>
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
             <StackPanel x:Name="Navigation" Margin="12,6,12,0">
-                <StackPanel Orientation="Horizontal" Margin="8,12,0,14" Visibility="{DynamicResource ClassicVisibility}">
-                    <Border Width="34" Height="34" CornerRadius="8" ClipToBounds="True" Background="{DynamicResource SurfaceBrush}">
-                        <Image Source="app-256.png" Stretch="UniformToFill" />
-                    </Border>
-                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="{DynamicResource BrandTitle}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource InkBrush}" />
-                        <TextBlock Text="{DynamicResource BrandSubtitle}" FontSize="10" Foreground="{DynamicResource FooterInk}" />
-                    </StackPanel>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Visibility="{DynamicResource WhaleVisibility}" Margin="0,4,0,9">
-                    <Image Source="icons/whale.png" Height="43" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <TextBlock Text="{DynamicResource AppTitle}" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" Visibility="{DynamicResource MCVisibility}" Margin="5,5,0,10">
-                    <Image Source="icons/mc-cube.png" Width="32" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
-                    <TextBlock Text="{DynamicResource AppTitle}" VerticalAlignment="Center" FontSize="14" FontWeight="Bold" Foreground="#FFF8E7" Margin="9,0,0,0"/>
-                </StackPanel>
-                <Image Visibility="{DynamicResource BAVisibility}" Source="icons/brand.png" Height="57" Margin="0,0,0,6" AutomationProperties.Name="{DynamicResource AppTitle}"/>
                 <DockPanel>
                 <Button DockPanel.Dock="Right" Content="☰" FontSize="16" Padding="0" Width="32" Height="34" Margin="5,0,0,6" Click="ToggleRail" ToolTip="{DynamicResource CollapseRail}" AutomationProperties.Name="{DynamicResource CollapseRail}"/>
                 <Button Height="34" Margin="0,0,0,6" Click="Search_Click" HorizontalContentAlignment="Stretch" Padding="10,2" AutomationProperties.Name="{DynamicResource QuickSearch}">
@@ -143,7 +165,10 @@
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="home" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.overview}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHome}" /></StackPanel>
                 </Button>
-                <TextBlock Text="{DynamicResource ManageGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Opacity=".72" Margin="10,6,0,2"/>
+                <DockPanel Margin="10,6,0,2">
+                    <TextBlock Text="{DynamicResource ManageGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Opacity=".72"/>
+                    <Border Visibility="{DynamicResource BAVisibility}" Background="{DynamicResource LineBrush}" Height="1" Margin="10,0,6,0"/>
+                </DockPanel>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="plugin" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.plugin}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavPlugin}" /></StackPanel>
                 </Button>
@@ -159,7 +184,10 @@
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="hud" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.hud}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavHud}" /></StackPanel>
                 </Button>
-                <TextBlock Text="{DynamicResource RepairGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Opacity=".72" Margin="10,6,0,2"/>
+                <DockPanel Margin="10,6,0,2">
+                    <TextBlock Text="{DynamicResource RepairGroup}" Foreground="{DynamicResource NavInk}" FontSize="12" FontWeight="SemiBold" Opacity=".72"/>
+                    <Border Visibility="{DynamicResource BAVisibility}" Background="{DynamicResource LineBrush}" Height="1" Margin="10,0,6,0"/>
+                </DockPanel>
                 <Button Style="{DynamicResource NavButtonStyle}" Tag="diagnose" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal"><Image Source="{DynamicResource Icon.diagnose}" Style="{DynamicResource NavImage}" /><TextBlock VerticalAlignment="Center" Text="{DynamicResource NavDiagnose}" /></StackPanel>
                 </Button>
@@ -177,12 +205,14 @@
                 </Button>
 
             </StackPanel>
+            <Border x:Name="FullMarker" Style="{StaticResource RailMarker}" Margin="4,0,0,0"/>
+            </Grid>
             </ScrollViewer>
             </DockPanel>
         </Border>
 
         <Grid Grid.Column="1">
-            <Grid x:Name="HomeView" Margin="24,16,24,16" Background="Transparent">
+            <Grid x:Name="HomeView" Margin="24,4,24,16" Background="Transparent">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -191,31 +221,41 @@
                 <Image x:Name="WallpaperImage" Grid.RowSpan="3" Stretch="UniformToFill" Visibility="Collapsed" Panel.ZIndex="-2" IsHitTestVisible="False" />
                 <Border x:Name="WallpaperVeil" Grid.RowSpan="3" Background="#A6F6F8FB" Visibility="Collapsed" Panel.ZIndex="-1" IsHitTestVisible="False" />
 
-                <TextBlock Visibility="{DynamicResource WhaleVisibility}" Text="{DynamicResource MCOverview}" FontSize="25" FontWeight="Bold"/>
-                <Grid Grid.Row="1" Visibility="{DynamicResource WhaleVisibility}" Height="110" Margin="0,10,10,10">
-                    <Border CornerRadius="18">
-                        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#E3F1FF" Offset="0"/><GradientStop Color="#BBDCFF" Offset="1"/></LinearGradientBrush></Border.Background>
+                <Grid x:Name="OverviewBanner" Grid.Row="1" Visibility="{DynamicResource WhaleVisibility}" Height="126" Margin="0,0,10,6">
+                    <Border CornerRadius="19">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0.55">
+                                <GradientStop Color="#183E9C" Offset="0"/>
+                                <GradientStop Color="#2864D7" Offset=".57"/>
+                                <GradientStop Color="#72B6FA" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.Background>
                     </Border>
-                    <Grid Margin="12,0"><Path Fill="#55FFFFFF" Stretch="Fill" Height="24" VerticalAlignment="Bottom" Data="M0,12 Q100,-5 200,12 T400,12 T600,12 T800,12 V30 H0Z"/>
-                        <Path Fill="#4490C8FF" Stretch="Fill" Height="20" VerticalAlignment="Bottom" Data="M0,15 Q100,0 200,15 T400,15 T600,15 T800,15 V28 H0Z"/></Grid>
-                    <Image Source="icons/whale.png" Height="131" HorizontalAlignment="Right" Margin="0,-21,10,-3" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    <UniformGrid Rows="1" Margin="12,14,198,18">
-                        <Border BorderBrush="#ACCDF8" BorderThickness="0,0,1,0">
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock Text="{DynamicResource StatDsh}" FontSize="15" FontWeight="SemiBold" Foreground="#405980"/>
-                                <TextBlock Text="{Binding Text, ElementName=StatDshValue}" FontSize="30" FontWeight="Bold" Margin="0,4,0,0"/>
+                    <Grid ClipToBounds="True" Margin="0,0,1,1" IsHitTestVisible="False">
+                        <Ellipse Width="204" Height="204" HorizontalAlignment="Right" Margin="0,12,6,-72" Stroke="#50FFFFFF" Fill="#17FFFFFF"/>
+                        <Ellipse Width="256" Height="256" HorizontalAlignment="Right" Margin="0,-14,-20,-98" Stroke="#30FFFFFF"/>
+                        <Path x:Name="WaveCrest" Fill="#22FFFFFF" Stretch="Fill" Height="53" Margin="16,0,16,0" VerticalAlignment="Bottom" Data="M0,53 Q120,0 240,36 T480,26 T720,53 Z"/>
+                        <Path Fill="#19DFFF" Opacity=".18" Stretch="Fill" Height="36" VerticalAlignment="Bottom" Margin="18,0" Data="M0,36 Q100,6 200,25 T400,20 T600,36 Z"/>
+                    </Grid>
+                    <TextBlock Text="{DynamicResource MCOverview}" FontSize="21" FontWeight="SemiBold" Foreground="White" Margin="24,10,0,0"/>
+                    <Image x:Name="BannerMascot" Source="icons/whale.png" Height="116" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,28,2" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <UniformGrid Rows="1" Margin="24,49,200,13" TextElement.Foreground="White">
+                        <Border Margin="0,0,22,0" BorderBrush="#50FFFFFF" BorderThickness="0,0,1,0">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <TextBlock Text="{DynamicResource StatDsh}" FontSize="13" Foreground="#DBEDFF"/>
+                                <TextBlock Text="{Binding Text, ElementName=StatDshValue}" Foreground="White" FontSize="23" FontWeight="Bold" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border BorderBrush="#ACCDF8" BorderThickness="0,0,1,0">
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock Text="{DynamicResource StatBackup}" FontSize="15" FontWeight="SemiBold" Foreground="#405980"/>
-                                <TextBlock Text="{Binding Text, ElementName=StatBackupValue}" FontSize="30" FontWeight="Bold" Margin="0,4,0,0"/>
+                        <Border Margin="0,0,22,0" BorderBrush="#50FFFFFF" BorderThickness="0,0,1,0">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <TextBlock Text="{DynamicResource StatBackup}" FontSize="13" Foreground="#DBEDFF"/>
+                                <TextBlock Text="{Binding Text, ElementName=StatBackupValue}" Foreground="White" FontSize="23" FontWeight="Bold" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
-                        <Border BorderBrush="#ACCDF8" BorderThickness="0">
-                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock Text="{DynamicResource StatSafety}" FontSize="15" FontWeight="SemiBold" Foreground="#405980"/>
-                                <TextBlock Text="{Binding Text, ElementName=StatSafetyValue}" FontSize="30" FontWeight="Bold" Margin="0,4,0,0"/>
+                        <Border Margin="0,0,22,0" BorderBrush="#50FFFFFF" BorderThickness="0">
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left">
+                                <TextBlock Text="{DynamicResource StatSafety}" FontSize="13" Foreground="#DBEDFF"/>
+                                <TextBlock Text="{Binding Text, ElementName=StatSafetyValue}" Foreground="White" FontSize="23" FontWeight="Bold" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
                     </UniformGrid>
@@ -294,23 +334,44 @@
                     </Grid>
                 <ScrollViewer x:Name="HomeToolsScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel>
-                        <Button x:Name="HealthAction" Tag="diagnose" Click="Module_Click" Margin="0,3,10,16"
-                                HorizontalContentAlignment="Stretch" Padding="16,10" MinHeight="50">
+                        <Button x:Name="HealthAction" Tag="diagnose" Click="Module_Click" Margin="0,3,10,12"
+                                HorizontalContentAlignment="Stretch" Padding="14,7" MinHeight="38">
                             <DockPanel>
                                 <TextBlock DockPanel.Dock="Right" Text="{DynamicResource ViewDiagnosis}" FontSize="13" VerticalAlignment="Center"/>
                                 <Ellipse x:Name="HealthDot" Width="10" Height="10" Margin="0,0,12,0" Fill="#8292A9"/>
                                 <TextBlock x:Name="HealthText" FontSize="14" VerticalAlignment="Center" FontWeight="SemiBold"/>
                             </DockPanel>
                         </Button>
+                        <StackPanel x:Name="ContinueSection" Margin="0,0,0,14">
+                            <DockPanel Margin="0,0,10,8">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button x:Name="RecentToggle" Click="RecentToggle_Click" FontFamily="Segoe MDL2 Assets"
+                                            Width="31" Height="29" Padding="0" Margin="0,0,8,0"/>
+                        <Button x:Name="FindSessionButton" Click="FindSession_Click" Margin="0" Padding="12,5"
+                                Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource PrimaryTextBrush}" BorderBrush="{DynamicResource AccentBrush}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE721;" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock Text="{DynamicResource FindSession}"/>
+                            </StackPanel>
+                        </Button>
+                                </StackPanel>
+                                <TextBlock Text="{DynamicResource RecentSessionsLabel}" FontSize="17" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource InkBrush}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock x:Name="RecentHint" FontSize="12" Margin="1,3,10,3" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+                            <UniformGrid x:Name="RecentSessions" Rows="1" Columns="3"/>
+                        </StackPanel>
                         <Grid x:Name="ToolsHeader">
-                        <TextBlock Visibility="{DynamicResource WideVisibility}" Text="{DynamicResource Tools}" FontSize="19" FontWeight="Bold" Margin="0,4,0,4"/>
+                        <TextBlock Visibility="{DynamicResource WideVisibility}" Text="{DynamicResource Tools}" FontSize="17" FontWeight="Bold" Margin="0,4,0,4"/>
                         <Grid Visibility="{DynamicResource StandardVisibility}" HorizontalAlignment="Left">
                             <Border Visibility="{DynamicResource BAVisibility}" Background="#203956" CornerRadius="3" Margin="4,0" BorderThickness="5,0,0,0" BorderBrush="#72DAFF">
                                 <Border.RenderTransform><SkewTransform AngleX="-10"/></Border.RenderTransform>
                             </Border>
                             <TextBlock Margin="16,3,22,3" Text="{DynamicResource Tools}" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource HeadingBrush}" /></Grid>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <Button x:Name="CustomizeToolsButton" Content="{DynamicResource CustomizeTools}" Click="CustomizeTools_Click"
                                 HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" Padding="14,4"/>
+                        </StackPanel>
                         </Grid>
                         <Grid x:Name="ToolEditor" Visibility="Collapsed" Focusable="True" KeyboardNavigation.IsTabStop="False"
                               PreviewMouseMove="MoveToolDrag" PreviewMouseLeftButtonUp="FinishToolDrag" LostMouseCapture="ToolCaptureLost">
@@ -390,14 +451,10 @@
                 </DockPanel>
             </Grid>
 
-            <Grid x:Name="ModuleView" Margin="24,16,24,16" Visibility="Collapsed">
+            <Grid x:Name="ModuleView" Margin="24,4,24,16" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="0,0,0,12">
-                    <Grid Visibility="{DynamicResource WhaleVisibility}" Height="54" IsHitTestVisible="False">
-                        <Path Fill="#55FFFFFF" Stretch="Fill" Height="24" VerticalAlignment="Bottom" Data="M0,12 Q100,-5 200,12 T400,12 T600,12 T800,12 V30 H0Z"/>
-                        <Path Fill="#4490C8FF" Stretch="Fill" Height="20" VerticalAlignment="Bottom" Data="M0,15 Q100,0 200,15 T400,15 T600,15 T800,15 V28 H0Z"/>
-                        <Image Source="icons/whale.png" HorizontalAlignment="Right" RenderOptions.BitmapScalingMode="HighQuality"/>
-                    </Grid>
+                    <Border Visibility="{DynamicResource WhaleVisibility}" Height="46" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}"/>
                     <Button Style="{DynamicResource ModuleBackStyle}" Content="{DynamicResource Back}" Width="86" Height="32" HorizontalAlignment="Left" Click="Back_Click" />
                     <StackPanel Margin="{DynamicResource HeaderMargin}" VerticalAlignment="Center">
                         <Grid HorizontalAlignment="Left">
@@ -411,7 +468,7 @@
                     </StackPanel>
                 </Grid>
                 <Border Grid.Row="1" Background="Transparent" Padding="0">
-                    <ContentControl x:Name="PageHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                    <ContentControl x:Name="PageHost" ClipToBounds="True" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
                         <ContentControl.Resources>
                             <ResourceDictionary Source="WorkspaceControls.xaml"/>
                         </ContentControl.Resources>
@@ -419,7 +476,7 @@
                 </Border>
             </Grid>
 
-            <Grid x:Name="AboutView" Margin="24,16,24,16" Visibility="Collapsed">
+            <Grid x:Name="AboutView" Margin="24,4,24,16" Visibility="Collapsed">
                 <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
                 <Grid Grid.Row="0" Margin="0,0,0,12">
                     <Button Content="{DynamicResource Back}" Width="86" Height="32" HorizontalAlignment="Left" Click="Back_Click" />
@@ -471,11 +528,8 @@
             </Grid>
         </Grid>
 
-        <Border Grid.Column="1" x:Name="Notice" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="12,0,12,24"
-                Background="{DynamicResource AccentBrush}" CornerRadius="{DynamicResource ModuleRadius}" IsHitTestVisible="False"
-                Visibility="Collapsed" Panel.ZIndex="60" Padding="18,10">
-            <TextBlock x:Name="NoticeText" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="{DynamicResource PrimaryTextBrush}"/>
-        </Border>
+        <StackPanel Grid.Column="1" x:Name="Notices" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+                    Margin="12,0,12,24" Panel.ZIndex="60" MaxWidth="540"/>
         </Grid>
     </Grid>
 </Window>

@@ -17,7 +17,14 @@ const timelineView = {
     tasks: [{ id: 'task-1', parent: null, title: '第一步', status: 'active', priority: 'P1', done: [1, 2], timeShare: 1, mode: 'serial' }],
   }],
 };
+let route;
 const ctx = {
+  inject(keys, setup) {
+    if (keys.includes('webServer')) setup({
+      webServer: { register(value) { route = value; return () => { route = null; }; } },
+      effect(fn) { (listeners.dispose ||= []).push(fn()); },
+    });
+  },
   on(name, fn) { (listeners[name] ||= []).push(fn); return () => { listeners[name] = listeners[name].filter((f) => f !== fn); }; },
   effect() {},
   get(name) { return name === 'sessionProjections' ? { getProjections() { return { values: { timeline: timelineView } }; } } : undefined; },
@@ -47,6 +54,10 @@ function check(name, ok) { console.log((ok ? 'PASS ' : 'FAIL ') + name); if (!ok
 check('health without token', (await fetch(base + '/health')).status === 200);
 const healthInfo = await fetch(base + '/health').then(j);
 check('settings protocol discovery', bridge.settingsProtocol === 1 && healthInfo.settingsProtocol === 1 && !healthInfo.token);
+check('capability discovery agrees with state', healthInfo.capabilities?.protocol === 1 &&
+  JSON.stringify(healthInfo.capabilities) === JSON.stringify(bridge.capabilities) &&
+  ['events', 'send', 'approval', 'timeline', 'notifications', 'composer', 'settings']
+    .every(key => healthInfo.capabilities[key] === true));
 check('events without token is 401', (await fetch(base + '/events')).status === 401);
 // Settings clients do not consume approval events. Only polling may acquire a lease.
 const approvalRequest = { toolName: 'pwsh', command: 'rm -rf ./tmp', agent: { session: { id: 'session-test' } } };
@@ -170,6 +181,14 @@ setTimeout(() => ac2.abort(), 50);
 check('abort cancels', (await aborted) === 'cancelled');
 
 const invalidCursor = (await fetch(base + '/events', { headers: h }).then(j)).lastId;
+let autoCalls = 0;
+const autoOutcome = await requestApproval({
+  agent: approvalRequest.agent, toolName: 'run_code', callId: 'first-of-two',
+  reason: 'Review unavailable for two calls', displayReason: { en: 'Review failed', zh: '审查失败' },
+}, async () => { autoCalls++; return 'rejected'; });
+check('0.4.1 response-wide Auto review stays with the host without a single-command lease',
+  autoOutcome === 'rejected' && autoCalls === 1 &&
+  (await fetch(base + '/events', { headers: h }).then(j)).lastId === invalidCursor);
 for (const invalid of [{ toolName: ' ' }, { agent: { session: { id: '  ' } } }, { agent: { session: { id: 42 } } }]) {
   await requestApproval({ ...approvalRequest, ...invalid }, async () => 'rejected');
 }
@@ -293,10 +312,76 @@ const sentParts = prompts.at(-1).request.content;
 check('native image and staged file receipt sent together', delivered.ok && uploaded[0] === agent && sentParts[0].receiptId === 'receipt' &&
   sentParts[1].type === 'image' && prompts.at(-1).request.mode === 'steer');
 
+check('session route requires authenticated owner', route?.auth === 'required' && route.kind === 'exact');
+const appServer = http.createServer((req, res) => route.handler(req, res, { principal: { kind: req.headers['x-role'] } }));
+await new Promise(resolve => appServer.listen(0, '127.0.0.1', resolve));
+const address = 'http://127.0.0.1:' + appServer.address().port;
+const requestLink = (body, role = 'owner') => fetch(address + route.path, {
+  method: 'POST', headers: { 'content-type':'application/json', 'x-role': role }, body:JSON.stringify(body),
+});
+check('refuse unavailable or legacy toolbox', (await requestLink({ sessionId:'s1' })).status === 409);
+const linkPoll = () => fetch(base + '/events?since=0', {headers:{...h, 'x-toolbox-session-link':'1'}}).then(j);
+await linkPoll();
+check('refuse non-owner session link', (await requestLink({ sessionId:'s1' }, 'guest')).status === 403);
+check('reject path and extra properties', (await requestLink({ sessionId:'../s1' })).status === 400 &&
+  (await requestLink({ sessionId:'s1', path:'other' })).status === 400);
+check('bounded request', (await requestLink({sessionId:'s'.repeat(3000)})).status === 413);
+const menus = [];
+let factory;
+globalThis.window = { __ModuleLoader__: { load(spec) { factory = spec.factory; } } };
+await import('../lib/client.js');
+delete globalThis.window;
+const realFetch = globalThis.fetch;
+const disposers = [];
+factory().apply({
+  effect(fn) { disposers.push(fn()); },
+  locale: { resolveText: value => value.en },
+  contextMenus: { register(menu) { menus.push(menu); return () => menus.splice(menus.indexOf(menu),1); } },
+});
+check('client registers session and header actions', menus.map(m => m.target).join(',') === 'session,sessionHeader');
+const target = { sessionId:'session-picked' };
+const [action] = menus[0].resolve(target);
+target.sessionId = 'other';
+globalThis.fetch = (url, options) => realFetch(new URL(url, address), { ...options, headers:{...options.headers, 'x-role':'owner'} });
+try { await action.run(); } finally { globalThis.fetch = realFetch; }
+const links = (await linkPoll()).events.filter(e => e.type === 'toolbox-open-session');
+check('menu dispatches only the captured session ID', links.length === 1 && links[0].sessionId === 'session-picked' &&
+  !!links[0].requestId && !!links[0].t);
+disposers.forEach(dispose => dispose());
+appServer.close();
+check('menu cleanup', !menus.length);
+
 const onDispose = requestApproval(approvalRequest, async () => 'delegated');
 for (const fn of listeners['dispose'] || []) fn();
 check('dispose returns pending approval to host', await onDispose === 'delegated');
 await sleep(100);
+check('session route cleanup', !route);
 check('bridge.json removed on dispose', !existsSync(stateFile));
+let registrations = 0;
+apply({ fiber: { isLive: false }, on() { registrations++; } });
+check('inactive Cordis fiber registers no listeners', registrations === 0);
+const loading = new AbortController();
+apply({ ...ctx, fiber: { isLive: true, signal: loading.signal } });
+loading.abort();
+await sleep(80);
+check('unload during listen cannot republish discovery', !existsSync(stateFile));
+const hostLife = new AbortController();
+let promptStarted;
+const sending = new Promise(resolve => { promptStarted = resolve; });
+apply({ ...ctx, fiber: { isLive: true, signal: hostLife.signal }, sessionController: {
+  prompt(_, signal) { promptStarted(signal); return new Promise(resolve => signal.addEventListener('abort', resolve, { once: true })); }
+} });
+for (let i = 0; i < 40 && !existsSync(stateFile); i++) await sleep(50);
+const activeState = JSON.parse(readFileSync(stateFile, 'utf8'));
+const pendingSend = fetch('http://127.0.0.1:' + activeState.port + '/send', {
+  method: 'POST', headers: { 'x-toolbox-token': activeState.token },
+  body: JSON.stringify({ sessionId: 's1', text: 'fixture' })
+});
+const promptSignal = await sending;
+hostLife.abort();
+check('0.4.1 unload immediately cancels pending sends and removes discovery',
+  promptSignal.aborted && !existsSync(stateFile));
+check('unloaded send cannot report success', (await pendingSend).status === 503);
+for (const fn of listeners['dispose'] || []) fn();
 console.log(failures === 0 ? 'ALL PASS' : failures + ' FAILURES');
 process.exit(failures === 0 ? 0 : 1);

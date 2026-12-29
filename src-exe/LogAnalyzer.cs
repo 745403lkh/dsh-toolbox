@@ -38,6 +38,18 @@ namespace DshExternalTools
         private static List<Rule> BuildRules()
         {
             List<Rule> rules = new List<Rule>();
+            Add(rules, "auto-stopped", "WARN", "同组调用已停止",
+                new string[] { "AUTO_REVIEW_STOPPED" }, "本次回复中有调用未通过审查，请检查同一回复的拒绝原因。", "open-logs");
+            Add(rules, "auto-rejected", "WARN", "用户拒绝了本次回复的调用",
+                new string[] { "AUTO_REVIEW_USER_REJECTED" }, "用户已在 DSH 拒绝整组调用，无需修复插件。", "open-logs");
+            Add(rules, "auto-denied", "WARN", "自动审查已拒绝调用",
+                new string[] { "AUTO_REVIEW_DENIED" }, "在 DSH 查看拒绝原因，调整任务范围后再试。", "open-logs");
+            Add(rules, "auto-unavailable", "WARN", "自动权限模式不可用",
+                new string[] { "AUTO_PRESET_UNAVAILABLE" }, "检查自动权限模式插件是否已加载，并在 DSH 核对当前会话的权限预设。", "open-logs");
+            Add(rules, "auto-failed", "WARN", "自动审查未能完成",
+                new string[] { "AUTO_REVIEW_FAILED" }, "检查审查模型和连接，在有人值守的 DSH 会话中重试。", "open-logs");
+            Add(rules, "workspace-install", "WARN", "工作区位于 DSH 安装目录内",
+                new string[] { "workspace/installation-directory" }, "更新可能替换整个安装目录，请把项目放在安装目录外。", "open-logs");
             Add(rules, "module-missing", "ERROR", "依赖或插件文件缺失",
                 new string[] { "ERR_MODULE_NOT_FOUND", "Cannot find module", "Cannot find package" },
                 "执行 pnpm install --prefer-offline；仍失败时检查最近安装/升级的插件，必要时安全模式。", "pnpm");

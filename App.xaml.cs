@@ -9,11 +9,27 @@ namespace WpfShell
     {
         protected override void OnStartup(StartupEventArgs e)
         {
+#if ISOLATED_PREVIEW
+            var sandbox = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "sandbox"));
+            var home = Path.Combine(sandbox, "dsh");
+            var profile = Path.Combine(home, "profiles", "desktop");
+            var state = Path.Combine(sandbox, "state");
+            if (!File.Exists(Path.Combine(profile, "package.json")) || File.Exists(Path.Combine(state, "profile.txt")))
+            {
+                MessageBox.Show("预览配置缺失或已重定向，请检查 sandbox。 / Missing or redirected preview profile.");
+                Shutdown(1);
+                return;
+            }
+            Environment.SetEnvironmentVariable("DSH_HOME", home);
+            Environment.SetEnvironmentVariable("DSH_PROFILE_DIR", profile);
+            Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR", state);
+#endif
             base.OnStartup(e);
             FrameworkElement.LanguageProperty.OverrideMetadata(
                 typeof(FrameworkElement),
                 new FrameworkPropertyMetadata(System.Windows.Markup.XmlLanguage.GetLanguage("zh-CN")));
             ApplyLanguageDictionary();
+            DisplayOptions.LoadEffects();
             Theme.Load();
             try { NativeNotifications.Initialize(); } catch { }
             try { BridgeService.EnsureStarted(); } catch { }

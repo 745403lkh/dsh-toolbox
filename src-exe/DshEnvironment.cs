@@ -19,8 +19,10 @@ namespace DshExternalTools
     /// </summary>
     public static class DshEnvironment
     {
-        public const string SupportedSeries = "0.4.0";
-        public const string SupportedLabel = "0.4.0-alpha.1";
+        public const string SupportedSeries = "0.4.1";
+        private const string ReviewTarget = SupportedSeries + "-alpha.1";
+        public const string SupportedLabel = "0.4.0 / " + ReviewTarget;
+        private static readonly Version Minimum = new Version(0, 4, 0);
 
         public static string Executable { get; private set; }
         public static string InstallDir { get; private set; }
@@ -56,23 +58,7 @@ namespace DshExternalTools
 
             CliBinPath = ResolveCliBin(InstallDir, Executable);
             InstalledVersion = ReadVersion(Executable);
-            if (InstalledVersion == null)
-            {
-                State = DshVersionState.Missing;
-            }
-            else if (Series(InstalledVersion) == SupportedSeries)
-            {
-                State = DshVersionState.Matched;
-            }
-            else if (CompareSeries(Series(InstalledVersion), SupportedSeries) > 0)
-            {
-                // A newer series keeps the same file layout; run it but say it is unverified.
-                State = DshVersionState.Matched;
-            }
-            else
-            {
-                State = DshVersionState.Mismatched;
-            }
+            State = Classify(InstalledVersion);
         }
 
         /// <summary>
@@ -110,26 +96,28 @@ namespace DshExternalTools
             return null;
         }
 
-        /// <summary>True when the installed series is newer than the series this build tested.</summary>
-        public static bool InstalledIsNewer
+        // The compatibility floor is independent of the latest reviewed release.
+        internal static DshVersionState Classify(string version)
         {
-            get { return CompareSeries(Series(InstalledVersion), SupportedSeries) > 0; }
+            if (string.IsNullOrWhiteSpace(version)) return DshVersionState.Missing;
+            Version parsed;
+            return Version.TryParse(Series(version), out parsed) && parsed.Build >= 0 && parsed >= Minimum
+                ? DshVersionState.Matched : DshVersionState.Mismatched;
         }
 
-        private static int CompareSeries(string left, string right)
+        public static bool InstalledIsNewer
         {
-            string[] a = (left ?? "").Split('.');
-            string[] b = (right ?? "").Split('.');
-            int length = Math.Max(a.Length, b.Length);
-            for (int i = 0; i < length; i++)
-            {
-                int x = 0;
-                int y = 0;
-                if (i < a.Length) int.TryParse(a[i], out x);
-                if (i < b.Length) int.TryParse(b[i], out y);
-                if (x != y) return x < y ? -1 : 1;
-            }
-            return 0;
+            get { return IsNewer(InstalledVersion); }
+        }
+
+        internal static bool IsNewer(string version)
+        {
+            Version parsed;
+            if (!Version.TryParse(Series(version), out parsed)) return false;
+            int order = parsed.CompareTo(new Version(SupportedSeries));
+            if (order != 0) return order > 0;
+            // A stable or four-part FileVersion cannot establish which alpha was installed.
+            return version.Trim().TrimStart('v', 'V').Split('+')[0] != ReviewTarget;
         }
 
         public static bool ReinstallAllowed
@@ -174,7 +162,7 @@ namespace DshExternalTools
         {
             if (string.IsNullOrEmpty(version)) return "";
             string text = version.Trim().TrimStart('v', 'V');
-            int dash = text.IndexOf('-');
+            int dash = text.IndexOfAny(new[] { '-', '+' });
             if (dash >= 0) text = text.Substring(0, dash);
             string[] parts = text.Split('.');
             if (parts.Length >= 3) return parts[0] + "." + parts[1] + "." + parts[2];

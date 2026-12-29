@@ -73,14 +73,14 @@ namespace DshExternalTools.Modules
             DshEnvironment.Refresh();
             version.Text = L.IsEnglish
                 ? "Installed: " + (DshEnvironment.InstalledVersion ?? "not found") +
-                  "    Verified: " + DshEnvironment.SupportedLabel
+                  "    Target: " + DshEnvironment.SupportedLabel
                 : "已安装: " + (DshEnvironment.InstalledVersion ?? "未找到") +
-                  "    本工具验证: " + DshEnvironment.SupportedLabel;
+                  "    兼容目标: " + DshEnvironment.SupportedLabel;
             state.Text = L.T(DshEnvironment.StateText);
             if (DshEnvironment.State == DshVersionState.Matched)
             {
-                state.ForeColor = Ui.Success;
-                note.Text = L.T("版本匹配，可以打开安装包覆盖安装。个人 profile 不会被删除。");
+                state.ForeColor = DshEnvironment.InstalledIsNewer ? Ui.Warn : Ui.Success;
+                note.Text = L.T("可打开安装包，请先核对来源和版本。");
                 openButton.Enabled = true;
             }
             else if (DshEnvironment.State == DshVersionState.Missing)
@@ -110,9 +110,9 @@ namespace DshExternalTools.Modules
                 MessageBox.Show(host,
                     L.IsEnglish
                         ? "Current DSH version is " + (DshEnvironment.InstalledVersion ?? "unknown") +
-                          ", while this tool verifies " + DshEnvironment.SupportedLabel + ".\n\nReinstall is disabled to avoid installing the wrong version."
+                          ", while this tool targets " + DshEnvironment.SupportedLabel + ".\n\nReinstall is disabled to avoid installing the wrong version."
                         : "当前 DSH 版本为 " + (DshEnvironment.InstalledVersion ?? "未知") +
-                          "，本工具按 " + DshEnvironment.SupportedLabel + " 验证。\n\n为避免装错版本，重装入口已禁用。",
+                          "，本工具兼容目标为 " + DshEnvironment.SupportedLabel + "。\n\n为避免装错版本，重装入口已禁用。",
                     L.T("版本不匹配"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }

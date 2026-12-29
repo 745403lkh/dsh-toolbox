@@ -15,7 +15,7 @@ namespace WpfShell
             {
                 if (selected == ThemeKind.MC && key != "sessionedit")
                 {
-                    var sprite = new BitmapImage(new Uri("pack://application:,,,/icons/mc-" + key + ".png"));
+                    var sprite = new BitmapImage(Theme.ResourceUri("icons/mc-" + key + ".png"));
                     sprite.Freeze();
                     palette["Icon." + key] = palette["TitleIcon." + key] = sprite;
                     continue;

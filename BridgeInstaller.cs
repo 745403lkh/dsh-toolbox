@@ -28,12 +28,12 @@ namespace WpfShell
         {
             get
             {
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh", "profiles", "desktop");
+                return DshExternalTools.ProfileLocations.ResolveProfile(null);
             }
         }
 
         private static readonly string[] Files =
-            { "package.json", "cordis.patch.yml", "README.md", "icon.png", "lib/index.js", "lib/settings.js", "lib/composer.js" };
+            { "package.json", "cordis.patch.yml", "README.md", "icon.png", "lib/index.js", "lib/settings.js", "lib/composer.js", "lib/client.js" };
 
         private static Stream Embedded(string file) =>
             typeof(BridgeInstaller).Assembly.GetManifestResourceStream("Bridge." + Path.GetFileName(file))
@@ -57,7 +57,7 @@ namespace WpfShell
             {
                 string version = InstalledVersion(profile);
                 if (version == null) return false;
-                foreach (string file in new[] { "package.json", "lib/index.js", "lib/settings.js", "lib/composer.js", "cordis.patch.yml" })
+                foreach (string file in new[] { "package.json", "lib/index.js", "lib/settings.js", "lib/composer.js", "lib/client.js", "cordis.patch.yml" })
                 {
                     string path = Path.Combine(folder, file);
                     if (!File.Exists(path)) return false;

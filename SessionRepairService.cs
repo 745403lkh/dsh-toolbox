@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using System.Threading;
 using ZstdSharp;
 
 namespace WpfShell
@@ -116,25 +118,19 @@ namespace WpfShell
     /// <summary>Read-only list of workspaces and sessions under a DSH home.</summary>
     public class SessionCatalog
     {
-        private readonly string dshHome;
+        private readonly SessionStoragePaths paths;
 
-        public SessionCatalog(string dshHome)
-        {
-            this.dshHome = string.IsNullOrEmpty(dshHome)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh")
-                : dshHome;
-        }
+        public SessionCatalog(string dshHome) { paths = new(dshHome); }
 
-        public string DshHome { get { return dshHome; } }
-        public string SessionsRoot { get { return Path.Combine(dshHome, "sessions"); } }
+        public string DshHome => paths.Home;
+        public string SessionsRoot => paths.Sessions;
 
         public List<SessionWorkspaceInfo> ListWorkspaces()
         {
             List<SessionWorkspaceInfo> result = new List<SessionWorkspaceInfo>();
             if (!Directory.Exists(SessionsRoot)) return result;
 
-            Dictionary<string, string> titles = LoadWorkspaceTitles();
-            HashSet<string> indexedPaths = LoadIndexedWorkspacePaths();
+            var (titles, indexedPaths) = ReadWorkspaceIndex();
             // A hyphen can represent either a path separator or a literal hyphen.
             // Match encoded keys before attempting the lossy display-name decoder.
             var byKey = indexedPaths?.GroupBy(WorkspaceFormat.ProjectKey, StringComparer.OrdinalIgnoreCase)
@@ -169,54 +165,34 @@ namespace WpfShell
             return result;
         }
 
-        /// <summary>Workspace titles from DSH's storages/workspace.json, keyed by workspace path.</summary>
-        private Dictionary<string, string> LoadWorkspaceTitles()
+        // Titles and indexed paths must come from the same file version. If parsing
+        // fails, return an unknown index, retaining the offline catalog fallback.
+        private (Dictionary<string, string> Titles, HashSet<string> IndexedPaths) ReadWorkspaceIndex()
         {
-            Dictionary<string, string> titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var titles = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
-                string file = Path.Combine(dshHome, "storages", "workspace.json");
-                if (!File.Exists(file)) return titles;
-                JsonObject root = JsonNode.Parse(File.ReadAllText(file, Encoding.UTF8)) as JsonObject;
-                JsonObject tables = root == null ? null : root["tables"] as JsonObject;
-                JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
-                if (workspaces == null) return titles;
-                foreach (KeyValuePair<string, JsonNode> pair in workspaces)
+                if (!File.Exists(paths.Index)) return (titles, null);
+                if (JsonNode.Parse(File.ReadAllText(paths.Index, Encoding.UTF8)) is not JsonObject root ||
+                    root["tables"]?["workspaces"] is not JsonObject workspaces) return (titles, null);
+                var indexed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var pair in workspaces)
                 {
-                    JsonObject item = pair.Value as JsonObject;
-                    if (item == null) continue;
-                    string path = WorkspaceFormat.Directories(root, item).FirstOrDefault();
+                    if (pair.Value is not JsonObject item) continue;
+                    var directories = WorkspaceFormat.Directories(root, item).ToArray();
+                    foreach (string directory in directories)
+                        indexed.Add(directory.TrimEnd('\\', '/'));
                     string title = ReadJsonString(item, "title");
-                    if (string.IsNullOrWhiteSpace(path) || string.IsNullOrWhiteSpace(title)) continue;
-                    titles[path.TrimEnd('\\', '/')] = title.Trim();
+                    if (directories.Length > 0 && !string.IsNullOrWhiteSpace(title))
+                        titles[directories[0].TrimEnd('\\', '/')] = title.Trim();
                 }
+                return (titles, indexed);
             }
-            catch { }
-            return titles;
-        }
-
-        /// <summary>The workspace directories listed in workspace.json; null if the index cannot be read.</summary>
-        private HashSet<string> LoadIndexedWorkspacePaths()
-        {
-            try
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                InvalidOperationException or JsonException or FormatException)
             {
-                string file = Path.Combine(dshHome, "storages", "workspace.json");
-                if (!File.Exists(file)) return null;
-                JsonObject root = JsonNode.Parse(File.ReadAllText(file, Encoding.UTF8)) as JsonObject;
-                JsonObject tables = root == null ? null : root["tables"] as JsonObject;
-                JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
-                if (workspaces == null) return null;
-                HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (KeyValuePair<string, JsonNode> pair in workspaces)
-                {
-                    JsonObject item = pair.Value as JsonObject;
-                    if (item == null) continue;
-                    foreach (string dir in WorkspaceFormat.Directories(root, item))
-                        if (!string.IsNullOrWhiteSpace(dir)) paths.Add(dir.TrimEnd('\\', '/'));
-                }
-                return paths;
+                return (new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), null);
             }
-            catch { return null; }
         }
 
         private static string ReadJsonString(JsonObject item, string name)
@@ -228,14 +204,21 @@ namespace WpfShell
             return null;
         }
 
-        public List<SessionConversationInfo> ListSessions(string workspaceId, bool withTitles = false)
+        public List<SessionConversationInfo> ListSessions(string workspaceId, bool withTitles = false) =>
+            ListSessions(workspaceId, withTitles, null, default);
+
+        internal List<SessionConversationInfo> ListSessions(string workspaceId, bool withTitles,
+            HashSet<string> allowed, CancellationToken stop)
         {
             List<SessionConversationInfo> result = new List<SessionConversationInfo>();
-            string workspacePath = Path.Combine(SessionsRoot, workspaceId);
+            stop.ThrowIfCancellationRequested();
+            string workspacePath = paths.WorkspaceDirectory(workspaceId);
             if (!Directory.Exists(workspacePath)) return result;
 
-            foreach (string dir in Directory.GetDirectories(workspacePath))
+            foreach (string dir in Directory.EnumerateDirectories(workspacePath))
             {
+                stop.ThrowIfCancellationRequested();
+                if (allowed != null && !allowed.Contains(Path.GetFileName(dir))) continue;
                 string log = Path.Combine(dir, "session.v4.jsonl.zstd");
                 if (!File.Exists(log)) continue;
                 FileInfo info = new FileInfo(log);
@@ -253,7 +236,10 @@ namespace WpfShell
             if (withTitles)
             {
                 foreach (SessionConversationInfo session in result)
+                {
+                    stop.ThrowIfCancellationRequested();
                     session.Title = SessionRepairService.ReadTitle(session.LogPath);
+                }
             }
             result.Sort((a, b) => b.Modified.CompareTo(a.Modified));
             return result;
@@ -437,7 +423,16 @@ namespace WpfShell
             catch { return null; }
         }
 
-        private static string ReadTitleUncached(string logPath)
+        // Recent-session labels must never expose a user message as a title.
+        internal static string ReadExplicitTitle(string logPath, CancellationToken stop)
+        {
+            stop.ThrowIfCancellationRequested();
+            try { return ReadTitleUncached(logPath, true, stop); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or
+                InvalidOperationException or JsonException or ZstdException) { return null; }
+        }
+
+        private static string ReadTitleUncached(string logPath, bool explicitOnly = false, CancellationToken stop = default)
         {
             // DSH projects the last session/title, even when a refresh supersedes a rename.
             // Stream concatenated frames so titles survive long gaps and split JSON lines.
@@ -449,8 +444,9 @@ namespace WpfShell
                 using var reader = new StreamReader(decoded, Encoding.UTF8);
                 while (reader.ReadLine() is string line)
                 {
+                    stop.ThrowIfCancellationRequested();
                     if (!line.Contains("session/title", StringComparison.Ordinal) &&
-                        (latest != null || firstPrompt != null || !line.Contains("user/message", StringComparison.Ordinal))) continue;
+                        (explicitOnly || latest != null || firstPrompt != null || !line.Contains("user/message", StringComparison.Ordinal))) continue;
                     JsonObject evt;
                     try { evt = JsonNode.Parse(line) as JsonObject; }
                     catch (JsonException) { continue; }
@@ -460,7 +456,7 @@ namespace WpfShell
                         string title = ReadString(data, "title");
                         if (!string.IsNullOrWhiteSpace(title)) latest = title;
                     }
-                    else if (GetType(evt) == "user/message" && firstPrompt == null &&
+                    else if (!explicitOnly && GetType(evt) == "user/message" && firstPrompt == null &&
                         ReadString(data["source"] as JsonObject, "kind") == "user")
                     {
                         string text = ExtractText(data);
@@ -473,7 +469,8 @@ namespace WpfShell
             {
                 // A final frame may still be in flight. Keep earlier complete records.
             }
-            return latest == null ? CleanTitle(firstPrompt) : Regex.Replace(latest, "\\s+", " ").Trim();
+            stop.ThrowIfCancellationRequested();
+            return latest == null ? (explicitOnly ? null : CleanTitle(firstPrompt)) : Regex.Replace(latest, "\\s+", " ").Trim();
         }
 
         private static string CleanTitle(string title)
@@ -595,11 +592,12 @@ namespace WpfShell
         {
             SessionRepairResult result = new SessionRepairResult { Success = false };
             string temporary = null;
+            bool ownsTemporary = false;
             try
             {
                 using var guard = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                byte[] original = System.Security.Cryptography.SHA256.HashData(guard);
-                SessionLogData log = Load(logPath);
+                byte[] original = ReadSnapshot(guard);
+                SessionLogData log = Load(original);
                 List<SessionIssue> issues = FindIssues(log.Events);
                 if (issues.Count == 0)
                 {
@@ -617,26 +615,20 @@ namespace WpfShell
                 RenumberAndRemap(repaired);
 
                 temporary = Path.Combine(Path.GetDirectoryName(logPath) ?? ".", ".session-repair-" + Guid.NewGuid().ToString("N") + ".tmp");
-                WriteFrames(temporary, repaired);
+                using (var staged = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    ownsTemporary = true;
+                    WriteFrames(staged, repaired);
+                }
 
                 Verify(temporary);
 
                 if (createBackup)
                 {
-                    string backup = logPath + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-                    backup += "-" + Guid.NewGuid().ToString("N");
-                    File.Copy(logPath, backup, false);
-                    result.BackupPath = backup;
+                    result.BackupPath = SaveSnapshotBackup(logPath, original, true);
                 }
 
-                if (original != null)
-                {
-                    using var current = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                    if (!original.SequenceEqual(System.Security.Cryptography.SHA256.HashData(current)))
-                        throw new IOException("会话已变化，请重新扫描。");
-                    File.Replace(temporary, logPath, null);
-                }
-                else File.Move(temporary, logPath);
+                CommitLog(temporary, logPath, original);
                 temporary = null;
                 result.Success = true;
                 result.Repaired = issues.Count;
@@ -648,7 +640,7 @@ namespace WpfShell
             }
             finally
             {
-                if (temporary != null && File.Exists(temporary))
+                if (ownsTemporary && temporary != null && File.Exists(temporary))
                 {
                     try { File.Delete(temporary); } catch { }
                 }
@@ -716,6 +708,7 @@ namespace WpfShell
         {
             SessionRepairResult result = new SessionRepairResult { Success = false };
             string temporary = null;
+            bool ownsTemporary = false;
             try
             {
                 string directory = Path.GetDirectoryName(Path.GetFullPath(logPath));
@@ -726,37 +719,21 @@ namespace WpfShell
                     throw new FileNotFoundException("备份文件不存在：" + backupPath);
 
                 using var guard = File.Exists(logPath) ? new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete) : null;
-                byte[] original = guard == null ? null : System.Security.Cryptography.SHA256.HashData(guard);
+                byte[] original = guard == null ? null : ReadSnapshot(guard);
                 using var backupGuard = File.OpenRead(backupPath);
-                SessionScanResult check = Scan(backupPath);
+                temporary = Path.Combine(directory, ".session-restore-" + Guid.NewGuid().ToString("N") + ".tmp");
+                using (var staged = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    ownsTemporary = true;
+                    backupGuard.CopyTo(staged);
+                }
+                // Validate the staged bytes that will actually be installed.
+                SessionScanResult check = Scan(temporary);
                 if (check.Error != null)
                     throw new InvalidDataException("这个备份本身无法解析：" + check.Error);
+                if (original != null) result.BackupPath = SaveSnapshotBackup(logPath, original, false);
 
-                string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
-                string safety = logPath + ".bak-" + stamp;
-                int index = 1;
-                while (File.Exists(safety))
-                {
-                    safety = logPath + ".bak-" + stamp + "-" + index.ToString(CultureInfo.InvariantCulture);
-                    index++;
-                }
-                if (File.Exists(logPath))
-                {
-                    File.Copy(logPath, safety, false);
-                    result.BackupPath = safety;
-                }
-
-                temporary = Path.Combine(directory, ".session-restore-" + Guid.NewGuid().ToString("N") + ".tmp");
-                File.Copy(backupPath, temporary, true);
-
-                if (original != null)
-                {
-                    using var current = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                    if (!original.SequenceEqual(System.Security.Cryptography.SHA256.HashData(current)))
-                        throw new IOException("会话已变化，请重新扫描。");
-                    File.Replace(temporary, logPath, null);
-                }
-                else File.Move(temporary, logPath);
+                CommitLog(temporary, logPath, original);
                 temporary = null;
                 result.Success = true;
                 result.RestoredFrom = backupPath;
@@ -769,12 +746,55 @@ namespace WpfShell
             }
             finally
             {
-                if (temporary != null && File.Exists(temporary))
+                if (ownsTemporary && temporary != null && File.Exists(temporary))
                 {
                     try { File.Delete(temporary); } catch { }
                 }
             }
             return result;
+        }
+
+        private static byte[] ReadSnapshot(Stream stream)
+        {
+            var bytes = new byte[checked((int)stream.Length)];
+            stream.ReadExactly(bytes);
+            return bytes;
+        }
+
+        private static string SaveSnapshotBackup(string logPath, byte[] original, bool unique)
+        {
+            string prefix = logPath + ".bak-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            for (int index = 0; ; index++)
+            {
+                string path = prefix + (unique ? "-" + Guid.NewGuid().ToString("N") :
+                    index == 0 ? "" : "-" + index.ToString(CultureInfo.InvariantCulture));
+                FileStream backup;
+                try { backup = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+                catch (IOException) when (File.Exists(path)) { continue; }
+                try
+                {
+                    using (backup) backup.Write(original, 0, original.Length);
+                    return path;
+                }
+                catch
+                {
+                    try { File.Delete(path); } catch { }
+                    throw;
+                }
+            }
+        }
+
+        private static void CommitLog(string temporary, string logPath, byte[] original)
+        {
+            if (original == null)
+            {
+                File.Move(temporary, logPath);
+                return;
+            }
+            using var current = new FileStream(logPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (!SHA256.HashData(original).SequenceEqual(SHA256.HashData(current)))
+                throw new IOException("会话已变化，请重新扫描。");
+            File.Replace(temporary, logPath, null);
         }
 
         private sealed class SessionLogData
@@ -892,9 +912,10 @@ namespace WpfShell
             return header;
         }
 
-        private static SessionLogData Load(string path)
+        private static SessionLogData Load(string path) => Load(File.ReadAllBytes(path));
+
+        private static SessionLogData Load(byte[] raw)
         {
-            byte[] raw = File.ReadAllBytes(path);
             int tornStart;
             List<FrameInfo> frames = ScanFrames(raw, out tornStart);
             if (frames.Count == 0)
@@ -1274,7 +1295,12 @@ namespace WpfShell
 
         private static void WriteFrames(string path, List<JsonObject> events)
         {
-            using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            WriteFrames(stream, events);
+        }
+
+        private static void WriteFrames(Stream stream, List<JsonObject> events)
+        {
             using (Compressor compressor = new Compressor(3))
             {
                 // DSH writes one checksummed frame per batch; keep the same physical encoding.

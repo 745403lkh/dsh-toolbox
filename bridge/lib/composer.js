@@ -107,6 +107,7 @@ export async function composerRequest(ctx, body, push, signal) {
     const route = catalog?.groups?.find(g => g.id === provider)?.models.find(m => m.id === model);
     if (!route || (reasoningEffort != null && !route.reasoning?.efforts.some(e => e.id === reasoningEffort)))
       fail('model-unavailable');
+    signal.throwIfAborted();
     return controller.selectModel({ sessionId, provider, model, ...(reasoningEffort == null ? {} : { reasoningEffort }) });
   }
   if (!['commands', 'submit'].includes(action)) fail('unknown-action');
@@ -133,6 +134,7 @@ export async function composerRequest(ctx, body, push, signal) {
     if (name === 'permission' && text.slice(11).trim() && body.confirmPermission !== true) fail('permission-confirmation-required');
   }
   const parts = await attachments(ctx, agent, files, signal);
+  signal.throwIfAborted();
   if (command) {
     const execution = await commands.execute(agent, text, parts, signal);
     if (execution?.result?.kind !== 'success') fail(execution?.result?.text || 'command-failed');

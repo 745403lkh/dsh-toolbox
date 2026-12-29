@@ -21,6 +21,7 @@ namespace WpfShell
         private static readonly Brush Danger = new SolidColorBrush(Color.FromRgb(180, 35, 24));
 
         private readonly WorkspaceSessionPicker picker;
+        private readonly string sessionStorageHome;
         private readonly TextBlock pathText;
         private readonly TextBlock statusText;
         private readonly ListBox issueList;
@@ -36,6 +37,7 @@ namespace WpfShell
 
         public SessionRepairWindow(string dshHome)
         {
+            sessionStorageHome = new SessionStoragePaths(dshHome).Home;
             Title = "会话日志修复";
             Width = 980;
             Height = 650;
@@ -181,7 +183,7 @@ namespace WpfShell
 
         private static Border Card(UIElement child)
         {
-            Border card = PageFactory.Card(child);
+            Border card = PageControls.Card(child);
             card.Margin = new Thickness(0);
             card.Padding = new Thickness(14);
             return card;
@@ -348,7 +350,11 @@ namespace WpfShell
             statusText.Text = "正在修复并复验…";
             try
             {
-                SessionRepairResult result = await Task.Run(() => SessionRepairService.Repair(session.LogPath, true));
+                SessionRepairResult result = await Task.Run(() =>
+                {
+                    using var workspace = DshExternalTools.ToolboxWriteLock.Workspace(sessionStorageHome);
+                    return SessionRepairService.Repair(session.LogPath, true);
+                });
                 if (!result.Success)
                 {
                     statusText.Foreground = Danger;
@@ -408,8 +414,11 @@ namespace WpfShell
             statusText.Text = "正在从备份恢复…";
             try
             {
-                SessionRepairResult result = await Task.Run(
-                    () => SessionRepairService.RestoreBackup(session.LogPath, backup.Path));
+                SessionRepairResult result = await Task.Run(() =>
+                {
+                    using var workspace = DshExternalTools.ToolboxWriteLock.Workspace(sessionStorageHome);
+                    return SessionRepairService.RestoreBackup(session.LogPath, backup.Path);
+                });
                 if (!result.Success)
                 {
                     statusText.Foreground = Danger;

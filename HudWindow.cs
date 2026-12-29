@@ -39,11 +39,17 @@ namespace WpfShell
         private readonly ScrollViewer scroll;
         private readonly TextBox inputBox;
         private readonly SessionComposer composer;
+        private readonly Border composerHost;
         private readonly TextBlock sessionLabel;
         private List<HudSessionItem> sessionItems = new List<HudSessionItem>();
         private readonly List<Entry> entries = new List<Entry>();
         private System.Windows.Forms.NotifyIcon tray;
-        private string currentSessionId;
+        private readonly HudViewModel hudState = new();
+        private string currentSessionId
+        {
+            get => hudState.SessionId;
+            set { if (value != hudState.SessionId) currentLogPath = null; hudState.Select(value); }
+        }
         private string currentLogPath;
         private bool clickThrough;
         private bool notifyEnabled = true;
@@ -87,7 +93,33 @@ namespace WpfShell
             public string Kind = "ai";
             public string Role;
             public string Name = "";
-            public string Text = "";
+            private string text = "";
+            private StringBuilder streamedText;
+            public string Text
+            {
+                get => streamedText?.ToString() ?? text;
+                set { text = value ?? ""; streamedText = null; }
+            }
+
+            public void Append(string delta)
+            {
+                if (string.IsNullOrEmpty(delta)) return;
+                streamedText ??= new StringBuilder(text);
+                streamedText.Append(delta);
+            }
+
+            public string DisplayText(bool collapseTools)
+            {
+                if (collapseTools && Kind == "tool") return " …";
+                int length = streamedText?.Length ?? text.Length;
+                int leadingLimit = Kind == "tool" ? 260 : Kind == "result" ? 900 : Kind == "think" ? 1600 : int.MaxValue;
+                bool tail = length <= leadingLimit;
+                int limit = tail ? 700 : leadingLimit;
+                if (length <= limit) return Text;
+                int start = tail ? length - limit : 0;
+                string portion = streamedText != null ? streamedText.ToString(start, limit) : text.Substring(start, limit);
+                return tail ? "…" + portion : portion + "…";
+            }
             public bool Done;
         }
 
@@ -114,6 +146,8 @@ namespace WpfShell
         public HudWindow()
         {
             Title = "DSH 工具箱 · 悬浮窗";
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
             WindowStyle = WindowStyle.None;
             AllowsTransparency = true;
             Background = Brushes.Transparent;
@@ -139,7 +173,7 @@ namespace WpfShell
             Grid header = new Grid { Margin = new Thickness(0, 0, 0, 4), Background = Brushes.Transparent };
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.MouseLeftButtonDown += delegate { try { DragMove(); } catch { } };
+            header.MouseLeftButtonDown += delegate { try { DragMove(); SnapToWorkArea(); } catch (InvalidOperationException) { } };
             var heading = new DockPanel { ClipToBounds = true };
             var badge = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 6, 0) };
             badge.SetResourceReference(Image.SourceProperty, "Icon.hud");
@@ -277,9 +311,10 @@ namespace WpfShell
 
             composer = new SessionComposer { SteerByDefault = steerByDefault };
             inputBox = composer.Input;
-            composer.Submitted += (id, text) => AddEntry(HudLabel("你", "You"), text, true);
-            Grid.SetRow(composer, 5);
-            grid.Children.Add(composer);
+            composer.Submitted += (id, text) => { if (hudState.IsCurrentSession(id)) { hudState.CurrentLiveEvent(); AddEntry(HudLabel("你", "You"), text, true); } };
+            composerHost = new Border { Child = composer };
+            Grid.SetRow(composerHost, 5);
+            grid.Children.Add(composerHost);
             AttachMonitor(grid, timelineArea);
 
             shellBorder = new Border
@@ -328,6 +363,8 @@ namespace WpfShell
         }
 
         private static HudWindow instance;
+
+        internal bool ComposerEnabled => composerHost.IsEnabled;
 
         public static bool HasHud { get { return instance != null && instance.IsLoaded; } }
 
@@ -380,7 +417,11 @@ namespace WpfShell
 
         private void OnBridgeConnectionChanged()
         {
-            try { Dispatcher.BeginInvoke(new Action(UpdateStatus)); } catch { }
+            try { Dispatcher.BeginInvoke(new Action(() => {
+                if (hudState.Closed) return;
+                UpdateStatus();
+                if (bridge.Connected) RequestTimelineForCurrent();
+            })); } catch { }
         }
 
         private void ApplyOpacity()
@@ -624,14 +665,85 @@ namespace WpfShell
             SetWindowLong(hwnd, GWL_EXSTYLE, style);
         }
 
+        private readonly object eventGate = new object();
+        private readonly Queue<BridgeEvent> pendingEvents = new Queue<BridgeEvent>();
+        private bool eventDrainScheduled;
+        private bool eventsClosed;
+        private DispatcherTimer streamRenderTimer;
+
         private void OnBridgeEventThread(BridgeEvent ev)
         {
-            Dispatcher.BeginInvoke(new Action(delegate { OnBridgeEvent(ev); }));
+            lock (eventGate)
+            {
+                if (eventsClosed) return;
+                pendingEvents.Enqueue(ev);
+                if (eventDrainScheduled) return;
+                eventDrainScheduled = true;
+            }
+            ScheduleEventDrain();
+        }
+
+        private void ScheduleEventDrain()
+        {
+            try
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(DrainEvents));
+            }
+            catch (InvalidOperationException)
+            {
+                lock (eventGate) { pendingEvents.Clear(); eventDrainScheduled = false; }
+            }
+        }
+
+        private void DrainEvents()
+        {
+            // Yield to input and approval UI between batches while preserving event order.
+            for (int i = 0; i < 128; i++)
+            {
+                BridgeEvent ev;
+                lock (eventGate)
+                {
+                    if (eventsClosed || pendingEvents.Count == 0)
+                    {
+                        eventDrainScheduled = false;
+                        return;
+                    }
+                    ev = pendingEvents.Dequeue();
+                }
+                OnBridgeEvent(ev);
+            }
+            lock (eventGate)
+            {
+                if (eventsClosed || pendingEvents.Count == 0)
+                {
+                    eventDrainScheduled = false;
+                    return;
+                }
+            }
+            ScheduleEventDrain();
+        }
+
+        private void RequestStreamRender()
+        {
+            if (streamRenderTimer == null)
+            {
+                streamRenderTimer = new DispatcherTimer(DispatcherPriority.Background, Dispatcher)
+                {
+                    Interval = TimeSpan.FromMilliseconds(33)
+                };
+                streamRenderTimer.Tick += delegate
+                {
+                    streamRenderTimer.Stop();
+                    Render();
+                };
+            }
+            if (!streamRenderTimer.IsEnabled) streamRenderTimer.Start();
         }
 
         /// <summary>Follow the latest streaming session unless the user pinned one via the picker.</summary>
         private bool FollowSession(BridgeEvent ev)
         {
+            if (string.IsNullOrEmpty(ev.SessionId) || hudState.Closed) return false;
             if (string.IsNullOrEmpty(currentSessionId)) { currentSessionId = ev.SessionId; UpdateSessionLabel(); RequestTimelineForCurrent(); }
             if ((!manualSession || followDsh) && !composer.HasDraft && !string.IsNullOrEmpty(ev.SessionId) && ev.SessionId != currentSessionId)
             {
@@ -647,10 +759,12 @@ namespace WpfShell
         {
             try
             {
+                if (ev.Type == "toolbox-open-session") return;
                 TrackActivity(ev);
                 if (ev.Type == "assistant-delta" || ev.Type == "reasoning-delta" || ev.Type == "tool-call" || ev.Type == "tool-result")
                 {
                     if (!FollowSession(ev)) return;
+                    hudState.CurrentLiveEvent();
                     if (ev.Type == "assistant-delta")
                     {
                         Entry last = entries.Count > 0 ? entries[entries.Count - 1] : null;
@@ -659,7 +773,7 @@ namespace WpfShell
                             last = new Entry { Kind = "ai", Role = "AI" };
                             entries.Add(last);
                         }
-                        last.Text += ev.Text ?? "";
+                        last.Append(ev.Text);
                     }
                     else if (ev.Type == "reasoning-delta")
                     {
@@ -669,7 +783,7 @@ namespace WpfShell
                             last = new Entry { Kind = "think", Role = "思考" };
                             entries.Add(last);
                         }
-                        last.Text += ev.Text ?? "";
+                        last.Append(ev.Text);
                     }
                     else if (ev.Type == "tool-call")
                     {
@@ -687,12 +801,12 @@ namespace WpfShell
                         entries.Add(new Entry { Kind = "result", Text = text, Done = true });
                     }
                     TrimEntries();
-                    Render();
+                    RequestStreamRender();
                 }
                 else if (ev.Type == "turn-end")
                 {
                     string reason = string.IsNullOrEmpty(ev.Reason) ? "completed" : ev.Reason;
-                    if (ev.SessionId == currentSessionId && entries.Count > 0) entries[entries.Count - 1].Done = true;
+                    if (hudState.IsCurrentSession(ev.SessionId)) { hudState.CurrentLiveEvent(); if (entries.Count > 0) entries[entries.Count - 1].Done = true; }
                     if (ev.SessionId == currentSessionId)
                     {
                         if (reason == "completed")
@@ -708,12 +822,12 @@ namespace WpfShell
                 else if (ev.Type == "approval")
                 {
                     NativeNotifications.Log("hud: approval event " + ev.ApprovalId + " tool=" + ev.ToolName + " notifyEnabled=" + notifyEnabled);
-                    statusText.Text = HudLabel("等待授权", "Approval pending");
+                    if (hudState.IsCurrentSession(ev.SessionId)) statusText.Text = HudLabel("等待授权", "Approval pending");
                 }
                 else if (ev.Type == "approval-ended")
                 {
                     NativeNotifications.Log("hud: approval-ended " + ev.ApprovalId + " outcome=" + ev.Outcome);
-                    statusText.Text = ev.Outcome == "delegated" ? "已交回 DSH 窗口确认" : bridge.StatusNote;
+                    if (hudState.IsCurrentSession(ev.SessionId)) statusText.Text = ev.Outcome == "delegated" ? "已交回 DSH 窗口确认" : bridge.StatusNote;
                 }
                 else if (ev.Type == "timeline")
                 {
@@ -966,6 +1080,9 @@ namespace WpfShell
         private void RequestTimelineForCurrent()
         {
             string sid = currentSessionId;
+            long selection = hudState.Selection;
+            if (hudState.Closed) return;
+            if (!bridge.Connected) { UpdateTimelineUi(); return; }
             if (string.IsNullOrEmpty(sid)) { UpdateTimelineUi(); return; }
             if (timelineBySession.ContainsKey(sid)) { UpdateTimelineUi(); return; }
             UpdateTimelineUi();
@@ -976,7 +1093,7 @@ namespace WpfShell
                 {
                     _ = Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        if (sid != currentSessionId) return;
+                        if (!hudState.IsCurrent(selection) || !bridge.Connected || string.IsNullOrEmpty(json)) return;
                         if (timelineBySession.ContainsKey(sid)) return;
                         timelineBySession[sid] = json ?? "";
                         UpdateTimelineUi();
@@ -988,6 +1105,7 @@ namespace WpfShell
 
         private void Render()
         {
+            streamRenderTimer?.Stop();
             if (conversationPanel == null) return;
             conversationPanel.Children.Clear();
             int shown = 0;
@@ -998,11 +1116,7 @@ namespace WpfShell
                 if (detail <= 0 && (entry.Kind == "think" || entry.Kind == "tool" || entry.Kind == "result")) continue;
                 if (detail <= 1 && entry.Kind == "result") continue;
                 if (collapseTools && entry.Kind == "result") continue;
-                string text = collapseTools && entry.Kind == "tool" ? " …" : entry.Text ?? "";
-                if (entry.Kind == "tool" && text.Length > 260) text = text.Substring(0, 260) + "…";
-                else if (entry.Kind == "result" && text.Length > 900) text = text.Substring(0, 900) + "…";
-                else if (entry.Kind == "think" && text.Length > 1600) text = text.Substring(0, 1600) + "…";
-                else if (text.Length > 700) text = "…" + text.Substring(text.Length - 700);
+                string text = entry.DisplayText(collapseTools);
 
                 string prefix;
                 string colorKey;
@@ -1070,7 +1184,9 @@ namespace WpfShell
 
         private void UpdateStatus()
         {
-            statusText.Text = bridge.StatusNote;
+            bool live = HudViewModel.CanUseLiveActions(bridge.Connected, hudState.Closed);
+            composerHost.IsEnabled = live;
+            statusText.Text = live ? bridge.StatusNote : HudLabel("离线 · 仅本地查看", "Offline · local view only");
             bool dark = HudColors.IsDark(backgroundColor);
             Brush statusBrush = PartBrush("status", null);
             if (statusBrush != null)
@@ -1087,6 +1203,8 @@ namespace WpfShell
 
         private void LoadSessions()
         {
+            long catalogTicket = hudState.BeginCatalog();
+            long historyTicket = hudState.History;
             System.Threading.Tasks.Task.Run(delegate
             {
                 List<HudSessionItem> items = new List<HudSessionItem>();
@@ -1116,6 +1234,8 @@ namespace WpfShell
                     {
                         try
                         {
+                            if (!hudState.CanApplyCatalog(catalogTicket)) return;
+                            bool canLoadHistory = hudState.CanApplyHistory(historyTicket);
                             sessionItems = items;
                             if (currentSessionId == null && items.Count > 0) currentSessionId = items[0].Id;
                             HudSessionItem selected = null;
@@ -1124,7 +1244,7 @@ namespace WpfShell
                                 if (item.Id == currentSessionId) { selected = item; break; }
                             }
                             UpdateSessionLabel();
-                            if (selected != null) ShowSession(selected.LogPath);
+                            if (selected != null && canLoadHistory) ShowSession(selected.LogPath);
                             RequestTimelineForCurrent();
                         }
                         catch { }
@@ -1155,8 +1275,10 @@ namespace WpfShell
 
         private async void LoadSessionTitle(HudSessionItem item)
         {
-            var title = await System.Threading.Tasks.Task.Run(() => SessionRepairService.ReadTitle(item.LogPath));
-            if (item.Id == currentSessionId && title != null && item.Title == null && sessionItems.Contains(item))
+            long selection = hudState.Selection;
+            string title;
+            try { title = await System.Threading.Tasks.Task.Run(() => SessionRepairService.ReadTitle(item.LogPath)); } catch { return; }
+            if (hudState.IsCurrent(selection) && item.Id == currentSessionId && title != null && item.Title == null && sessionItems.Contains(item))
                 UpdateSessionLabel(title);
         }
 
@@ -1200,6 +1322,7 @@ namespace WpfShell
 
         private void ShowSession(string logPath)
         {
+            long historyTicket = hudState.BeginHistory();
             currentLogPath = logPath;
             entries.Clear();
             Render();
@@ -1212,7 +1335,7 @@ namespace WpfShell
                 {
                     Dispatcher.BeginInvoke(new Action(delegate
                     {
-                        if (logPath != currentLogPath) return;
+                        if (!hudState.CanApplyHistory(historyTicket) || logPath != currentLogPath) return;
                         entries.Clear();
                         foreach (SessionMessage message in messages)
                         {
@@ -1456,6 +1579,9 @@ namespace WpfShell
 
         private void teardown()
         {
+            hudState.Close();
+            lock (eventGate) { eventsClosed = true; pendingEvents.Clear(); }
+            streamRenderTimer?.Stop();
             HudPrefs.Saved -= OnPrefsSaved;
             SaveSettings();
             try

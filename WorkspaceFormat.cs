@@ -7,6 +7,38 @@ using System.Text.Json.Nodes;
 
 namespace WpfShell
 {
+    // Shared path boundary for session readers, editors and workspace metadata.
+    internal sealed class SessionStoragePaths
+    {
+        internal string Home { get; }
+        internal string Sessions => Path.Combine(Home, "sessions");
+        internal string Index => Path.Combine(Home, "storages", "workspace.json");
+
+        internal SessionStoragePaths(string home)
+        {
+            if (string.IsNullOrWhiteSpace(home)) home = Environment.GetEnvironmentVariable("DSH_HOME");
+            if (string.IsNullOrWhiteSpace(home))
+                home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh");
+            Home = Path.GetFullPath(home);
+        }
+
+        internal string WorkspaceDirectory(string key)
+        {
+            if (string.IsNullOrWhiteSpace(key) || key == "." || key == ".." || key.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                key.Contains('/') || key.Contains('\\'))
+                throw new InvalidDataException("Invalid session workspace directory");
+            return Path.Combine(Sessions, key);
+        }
+
+        internal static string ToolboxFolder(string originalFolder, string subfolder)
+        {
+            string state = Environment.GetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR");
+            return string.IsNullOrWhiteSpace(state)
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), originalFolder, subfolder)
+                : Path.Combine(Path.GetFullPath(state), subfolder);
+        }
+    }
+
     // DSH 0.4 workspace domain v3 also accepts directory records from v2.
     public static class WorkspaceFormat
     {
@@ -22,6 +54,18 @@ namespace WpfShell
             }
             if (workspace["path"]?.GetValue<string>() is string direct && !string.IsNullOrWhiteSpace(direct))
                 yield return direct;
+        }
+
+        internal static string VolumeRoot(string path)
+        {
+            string full = Path.GetFullPath(path);
+            if (OperatingSystem.IsWindows()) return Path.GetPathRoot(full);
+            // Unix mounts can be independent filesystems under the same '/'.
+            // Choose the nearest mount root, not merely the filesystem syntax root.
+            return DriveInfo.GetDrives().Select(d => d.RootDirectory.FullName)
+                .Where(root => full == root || full.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    StringComparison.Ordinal))
+                .OrderByDescending(root => root.Length).FirstOrDefault() ?? Path.GetPathRoot(full);
         }
 
         public static string ProjectKey(string path)

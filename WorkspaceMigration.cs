@@ -32,6 +32,7 @@ namespace WpfShell
 
         private static Dictionary<string, string> InventoryProject(string path, CancellationToken token)
         {
+            RejectLinkedDirectory(path);
             var inventory = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             var pending = new Stack<string>();
             pending.Push(path);
@@ -58,6 +59,13 @@ namespace WpfShell
             return inventory;
         }
 
+        private static void VerifyProjectInventory(string path, Dictionary<string, string> expected, CancellationToken token)
+        {
+            var actual = InventoryProject(path, token);
+            if (expected.Count != actual.Count || expected.Except(actual).Any())
+                throw new IOException("复制期间项目内容发生变化，停止迁移：" + path);
+        }
+
         public (string Backup, string Archive) MigrateWorkspace(SessionEditWorkspace workspace, string newParent, CancellationToken token)
         {
             using var lease = LockWorkspace();
@@ -77,45 +85,43 @@ namespace WpfShell
                     Environment.GetFolderPath(Environment.SpecialFolder.Windows) }.Any(p => !string.IsNullOrEmpty(p) && ContainsDirectory(source, p)))
                 throw new IOException("目标已存在，或路径与受保护目录重叠。");
             var catalog = ListWorkspaces();
-            if (!catalog.Any(x => x.Id == workspace.Id && x.Path == workspace.Path && x.Title == workspace.Title) ||
+            if (!catalog.Any(x => x.Id == workspace.Id && x.Path == workspace.Path && x.Title == workspace.Title &&
+                    x.IndexedIds.SequenceEqual(workspace.IndexedIds)) ||
                 catalog.Any(x => x.Id != workspace.Id && Path.IsPathFullyQualified(x.Path) &&
                     (ContainsDirectory(source, x.Path) || ContainsDirectory(target, x.Path))))
                 throw new IOException("工作区已改变，或存在嵌套工作区。");
             token.ThrowIfCancellationRequested();
-            if (string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(parent), StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(WorkspaceFormat.VolumeRoot(source), WorkspaceFormat.VolumeRoot(parent), StringComparison.OrdinalIgnoreCase))
                 return (RelinkCore(workspace, target, token, source), null);
 
-            string suffix = Guid.NewGuid().ToString("N");
-            string stage = target + ".staging-" + suffix;
-            string archive = source + ".before-move-" + suffix;
-            bool archived = false, published = false;
+            var root = LoadIndex();
+            string backup = BackupIndex("relink", root);
+            var journal = BeginSessionJournal(root, backup, "move", source, target, workspace.Id);
+            string archive = ProjectArchive(journal);
             try
             {
+                var publication = BeginPublish(journal, target, "project-publish");
                 var original = InventoryProject(source, token);
-                CopyTree(source, stage, original.Count, null, token);
-                void Verify(string dir)
-                {
-                    var check = InventoryProject(dir, token);
-                    if (original.Count != check.Count || original.Except(check).Any())
-                        throw new IOException("复制期间项目内容发生变化，停止迁移。");
-                }
-                Verify(stage);
+                CopyTree(source, publication.Source, original.Count, null, token);
+                VerifyProjectInventory(publication.Source, original, token);
+                // Seal before the first archive/move; if cancellation interrupts a
+                // half-written copy, recovery keeps its unsealed bytes as evidence.
+                SealPublication(journal, publication);
                 token.ThrowIfCancellationRequested();
-                Directory.Move(source, archive);
-                archived = true;
-                Verify(archive);
+                StashJournaled(journal, source, archive, kind: "project-archive");
+                VerifyProjectInventory(archive, original, token);
                 token.ThrowIfCancellationRequested();
-                Directory.Move(stage, target);
-                published = true;
-                return (RelinkCore(workspace, target, token), archive);
+                PublishJournaled(journal, publication);
+                RelinkCore(workspace, target, token, supplied: journal);
             }
-            catch
+            catch (Exception failure)
             {
-                if (archived) Directory.Move(archive, source);
-                if (published) Directory.Move(target, stage);
-                if (Directory.Exists(stage)) DeleteTree(stage);
+                try { if (ResolveJournal(journal, ordinaryFailure: true)) return (backup, archive); }
+                catch (Exception recovery) { throw new AggregateException("迁移未完成，请检查恢复记录：" + JournalPath, failure, recovery); }
                 throw;
             }
+            if (!ResolveJournal(journal)) throw new IOException("跨盘迁移未提交，已恢复。");
+            return (backup, archive);
         }
     }
 }

@@ -165,10 +165,10 @@ namespace DshExternalTools
                 MessageBox.Show(this,
                     L.IsEnglish
                         ? "DSH version does not match this tool.\n\nInstalled: " + (DshEnvironment.InstalledVersion ?? "unknown") +
-                          "\nVerified: " + DshEnvironment.SupportedLabel +
+                          "\nTarget: " + DshEnvironment.SupportedLabel +
                           "\n\nReinstall is disabled to avoid installing the wrong version; Web DSH can still be tried."
                         : "DSH 版本与当前工具不匹配。\n\n当前安装: " + (DshEnvironment.InstalledVersion ?? "未知") +
-                          "\n本工具验证: " + DshEnvironment.SupportedLabel +
+                          "\n兼容目标: " + DshEnvironment.SupportedLabel +
                           "\n\n为避免装错版本，重装功能已禁用；Web 端仍可尝试启动。",
                     L.T("DSH 版本不匹配"),
                     MessageBoxButtons.OK,
@@ -719,6 +719,19 @@ namespace DshExternalTools
 
         internal void ToggleSafeMode(bool startAfter)
         {
+            if (store != null && store.HasPendingManifestEdit)
+            {
+                if (MessageBox.Show(this, "上次配置操作未完成。退出 DSH 后检查并恢复？冲突文件将保留。",
+                    "配置恢复", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+                try
+                {
+                    bool committed = store.RecoverPendingManifestEdit();
+                    RefreshState();
+                    MessageBox.Show(this, committed ? "上次配置操作已提交并核实。" : "已恢复配置操作前的状态。");
+                }
+                catch (Exception error) { MessageBox.Show(this, error.Message); }
+                return;
+            }
             if (snapshot == null) return;
             if (snapshot.SafeMode)
             {

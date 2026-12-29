@@ -20,26 +20,6 @@ using Microsoft.Win32;
 
 namespace DshExternalTools
 {
-    /// <summary>One selectable profile bundle.</summary>
-    public class BundleInfo
-    {
-        public string Name;
-        public bool Enabled;
-        public bool Installed;
-        public bool Builtin;
-        public bool Protected;
-        public bool Official;
-        public bool Self;
-        public string Version;
-        public string DisplayName;
-        public string Description;
-        public string PackagePath;
-        public string DependencySpec;
-        public string Author;
-        public string License;
-        public string Repository;
-    }
-
     /// <summary>One rotated profile backup.</summary>
     public class BackupInfo
     {
@@ -56,15 +36,6 @@ namespace DshExternalTools
         public string CreatedAt;
         public List<string> Removed;
         public List<string> Previous;
-    }
-
-    /// <summary>One diagnostic finding.</summary>
-    public class DiagItem
-    {
-        internal ProfileBom BomRepair;
-        public string Level;
-        public string Title;
-        public string Detail;
     }
 
     /// <summary>A snapshot used by the window and the self-test.</summary>
@@ -143,7 +114,7 @@ namespace DshExternalTools
                 return 1;
             }
         }
-#endif
+
 
         /// <summary>
         /// Headless verification: read the live manifest without changing it, then
@@ -488,13 +459,14 @@ namespace DshExternalTools
             }
             return written ? 0 : 1;
         }
+#endif
     }
 
     /// <summary>
     /// Direct reader/writer for the profile manifest. It deliberately uses only
     /// .NET Framework and never loads DSH, Node, or the plugin.
     /// </summary>
-    public class ManifestStore
+    public partial class ManifestStore
     {
         public static readonly string[] ProtectedNames = new string[]
         {
@@ -543,70 +515,12 @@ namespace DshExternalTools
 
         public static string ResolveProfile(string explicitDir)
         {
-            if (!string.IsNullOrEmpty(explicitDir))
-            {
-                return Path.GetFullPath(explicitDir);
-            }
-
-            string saved = LoadSavedProfile();
-            if (!string.IsNullOrEmpty(saved) && File.Exists(Path.Combine(saved, "package.json")))
-            {
-                return saved;
-            }
-
-            string environment = Environment.GetEnvironmentVariable("DSH_PROFILE_DIR");
-            if (!string.IsNullOrWhiteSpace(environment))
-            {
-                return Path.GetFullPath(environment);
-            }
-
-            string home = Environment.GetEnvironmentVariable("DSH_HOME");
-            if (string.IsNullOrEmpty(home))
-            {
-                home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh");
-            }
-            string profile = Environment.GetEnvironmentVariable("DSH_PROFILE");
-            if (string.IsNullOrEmpty(profile))
-            {
-                profile = "desktop";
-            }
-            return Path.GetFullPath(Path.Combine(home, "profiles", profile));
-        }
-
-        private static string SettingsPath
-        {
-            get
-            {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                    "dsh-external-tools",
-                    "profile.txt");
-            }
+            return ProfileLocations.ResolveProfile(explicitDir);
         }
 
         public static void SaveProfile(string directory)
         {
-            string parent = Path.GetDirectoryName(SettingsPath);
-            if (!string.IsNullOrEmpty(parent))
-            {
-                Directory.CreateDirectory(parent);
-            }
-            File.WriteAllText(SettingsPath, directory, Utf8NoBom);
-        }
-
-        private static string LoadSavedProfile()
-        {
-            try
-            {
-                if (File.Exists(SettingsPath))
-                {
-                    return File.ReadAllText(SettingsPath).Trim();
-                }
-            }
-            catch
-            {
-            }
-            return null;
+            ProfileLocations.SaveProfile(directory);
         }
 
         public string ReadManifestText()
@@ -973,19 +887,15 @@ namespace DshExternalTools
                 throw new InvalidOperationException("DSH 正在运行。请先完全退出 DeepSeek Harness，或勾选“强制写入”。");
             }
 
-            string backup = BackupManifest((enabled ? "启用插件：" : "禁用插件：") + name);
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
             if (enabled) selected.Add(name);
             else selected.RemoveAll(item => item == name);
             profile["bundles"] = selected.ToArray();
-            WriteManifest(PrettyJson(doc, 0) + "\n", original);
-
-            List<string> check = GetBundles(ReadDoc());
-            if (check.Contains(name) != enabled)
-            {
-                throw new InvalidOperationException("写入后校验失败。备份：" + backup);
-            }
+            string proposed = PrettyJson(doc, 0) + "\n";
+            if (GetBundles(AsDict(Parse(proposed))).Contains(name) != enabled)
+                throw new InvalidOperationException("无法生成预期的插件启动列表。");
+            CommitManifest(original, proposed, (enabled ? "启用插件：" : "禁用插件：") + name, force);
             Log((enabled ? "enable " : "disable ") + name + " changed=true force=" + force);
             return true;
         }
@@ -1060,15 +970,24 @@ namespace DshExternalTools
 
         public string BackupManifest(string reason = null)
         {
-            RejectLink(ManifestPath);
+            using (ToolboxWriteLock.Profile(ProfileDir))
+            {
+                RejectLink(ManifestPath);
+                string target = BackupLocked(File.ReadAllBytes(ManifestPath), reason);
+                PruneBackups(target);
+                return target;
+            }
+        }
+
+        private string BackupLocked(byte[] bytes, string reason)
+        {
             CheckBackupDirectory();
             Directory.CreateDirectory(BackupDir);
             string name = "package.backup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json";
             string target = Path.Combine(BackupDir, name);
-            File.Copy(ManifestPath, target, false);
-            File.SetLastWriteTimeUtc(target, DateTime.UtcNow);
+            ReplaceLocked(target, bytes, null);
+            RequireBytes(target, bytes);
             if (!string.IsNullOrEmpty(reason)) RecordBackupReason(name, reason);
-            PruneBackups(target);
             return target;
         }
 
@@ -1100,7 +1019,9 @@ namespace DshExternalTools
                 string original;
                 var reasons = LoadBackupReasons(out original);
                 reasons[fileName] = reason;
-                WriteChecked(BackupReasonsPath, Serializer.Serialize(reasons), original);
+                byte[] previous = original == null ? null : File.ReadAllBytes(BackupReasonsPath);
+                if (previous != null && Decode(previous) != original) return;
+                ReplaceLocked(BackupReasonsPath, Utf8NoBom.GetBytes(Serializer.Serialize(reasons)), previous);
             }
             catch { } // Labels are optional. Preserve a concurrently edited or damaged file.
         }
@@ -1130,6 +1051,11 @@ namespace DshExternalTools
 
         public void RestoreBackup(string path, bool force)
         {
+            RestoreBackup(path, force, null, null);
+        }
+
+        internal void RestoreBackup(string path, bool force, string expectedCurrent, string expectedBackup)
+        {
             string full = CheckedBackupPath(path);
             if (!File.Exists(full))
             {
@@ -1141,19 +1067,19 @@ namespace DshExternalTools
             }
 
             string text = File.ReadAllText(full, Encoding.UTF8).TrimStart('\uFEFF');
-            Dictionary<string, object> doc = Parse(text) as Dictionary<string, object>;
-            ValidateStartupList(doc);
             string original = ReadManifestText();
-            BackupManifest("恢复旧备份前");
-            WriteManifest(text, original);
-            ReadDoc();
+            if (expectedCurrent != null && (original != expectedCurrent || text != expectedBackup))
+                throw new IOException(L.IsEnglish ? "Profile or backup changed. Review again." : "配置或备份已变化，请重新核对。");
+            CommitManifest(original, text, "恢复旧备份前", force, restorePath: full);
             Log("restore " + Path.GetFileName(full));
         }
 
-        public string EnterSafeMode(bool force)
+        public string EnterSafeMode(bool force, string expectedManifest = null)
         {
             if (File.Exists(SafeModePath)) throw new InvalidOperationException("已有安全模式恢复记录，请先退出安全模式。");
             string original = ReadManifestText();
+            if (expectedManifest != null && original != expectedManifest)
+                throw new IOException("已确认的启动配置已变化，请重新核对。");
             var doc = AsDict(Parse(original));
             ValidateStartupList(doc);
             List<string> selected = GetBundles(doc);
@@ -1185,7 +1111,6 @@ namespace DshExternalTools
                 throw new InvalidOperationException("DSH 正在运行。请先结束 DSH 进程，或勾选“强制写入”。");
             }
 
-            string backup = BackupManifest("进入安全模式前");
             SafeModeInfo info = new SafeModeInfo();
             info.CreatedAt = DateTime.Now.ToString("o", CultureInfo.InvariantCulture);
             info.Removed = removed;
@@ -1196,24 +1121,16 @@ namespace DshExternalTools
             payload["Removed"] = info.Removed.ToArray();
             payload["Previous"] = info.Previous.ToArray();
             string record = PrettyJson(payload, 0);
-            WriteChecked(SafeModePath, record, null);
 
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
             profile["bundles"] = keep.ToArray();
-            try { WriteManifest(PrettyJson(doc, 0) + "\n", original); }
-            catch
-            {
-                // Only undo our own marker if the manifest commit failed.
-                if (File.ReadAllText(SafeModePath) == record) File.Delete(SafeModePath);
-                throw;
-            }
-            ReadDoc();
+            string backup = CommitManifest(original, PrettyJson(doc, 0) + "\n", "进入安全模式前", force, nextRecord: record);
             Log("safe-mode enter removed=" + removed.Count);
             return "已进入安全模式，停用 " + removed.Count + " 个插件。\n备份：" + backup;
         }
 
-        public string ExitSafeMode(bool force)
+        public string ExitSafeMode(bool force, string expectedManifest = null, string expectedSafeMode = null)
         {
             RejectLink(ToolsDir);
             RejectLink(SafeModePath);
@@ -1226,7 +1143,10 @@ namespace DshExternalTools
                 throw new InvalidOperationException("DSH 正在运行。请先结束 DSH 进程，或勾选“强制写入”。");
             }
 
-            Dictionary<string, object> raw = AsDict(Parse(File.ReadAllText(SafeModePath, Encoding.UTF8).TrimStart('\uFEFF')));
+            string record = File.ReadAllText(SafeModePath, Encoding.UTF8).TrimStart('\uFEFF');
+            if (expectedSafeMode != null && record != expectedSafeMode)
+                throw new IOException("已确认的安全模式记录已变化，请重新核对。");
+            Dictionary<string, object> raw = AsDict(Parse(record));
             if (raw == null)
             {
                 throw new InvalidOperationException("安全模式记录无法解析");
@@ -1240,10 +1160,11 @@ namespace DshExternalTools
             foreach (string name in removed) info.Removed.Add(name);
 
             string original = ReadManifestText();
+            if (expectedManifest != null && original != expectedManifest)
+                throw new IOException("已确认的启动配置已变化，请重新核对。");
             var doc = AsDict(Parse(original));
             ValidateStartupList(doc);
             List<string> selected = GetBundles(doc);
-            string backup = BackupManifest("退出安全模式前");
             object previous;
             if (raw.TryGetValue("Previous", out previous) && previous is object[])
                 foreach (object item in (object[])previous)
@@ -1265,61 +1186,43 @@ namespace DshExternalTools
             Dictionary<string, object> dsh = EnsureDict(doc, "dsh");
             Dictionary<string, object> profile = EnsureDict(dsh, "profile");
             profile["bundles"] = selected.ToArray();
-            WriteManifest(PrettyJson(doc, 0) + "\n", original);
-            ReadDoc();
-
-            string archived = Path.Combine(BackupDir, "safe-mode-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".json");
-            File.Move(SafeModePath, archived);
+            string backup = CommitManifest(original, PrettyJson(doc, 0) + "\n", "退出安全模式前", force, expectedRecord: record);
             Log("safe-mode exit restored=" + restored);
             return "已退出安全模式，恢复 " + restored + " 个插件。\n备份：" + backup;
         }
 
-        public void ResetPatchLayer()
+        public byte[] ReadPatchSnapshot()
         {
             string patch = Path.Combine(ProfileDir, "cordis.patch.yml");
             RejectLink(patch);
-            string original = File.Exists(patch) ? File.ReadAllText(patch) : null;
+            return File.Exists(patch) ? File.ReadAllBytes(patch) : null;
+        }
+
+        public void ResetPatchLayer() { ResetPatchLayer(true, null, false); }
+
+        public void ResetPatchLayer(bool force, byte[] expected, bool reviewed)
+        {
+            string patch = Path.Combine(ProfileDir, "cordis.patch.yml");
             string target = null;
-            if (original != null)
+            using (ToolboxWriteLock.Profile(ProfileDir))
             {
-                CheckBackupDirectory();
-                Directory.CreateDirectory(BackupDir);
-                target = Path.Combine(BackupDir, "cordis.patch-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".yml");
-                File.Copy(patch, target, false);
-            }
-            WriteChecked(patch, "[]\n", original);
-            Log(target == null ? "patch created" : "patch reset backup=" + target);
-        }
-
-        public void WriteManifest(string json, string original)
-        {
-            WriteChecked(ManifestPath, json, original);
-        }
-
-        // A null original means the destination must not exist.
-        private void WriteChecked(string path, string text, string original)
-        {
-            string temporary = path + ".dshx-" + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write))
-                using (var writer = new StreamWriter(file, Utf8NoBom)) writer.Write(text);
-                using (ToolboxWriteLock.Profile(ProfileDir))
+                RejectLink(patch);
+                if (!force && DshProcessCount() > 0) throw new InvalidOperationException("请先退出 DSH。");
+                byte[] original = File.Exists(patch) ? File.ReadAllBytes(patch) : null;
+                if (reviewed && ((expected == null) != (original == null) ||
+                    (expected != null && !System.Linq.Enumerable.SequenceEqual(expected, original))))
+                    throw new IOException("已确认的 patch 文件已变化，请重新核对。");
+                if (original != null)
                 {
-                    RejectLink(path);
-                    if (original == null) File.Move(temporary, path);
-                    else
-                    {
-                        if (File.ReadAllText(path) != original) throw new IOException("文件已变化，请重新检查：" + path);
-                        File.Replace(temporary, path, null);
-                    }
+                    CheckBackupDirectory();
+                    Directory.CreateDirectory(BackupDir);
+                    target = Path.Combine(BackupDir, "cordis.patch-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + Guid.NewGuid().ToString("N") + ".yml");
+                    ReplaceLocked(target, original, null);
+                    RequireBytes(target, original);
                 }
+                ReplaceLocked(patch, Utf8NoBom.GetBytes("[]\n"), original);
             }
-            finally
-            {
-                try { File.Delete(temporary); }
-                catch { }
-            }
+            Log(target == null ? "patch created" : "patch reset backup=" + target);
         }
 
         public void Log(string line)
@@ -1527,8 +1430,9 @@ namespace DshExternalTools
             }
             else
             {
-                items.Add(Item("OK", "DSH 版本", DshEnvironment.InstalledVersion + " · " +
-                    DshEnvironment.StateText + "（本工具验证到 " + DshEnvironment.SupportedLabel + "）"));
+                bool compatible = DshEnvironment.State == DshVersionState.Matched && !DshEnvironment.InstalledIsNewer;
+                items.Add(Item(compatible ? "OK" : "WARN", "DSH 版本", DshEnvironment.InstalledVersion + " · " +
+                    L.T(DshEnvironment.StateText) + " · " + L.T("兼容目标") + " " + DshEnvironment.SupportedLabel));
             }
 
             string desktopSettings = Path.Combine(desktopDir, "desktop", "settings.json");
@@ -1758,9 +1662,15 @@ namespace DshExternalTools
         {
             List<string> files = new List<string>();
             AddFile(files, Path.Combine(profileDir, "hub.log"));
-            AddDirectory(files, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh", "logs"));
-            AddDirectory(files, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeepSeek Harness", "logs"));
-            AddDirectory(files, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeepSeek Harness", "logs"));
+            string home = Environment.GetEnvironmentVariable("DSH_HOME");
+            if (!string.IsNullOrWhiteSpace(home))
+                AddDirectory(files, Path.Combine(Path.GetFullPath(home), "logs"));
+            else
+            {
+                AddDirectory(files, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh", "logs"));
+                AddDirectory(files, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DeepSeek Harness", "logs"));
+                AddDirectory(files, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DeepSeek Harness", "logs"));
+            }
             files.Sort(delegate(string left, string right)
             {
                 return File.GetLastWriteTime(right).CompareTo(File.GetLastWriteTime(left));

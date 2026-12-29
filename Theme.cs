@@ -35,6 +35,9 @@ namespace WpfShell
             return true;
         }
 
+        internal static Uri ResourceUri(string path) => new Uri("pack://application:,,,/" +
+            typeof(Theme).Assembly.GetName().Name + ";component/" + path);
+
         internal static void Load()
         {
             var selected = ThemeKind.Whale;
@@ -64,7 +67,7 @@ namespace WpfShell
             bool dark = selected == ThemeKind.Dark;
             var palette = new ResourceDictionary
             {
-                Source = new Uri("Theme" + selected + ".xaml", UriKind.Relative)
+                Source = ResourceUri("Theme" + selected + ".xaml")
             };
             NavigationArt.AddTo(palette, selected);
             foreach (ThemeKind kind in Enum.GetValues<ThemeKind>())
@@ -146,6 +149,9 @@ namespace WpfShell
 
         internal static void WindowFrame(Window window)
         {
+            window.UseLayoutRounding = true;
+            window.SnapsToDevicePixels = true;
+            System.Windows.Media.TextOptions.SetTextFormattingMode(window, System.Windows.Media.TextFormattingMode.Display);
             window.SourceInitialized -= RoundWindow;
             window.SourceInitialized += RoundWindow;
         }
@@ -199,7 +205,7 @@ namespace WpfShell
         internal static void StyleDialog(Window window)
         {
             WindowFrame(window);
-            window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
+            window.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = ResourceUri("WorkspaceControls.xaml") });
             Motion.Dialog(window);
             window.SetResourceReference(Window.BackgroundProperty, "PageBrush");
             window.SetResourceReference(Window.ForegroundProperty, "InkBrush");

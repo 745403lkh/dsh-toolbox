@@ -24,6 +24,9 @@
     <sys:String x:Key="StatDsh">DSH processes</sys:String>
     <sys:String x:Key="StatBackup">Backups</sys:String>
     <sys:String x:Key="StatSafety">Safe mode</sys:String>
+    <sys:String x:Key="RecentSessionsLabel">Recent sessions</sys:String>
+    <sys:String x:Key="SessionArchivedTag">Archived</sys:String>
+    <sys:String x:Key="FindSession">Find session</sys:String>
     <sys:String x:Key="Tools">Quick access</sys:String>
     <sys:String x:Key="CustomizeTools">Customize</sys:String>
     <sys:String x:Key="ResetTools">Reset to defaults</sys:String>

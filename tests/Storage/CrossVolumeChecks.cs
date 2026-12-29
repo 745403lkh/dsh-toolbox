@@ -90,8 +90,8 @@ static class CrossVolumeChecks
             return;
         }
         bool usable = Path.IsPathFullyQualified(secondVolume) && Directory.Exists(secondVolume) &&
-            !string.Equals(Path.GetPathRoot(secondVolume), Path.GetPathRoot(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase);
-        check(usable, "DSH_TEST_SECOND_VOLUME is an existing absolute directory on another drive than " + Path.GetPathRoot(Path.GetFullPath(root)));
+            !string.Equals(WorkspaceFormat.VolumeRoot(secondVolume), WorkspaceFormat.VolumeRoot(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase);
+        check(usable, "DSH_TEST_SECOND_VOLUME is an existing absolute directory on another drive than " + WorkspaceFormat.VolumeRoot(Path.GetFullPath(root)));
         if (!usable) return;
         string second = Path.TrimEndingDirectorySeparator(Path.GetFullPath(secondVolume));
         string Dest(string name) => Directory.CreateDirectory(Path.Combine(second, name)).FullName;
@@ -112,8 +112,8 @@ static class CrossVolumeChecks
                 string oldStore = f.Store(f.Project), newStore = f.Store(target);
                 var ws = f.Editor.ListWorkspaces().Single();
                 var cross = f.Editor.MigrateWorkspace(ws, parent, default);
-                check(cross.Archive != null && Path.GetPathRoot(target) == Path.GetPathRoot(parent) &&
-                    Path.GetPathRoot(ws.Path) != Path.GetPathRoot(target), "cross-volume target and archive reported on second drive");
+                check(cross.Archive != null && WorkspaceFormat.VolumeRoot(target) == WorkspaceFormat.VolumeRoot(parent) &&
+                    WorkspaceFormat.VolumeRoot(ws.Path) != WorkspaceFormat.VolumeRoot(target), "cross-volume target and archive reported on second drive");
                 check(!Directory.Exists(f.Project) && Directory.Exists(target) && Directory.Exists(cross.Archive) &&
                     Path.GetFileName(cross.Archive).StartsWith("project.before-move-") &&
                     Path.GetDirectoryName(cross.Archive) == Path.GetDirectoryName(f.Project),

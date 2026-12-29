@@ -25,6 +25,15 @@ if (args is ["--interrupt-delete" or "--interrupt-move", var fixture])
     return 1;
 }
 
+if (args.Length == 3 && args[0] == "--profile-pair-crash")
+    return ProfilePairJournalChecks.Child(args[1], args[2]);
+
+if (args.Length == 3 && args[0] == "--restore-journal-crash")
+    return RestoreJournalChecks.Child(args[1], args[2]);
+
+if (args.Length == 4 && args[0] == "--journal-crash-fixture")
+    return JournalChecks.CrashChild(args[1], args[2], args[3]);
+
 var root = Directory.CreateTempSubdirectory("dsh-storage-").FullName;
 string Dir(string relative) => Directory.CreateDirectory(Path.Combine(root, relative)).FullName;
 string Put(string relative, string text)
@@ -50,8 +59,15 @@ try
 {
     ScheduleChecks.Run(Dir("schedule"), Check);
     SessionChecks.Run(Dir("session-tests"), Check);
+    JournalChecks.Run(Dir("journal-tests"), Check);
+    RestoreJournalChecks.Run(Dir("restore-journal-tests"), Check);
+    ProfilePairJournalChecks.Run(Dir("profile-pair-journal-tests"), Check);
     CrossVolumeChecks.Run(Dir("cross-volume"), Environment.GetEnvironmentVariable("DSH_TEST_SECOND_VOLUME"), Check);
     string home = Dir("dsh"), profile = Dir("dsh/profiles/demo"), output = Dir("snapshots");
+    string missingProfile = Path.Combine(root, "not-created-profile");
+    Check(Rejected(() => new FullBackupService(missingProfile, home, output).CreateBackup(
+        new BackupOptions { Mode = BackupMode.Config }, default, null)) && !Directory.Exists(missingProfile),
+        "a missing backup profile does not create directories before refusing");
     var service = new FullBackupService(profile, home, output);
     var index = Put("dsh/storages/workspace.json", "{}");
     var plugin = Put("dsh/storages/demo/data.json", "data");
@@ -94,6 +110,12 @@ try
         Directory.CreateSymbolicLink(alias, saved.Path);
         Check(FullBackupService.ListBackups(profile, output).Count == 1, "history ignores linked snapshot folders");
         Directory.Delete(alias);
+        var realLockParent = Dir("unrelated-lock-test");
+        string lockAlias = Path.Combine(root, "lock-alias");
+        Directory.CreateSymbolicLink(lockAlias, realLockParent);
+        Check(Rejected(() => { using var lease = DshExternalTools.ToolboxWriteLock.Profile(Path.Combine(lockAlias, "missing")); }) &&
+            !Directory.Exists(Path.Combine(realLockParent, "missing")), "lock creation refuses linked ancestors before writing");
+        Directory.Delete(lockAlias);
         var storage = Path.GetDirectoryName(plugin)!;
         Directory.Move(storage, storage + "-old");
         Directory.CreateSymbolicLink(storage, storage + "-old");

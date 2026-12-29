@@ -13,12 +13,15 @@ namespace WpfShell
             var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) };
             BridgeEvent shown = null;
             TextBlock heading = null;
+            ProgressBar countdown = null;
+            long available = 1;
             Button allow = null, reject = null;
             long displayedAt = 0;
 
             void Update()
             {
-                var request = BridgeService.NextApproval();
+                var request = HudViewModel.CanUseLiveActions(bridge.Connected, hudState.Closed)
+                    ? BridgeService.NextApproval() : null;
                 if (request != shown)
                 {
                     shown = request;
@@ -38,10 +41,23 @@ namespace WpfShell
                     heading.MouseLeftButtonDown += delegate { DragMove(); };
                     DockPanel.SetDock(heading, Dock.Top);
                     panel.Children.Add(heading);
+                    available = Math.Max(1, request.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    countdown = new ProgressBar { Height = 3, Maximum = available, Value = available,
+                        Foreground = Brushes.Gold, Background = Brushes.SlateGray, BorderThickness = new Thickness(0),
+                        Margin = new Thickness(6, 0, 6, 3), IsHitTestVisible = false };
+                    DockPanel.SetDock(countdown, Dock.Top);
+                    panel.Children.Add(countdown);
                     var actions = new StackPanel { Orientation = Orientation.Horizontal,
                         HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 5, 0, 0) };
-                    allow = SmallButton(HudLabel("仅允许本次", "Allow once"), () => BridgeService.AnswerFromHud(request, true));
-                    reject = SmallButton(HudLabel("拒绝", "Reject"), () => BridgeService.AnswerFromHud(request, false));
+                    void Answer(bool accepted)
+                    {
+                        if (HudViewModel.CanUseLiveActions(bridge.Connected, hudState.Closed) && HudViewModel.CanAnswer(BridgeService.NextApproval(), request,
+                            request.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                            Environment.TickCount64 - displayedAt, accepted, request.ApprovalSource != null))
+                            BridgeService.AnswerFromHud(request, accepted);
+                    }
+                    allow = SmallButton(HudLabel("仅允许本次", "Allow once"), () => Answer(true));
+                    reject = SmallButton(HudLabel("拒绝", "Reject"), () => Answer(false));
                     actions.Children.Add(SmallButton(HudLabel("打开 DSH", "Open DSH"), HudLauncher.FocusDsh));
                     actions.Children.Add(reject);
                     actions.Children.Add(allow);
@@ -58,12 +74,17 @@ namespace WpfShell
                     timer.Start();
                 }
                 if (request == null) return;
-                double seconds = Math.Ceiling((request.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) / 1000.0);
-                heading.Text = HudLabel($"需要授权 · {seconds} 秒后交回 DSH", $"Approval · back to DSH in {seconds}s");
+                long remaining = request.ExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                countdown.Value = Math.Clamp(remaining, 0L, available);
+                double seconds = Math.Ceiling(Math.Max(0L, remaining) / 1000.0);
+                string caption = HudLabel($"需要授权 · {seconds} 秒后交回 DSH", $"Approval · back to DSH in {seconds}s");
+                if (heading.Text != caption) heading.Text = caption;
                 // Avoid accepting a click meant for the underlying conversation or previous request.
-                reject.IsEnabled = Environment.TickCount64 - displayedAt >= 500;
+                reject.IsEnabled = HudViewModel.CanUseLiveActions(bridge.Connected, hudState.Closed) &&
+                    HudViewModel.CanAnswer(shown, request, remaining, Environment.TickCount64 - displayedAt, false, false);
                 allow.IsEnabled = reject.IsEnabled && request.ApprovalSource != null;
             }
+            timer.Tick += delegate { Update(); };
             BridgeService.ApprovalsChanged += Update;
             Closed += delegate { timer.Stop(); BridgeService.ApprovalsChanged -= Update; };
             Update();

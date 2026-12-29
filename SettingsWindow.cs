@@ -63,8 +63,8 @@ namespace WpfShell
                 int choice = i;
                 var panel = new StackPanel();
                 var swatch = new Grid { Height = 46, Margin = new Thickness(0,0,0,5) };
-                var palette = new ResourceDictionary { Source = new Uri("Theme" +
-                    (i == (int)ThemeKind.SystemDefault ? "Classic" : ((ThemeKind)i).ToString()) + ".xaml", UriKind.Relative) };
+                var palette = new ResourceDictionary { Source = Theme.ResourceUri("Theme" +
+                    (i == (int)ThemeKind.SystemDefault ? "Classic" : ((ThemeKind)i).ToString()) + ".xaml") };
                 swatch.Background = (Brush)palette["PageBrush"];
                 swatch.Children.Add(new Border { HorizontalAlignment = HorizontalAlignment.Left, Width = 24,
                     Background = (Brush)palette["SidebarBrush"] });
@@ -95,18 +95,7 @@ namespace WpfShell
                 if (Application.Current.MainWindow is MainWindow window && scale.SelectedIndex >= 0)
                     DisplayOptions.Apply(window, scale.SelectedIndex);
             };
-            var motion = new CheckBox
-            {
-                Content = L.IsEnglish ? "Interface animations" : "界面动效",
-                ToolTip = L.IsEnglish ? "Respects Windows animation and contrast settings." : "跟随 Windows 动画与高对比度设置。",
-                IsChecked = DisplayOptions.Animate, Margin = new Thickness(0,4,0,12)
-            };
-            motion.Click += delegate
-            {
-                DisplayOptions.Animate = motion.IsChecked == true;
-                ThemeChanged?.Invoke();
-            };
-            root.Children.Add(motion);
+            root.Children.Add(MotionSettings.Create(() => ThemeChanged?.Invoke()));
             int hostStart = root.Children.Count;
             var live = new Button { Content = L.IsEnglish ? "DSH live settings · Models, permissions, MCP" : "DSH 在线设置 · 模型、权限与 MCP", Height = 34, Margin = new Thickness(0,0,0,12) };
             live.Click += delegate { new LiveSettingsWindow { Owner = this }.ShowDialog(); };
@@ -206,14 +195,14 @@ namespace WpfShell
             }));
             root.Children.Add(aboutRow);
 
-            var body = PageFactory.Card(root);
+            var body = PageControls.Card(root);
             body.Padding = new Thickness(0);
             body.Margin = new Thickness(12);
             var categories = new ListBox { Width = 148, Margin = new Thickness(12,12,0,12), BorderThickness = new Thickness(0),
                 ItemsSource = L.IsEnglish ? new[] { "Appearance", "DSH", "Notifications", "Language & info" }
                     : new[] { "外观与布局", "DSH 设置", "通知与免打扰", "语言与关于" } };
             var shell = new DockPanel();
-            shell.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("WorkspaceControls.xaml", UriKind.Relative) });
+            shell.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = Theme.ResourceUri("WorkspaceControls.xaml") });
             shell.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             DockPanel.SetDock(categories, Dock.Left);
             var close = Theme.FramelessClose(this);

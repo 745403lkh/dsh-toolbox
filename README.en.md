@@ -100,6 +100,12 @@ What it can do:
 
 **Plugin Control** renders Markdown in the sidebar and details window. Select text or copy the original README excerpt (up to 7,000 characters). Images show their captions without fetching remote content. External web links prompt for confirmation.
 
+**Recent sessions** shows the three most recently modified unarchived sessions. Select a card to read it. Untitled sessions show their ID. Use the eye button to hide the cards. The toolbox remembers your choice.
+
+**Read and Organize**. In Read, select a conversation to switch the preview, select text or copy its session ID. Narrow windows use a workspace picker in place of the first column. In Organize, select one or more sessions on either side and check the count and direction before copying or moving. Switching back to Read clears batch selections. Handle unsent drafts before switching views.
+
+**Find session** on the home page or press Ctrl+K and choose Sessions. Search local indexed conversations by title, workspace or session ID. An empty query shows the most recently modified sessions, up to 60. Press Enter or double-click to select a match in the editor. Search works offline. With the updated bridge and a running toolbox, choose **View in DSH Toolbox** from a DSH session row or header menu. See [menu support](bridge/README.md#session-link).
+
 **Session editor** filters all, unarchived or archived sessions alongside title/ID and modified dates. Both lists and reading mode use the filter. Archived sessions have a badge; filtering reads the DSH index without changing archive status.
 
 Open HUD settings with the gear on the right of the home card or in the HUD header. Workspace cards stay in place, with theme-aware highlighting on hover, keyboard focus and valid drag targets. Dropping selects the source and target only. Merge and copy remain separate actions.
@@ -120,6 +126,18 @@ Choose Blue Archive, Classic, Minecraft, DeepSeek Whale, Dark or Follow Windows 
 - **Reinstall DSH**: only opens the official installer; no automatic uninstall or silent install. Prefers `%LOCALAPPDATA%\@deepseek-aidsh-desktop-updater\installer.exe` and falls back to a file picker.
 - **About**: portable notes, version, paths, protected-plugin list, and license.
 
+### Motion and isolated testing
+
+Under Settings, turn motion off or choose Light, Standard, or Enhanced. When Windows animations are off or high contrast is enabled, the toolbox shows the final state immediately. In automatic mode, Remote Desktop and software-only rendering use Light motion.
+
+When testing, set both `DSH_HOME` (test data root) and `DSH_TOOLBOX_STATE_DIR` (toolbox test state). The latter keeps the last selected profile separate from everyday use. Changing `DSH_HOME` alone is not full isolation. See the [architecture and verification guide](docs/ARCHITECTURE.md).
+
+### Recovering an interrupted edit
+
+If a profile change, session edit, workspace migration or full-backup restore was interrupted, the toolbox blocks the affected writes and prompts you to close DSH, then check the previous edit on the Safe mode, Session editor, or Backup page.
+
+Recovery verifies the original index, current files, backup and transaction fingerprints. It rolls back or confirms an already-committed operation only when the state is unambiguous. Conflicting files and recovery records are preserved; do not remove a recovery marker merely to proceed. Keep the source backup and any partially copied staging contents when automatic recovery cannot establish a safe result.
+
 ### Language
 
 Choose the system default, Simplified Chinese or English in **Settings → Language**. Changes apply immediately. Both languages are embedded in the executable.
@@ -132,7 +150,9 @@ Choose the system default, Simplified Chinese or English in **Settings → Langu
 
 ### DSH version validation
 
-- On startup, reads the file version of `DeepSeek Harness.exe` and compares it with the verified series `0.4.0`; a newer series runs as "newer, unverified".
+- The refactored WPF application is the main development line. It reads the file version of `DeepSeek Harness.exe`, retains 0.4.0 support and targets the [0.4.1-alpha.1 interfaces](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1). Later prereleases, stable builds and ambiguous 0.4.1.0 versions remain available with an unverified warning.
+- Copying, moving or relinking a workspace inside the detected desktop installation requires a second confirmation. Choose a separate project folder to avoid losing files during DSH updates.
+- Log analysis distinguishes review denial, other calls stopped in the same response, user rejection, reviewer failure and an unavailable Auto preset. Handle response-wide approvals in DSH.
 - Version mismatch: show a startup dialog and **disable the reinstall entry**; the web launcher may still be attempted.
 - DSH not found: show a startup dialog; **reinstall remains available** (useful for installing DSH); the web launcher is unavailable.
 - DSH paths are resolved from `DSH_NODE_EXECUTABLE`, the uninstall registry `InstallLocation`, and common install directories. Launching the standalone EXE from Explorer does not depend on the current shell environment.

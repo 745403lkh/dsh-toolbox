@@ -40,7 +40,6 @@ namespace WpfShell
             if (ManifestStore.DshProcessCount() != 0) throw new InvalidOperationException("请先退出 DSH。");
             if (Started != reproduced.HasValue || Candidates.Length < 2)
                 throw new InvalidOperationException("当前轮次不适用。");
-            using var guard = new FileStream(store.ManifestPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
             string before = File.ReadAllText(store.ManifestPath);
             var doc = JsonNode.Parse(before, documentOptions: new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             var profile = doc?["dsh"]?["profile"];
@@ -52,17 +51,8 @@ namespace WpfShell
             profile["bundles"] = JsonSerializer.SerializeToNode(Enabled(next));
             var updated = state.DeepClone();
             updated["Bisect"] = JsonSerializer.SerializeToNode(next);
-            string temp = store.SafeModePath + "." + Guid.NewGuid().ToString("N");
-            try
-            {
-                File.WriteAllText(temp, updated.ToJsonString());
-                store.BackupManifest("插件二分排查");
-                var after = doc.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true });
-                store.WriteManifest(after, before);
-                try { File.Replace(temp, store.SafeModePath, null); }
-                catch { store.WriteManifest(before, after); throw; }
-            }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            var after = doc.ToJsonString(new JsonSerializerOptions(JsonSerializerOptions.Default) { WriteIndented = true });
+            store.CommitManifest(before, after, "插件二分排查", false, snapshot, updated.ToJsonString());
         }
     }
 }

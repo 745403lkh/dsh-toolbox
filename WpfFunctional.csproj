@@ -9,6 +9,7 @@
     <AssemblyName>DshExternalTools-WPF</AssemblyName>
     <StartupObject>WpfShell.App</StartupObject>
     <DefineConstants>$(DefineConstants);WPF_SHELL</DefineConstants>
+    <DefineConstants Condition="'$(IsolatedPreview)' == 'true'">$(DefineConstants);ISOLATED_PREVIEW</DefineConstants>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -36,7 +37,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="bridge/package.json;bridge/cordis.patch.yml;bridge/README.md;bridge/icon.png;bridge/lib/index.js;bridge/lib/settings.js;bridge/lib/composer.js"
+    <Compile Remove="src-exe/MainForm.cs;src-exe/Modules/**/*.cs;src-exe/ModuleCard.cs;src-exe/ModuleIcon.cs;src-exe/ToolModule.cs;src-exe/Ui.cs" />
+    <EmbeddedResource Include="bridge/package.json;bridge/cordis.patch.yml;bridge/README.md;bridge/icon.png;bridge/lib/index.js;bridge/lib/settings.js;bridge/lib/composer.js;bridge/lib/client.js"
                       LogicalName="Bridge.%(Filename)%(Extension)" />
     <Resource Include="icons\*.png" />
     <Resource Include="app-256.png" />

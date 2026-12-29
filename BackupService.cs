@@ -125,7 +125,7 @@ namespace WpfShell
         public int Unchanged => Files.Count(x => x.Value.Existing == x.Value.Saved);
     }
 
-    public class FullBackupService
+    public partial class FullBackupService
     {
         private static readonly string[] WorkspaceSkip = { ".git", "node_modules", "dist", "build", ".next", "target", ".venv", "venv", "__pycache__" };
         private static readonly JsonSerializerOptions JsonOptions = new JsonSerializerOptions
@@ -176,8 +176,7 @@ namespace WpfShell
         {
             get
             {
-                string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-                return Path.Combine(local, "dsh-external-tools", "full-backups");
+                return SessionStoragePaths.ToolboxFolder("dsh-external-tools", "full-backups");
             }
         }
 
@@ -538,6 +537,10 @@ namespace WpfShell
 
         public BackupResult CreateBackup(BackupOptions options, CancellationToken token, IProgress<BackupProgress> progress)
         {
+            CheckPath(profileDir);
+            if (!Directory.Exists(profileDir)) throw new IOException("配置目录不存在，无法创建备份。");
+            using var profileLock = DshExternalTools.ToolboxWriteLock.Profile(profileDir);
+            using var workspaceLock = DshExternalTools.ToolboxWriteLock.Workspace(dshHome);
             BackupPlan plan = BuildPlan(options, token, progress);
             CheckPath(BackupRoot);
             long free = GetFreeSpace(BackupRoot);
@@ -624,6 +627,10 @@ namespace WpfShell
 
         public void RemoveSnapshot(BackupManifest manifest)
         {
+            CheckPath(profileDir);
+            CheckPath(dshHome);
+            using var profileLock = Directory.Exists(profileDir) ? DshExternalTools.ToolboxWriteLock.Profile(profileDir) : null;
+            using var workspaceLock = Directory.Exists(dshHome) ? DshExternalTools.ToolboxWriteLock.Workspace(dshHome) : null;
             string folder = Full(manifest.BackupFolder);
             if (!Same(Path.GetDirectoryName(folder), backupRoot) || !Same(manifest.ProfileDir, profileDir) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(folder), @"^\d{8}-\d{6}-[a-f0-9]{32}$"))
@@ -662,6 +669,8 @@ namespace WpfShell
             try
             {
                 File.Copy(source, temp, false);
+                using (var durable = new FileStream(temp, FileMode.Open, FileAccess.ReadWrite, FileShare.Read))
+                    durable.Flush(true);
                 if (Hash(temp) != expected) throw new IOException("复制校验失败: " + source);
                 // Copying large files takes time. Recheck the destination immediately before replacing it.
                 CheckPath(target);
@@ -682,8 +691,8 @@ namespace WpfShell
         public RestoreResult Restore(BackupManifest manifest, string backupPath, CancellationToken token, IProgress<BackupProgress> progress,
             RestorePreview expected = null) => RestoreCore(manifest, backupPath, token, progress, expected, false);
 
-        private RestoreResult RestoreCore(BackupManifest manifest, string backupPath, CancellationToken token,
-            IProgress<BackupProgress> progress, RestorePreview expected, bool previewOnly)
+        private Dictionary<string, (string source, string hash, string copy)> PrepareRestoreJobs(
+            BackupManifest manifest, string backupPath, string safety, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             if (!Same(Path.GetDirectoryName(Full(backupPath)), BackupRoot) ||
@@ -694,7 +703,6 @@ namespace WpfShell
             // Build the destination allowlist from this profile, including currently missing files.
             var catalog = new FullBackupService(profileDir, dshHome, backupRoot) { catalogOnly = true, catalogWorkspaces = manifest.Items.Any(item => item.Category == "workspace") };
             var allowed = catalog.BuildPlan(new BackupOptions { Mode = BackupMode.Hamster }, token).Items;
-            string safety = Path.Combine(profileDir, ".dsh-external-tools", "restore-safety", Guid.NewGuid().ToString("N"));
             CheckPath(safety);
             var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var jobs = new Dictionary<string, (string source, string hash, string copy)>(StringComparer.OrdinalIgnoreCase);
@@ -746,6 +754,15 @@ namespace WpfShell
                     throw new InvalidDataException("备份缺失或大小不符: " + item.Name);
             }
 
+            return jobs;
+        }
+
+        private RestoreResult RestoreCore(BackupManifest manifest, string backupPath, CancellationToken token,
+            IProgress<BackupProgress> progress, RestorePreview expected, bool previewOnly)
+        {
+            string restoreId = Guid.NewGuid().ToString("N");
+            string safety = RestoreSafetyPath(restoreId);
+            var jobs = PrepareRestoreJobs(manifest, backupPath, safety, token);
             if (previewOnly)
             {
                 foreach (var (target, job) in jobs)
@@ -757,9 +774,9 @@ namespace WpfShell
                 return null;
             }
             using var profileLock = DshExternalTools.ToolboxWriteLock.Profile(profileDir);
-            using var workspaceLock = jobs.Keys.Any(path => ContainsPath(Path.Combine(dshHome, "sessions"), path) ||
-                Same(path, Path.Combine(dshHome, "storages", "workspace.json")))
-                ? DshExternalTools.ToolboxWriteLock.Workspace(dshHome) : null;
+            using var workspaceLock = DshExternalTools.ToolboxWriteLock.Workspace(dshHome);
+            if (DshExternalTools.ManifestStore.DshProcessCount() != 0)
+                throw new InvalidOperationException("请先退出 DSH。");
             if (expected != null)
             {
                 if (jobs.Count != expected.Files.Count) throw new IOException("恢复清单已变化。");
@@ -786,39 +803,47 @@ namespace WpfShell
                 Install(target, job.copy, hash);
                 originals.Add(target, hash);
             }
-            var written = new Stack<string>();
+            var journal = BeginRestoreJournal(restoreId, manifest, backupPath, jobs, originals);
+            int written = 0;
             try
             {
                 foreach (var (target, job) in jobs)
                 {
                     token.ThrowIfCancellationRequested();
+                    if (DshExternalTools.ManifestStore.DshProcessCount() != 0)
+                        throw new InvalidOperationException("恢复期间 DSH 启动，请先退出 DSH。");
                     CheckPath(target);
                     originals.TryGetValue(target, out var hash);
                     Install(job.source, target, job.hash, hash);
-                    written.Push(target);
-                    progress?.Report(new BackupProgress { Phase = "restore", Current = target, FilesDone = written.Count, FilesTotal = jobs.Count });
+                    written++;
+                    RestoreJournalCheckpoint?.Invoke("file-written");
+                    progress?.Report(new BackupProgress { Phase = "restore", Current = target, FilesDone = written, FilesTotal = jobs.Count });
                     token.ThrowIfCancellationRequested();
                 }
+                if (DshExternalTools.ManifestStore.DshProcessCount() != 0)
+                    throw new InvalidOperationException("恢复期间 DSH 启动，请先退出 DSH。");
+                journal.Committed = true;
+                WriteRestoreMarker(WorkspaceRestoreMarker, journal, false);
+                RestoreJournalCheckpoint?.Invoke("restore-committed");
             }
             catch (Exception error)
             {
-                var failed = new List<string>();
-                foreach (var target in written)
+                try
                 {
-                    try
-                    {
-                        CheckPath(target);
-                        if (Hash(target) != jobs[target].hash) throw new IOException("文件已变化");
-                        if (originals.TryGetValue(target, out var original)) Install(jobs[target].copy, target, original, jobs[target].hash);
-                        else File.Delete(target);
-                    }
-                    catch (Exception ex) { failed.Add(target + ": " + ex.Message); }
+                    // The persisted home marker is authoritative if the commit
+                    // write succeeded but the worker was interrupted afterwards.
+                    if (ResolveRestoreJournal(ReadRestoreJournal(), jobs))
+                        return new RestoreResult { Files = written, SafetyPath = safety };
                 }
-                if (failed.Count == 0 && error is OperationCanceledException) throw;
-                throw new IOException(error.Message + "\n已写入 " + written.Count + "，回滚失败 " + failed.Count +
-                    "\n安全副本: " + safety + "\n" + string.Join("\n", failed), error);
+                catch (Exception recovery)
+                {
+                    throw new AggregateException("备份恢复未完成，请检查恢复记录及安全副本：" + safety, error, recovery);
+                }
+                if (error is OperationCanceledException) throw;
+                throw new IOException(error.Message + "\n已写入 " + written + "，已核对回滚。\n安全副本: " + safety, error);
             }
-            return new RestoreResult { Files = written.Count, SafetyPath = safety };
+            if (!ResolveRestoreJournal(journal, jobs)) throw new IOException("全量备份恢复未提交，已恢复原状态。");
+            return new RestoreResult { Files = written, SafetyPath = safety };
         }
 
         private static long GetFreeSpace(string path)

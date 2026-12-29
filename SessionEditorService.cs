@@ -12,39 +12,6 @@ using DshExternalTools;
 
 namespace WpfShell
 {
-    /// <summary>One DSH workspace as stored in storages/workspace.json.</summary>
-    public class SessionEditWorkspace
-    {
-        public string Id;
-        public string Path;
-        public string Title;
-        public int SessionCount;
-        internal string[] IndexedIds = Array.Empty<string>();
-        internal int? AvailableCount;
-        private string CountLabel => AvailableCount.HasValue && AvailableCount != SessionCount
-            ? $"{AvailableCount}/{SessionCount}" : SessionCount.ToString(CultureInfo.InvariantCulture);
-
-        public string ShortDisplay => (string.IsNullOrWhiteSpace(Title) ? System.IO.Path.GetFileName(Path) : Title) + "  ·  " + CountLabel;
-
-        public string Display
-        {
-            get
-            {
-                string name = string.IsNullOrEmpty(Title) ? Path : Title;
-                return name + "  (" + CountLabel + ")  ·  " + Path;
-            }
-        }
-
-        public override string ToString() { return Display; }
-    }
-
-    public class SessionEditResult
-    {
-        public int Count;
-        public string BackupDir;
-        public string NewWorkspaceId;
-    }
-
     /// <summary>
     /// Copies, moves and deletes DSH sessions between workspaces. Operates on the
     /// DSH home directly (sessions/&lt;encoded-workspace&gt;/&lt;id&gt;/session.v4.jsonl.zstd and
@@ -65,16 +32,13 @@ namespace WpfShell
 
         public SessionEditorService(string dshHome, string backupRoot = null)
         {
-            this.dshHome = string.IsNullOrEmpty(dshHome)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dsh")
-                : dshHome;
-            sessionsRoot = Path.Combine(this.dshHome, "sessions");
-            workspaceJsonPath = Path.Combine(this.dshHome, "storages", "workspace.json");
+            var paths = new SessionStoragePaths(dshHome);
+            this.dshHome = paths.Home;
+            sessionsRoot = paths.Sessions;
+            workspaceJsonPath = paths.Index;
             this.backupRoot = string.IsNullOrEmpty(backupRoot)
-                ? Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "dsh-toolbox", "session-edits")
-                : backupRoot;
+                ? SessionStoragePaths.ToolboxFolder("dsh-toolbox", "session-edits")
+                : Path.GetFullPath(backupRoot);
         }
 
         public string DshHome { get { return dshHome; } }
@@ -84,12 +48,12 @@ namespace WpfShell
         /// <summary>DSH encodes a workspace path into the sessions subfolder name.</summary>
         public static string EncodeWorkspacePath(string path) => WorkspaceFormat.ProjectKey(path);
 
-        private FileStream LockWorkspace()
+        private FileStream LockWorkspace(bool allowPendingRecovery = false)
         {
             RejectLinkedDirectory(Path.GetDirectoryName(workspaceJsonPath));
             if ((File.GetAttributes(workspaceJsonPath) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("工作区索引不能是链接。");
-            return ToolboxWriteLock.Workspace(dshHome);
+            return ToolboxWriteLock.Workspace(dshHome, allowPendingRecovery);
         }
 
         private FileStream LockTrash()
@@ -113,7 +77,7 @@ namespace WpfShell
             if (expected.Title == title) return;
             ws["title"] = title;
             ws["updatedAt"] = Now();
-            string history = BackupIndex("rename-workspace");
+            string history = BackupIndex("rename-workspace", root);
             File.WriteAllText(Path.Combine(history, "rename.json"), new JsonObject {
                 ["id"] = expected.Id, ["title"] = title, ["after"] = root.DeepClone()
             }.ToJsonString(IndexWriteOptions));
@@ -126,7 +90,8 @@ namespace WpfShell
             return RelinkCore(expected, directory, default);
         }
 
-        private string RelinkCore(SessionEditWorkspace expected, string directory, CancellationToken token, string moveSource = null)
+        private string RelinkCore(SessionEditWorkspace expected, string directory, CancellationToken token, string moveSource = null,
+            SessionJournal supplied = null)
         {
             token.ThrowIfCancellationRequested();
             if (!Path.IsPathFullyQualified(directory) || !Directory.Exists(moveSource ?? directory))
@@ -141,7 +106,8 @@ namespace WpfShell
             JsonObject table = GetWorkspacesTable(root);
             JsonObject ws = RequireWorkspace(table, expected.Id);
             if (WorkspacePath(root, ws) != expected.Path || ReadString(ws, "title") != expected.Title ||
-                ws["sessionIds"] is not JsonArray ids || ids.Count != expected.SessionCount)
+                ws["sessionIds"] is not JsonArray ids || ids.Count != expected.SessionCount ||
+                !ReadStringList(ids).SequenceEqual(expected.IndexedIds))
                 throw new InvalidOperationException("工作区已变化或格式不支持，请刷新后重试。");
             string envId = ReadString(ws, "defaultEnvironmentId");
             foreach (var item in table)
@@ -167,11 +133,21 @@ namespace WpfShell
             if (WorkspacePath(root, ws) != target) throw new InvalidDataException("路径校验失败。");
             string destination = Path.Combine(sessionsRoot, key);
             if (Path.Exists(destination)) throw new IOException("目标已存在会话数据，禁止覆盖。");
-            string backup = BackupIndex("relink");
-            string stage = destination + ".tmp-" + Guid.NewGuid().ToString("N");
-            bool published = false;
+            if (supplied != null && supplied.Before != HashBytes(RequireOriginalIndex(root)))
+                throw new IOException("工作区索引在项目迁移中发生变化。");
+            string backup = supplied?.BackupDir ?? BackupIndex("relink", root);
+            var journal = supplied ?? BeginSessionJournal(root, backup, moveSource != null ? "move" : "relink",
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(expected.Path)), target, expected.Id);
             try
             {
+                JournalStep publication = ids.Count == 0 ? null : BeginPublish(journal, destination, "session-store");
+                string stage = publication?.Source;
+                if (publication != null)
+                {
+                    RejectLinkedDirectory(Path.GetDirectoryName(stage), allowMissing: true);
+                    Directory.CreateDirectory(stage);
+                    RejectLinkedDirectory(stage);
+                }
                 foreach (var node in ids)
                 {
                     token.ThrowIfCancellationRequested();
@@ -201,31 +177,58 @@ namespace WpfShell
                     CheckIndexUnchanged(root);
                 }
                 token.ThrowIfCancellationRequested();
-                if (ids.Count > 0) { Directory.Move(stage, destination); published = true; }
-                if (moveSource != null) Directory.Move(moveSource, target);
-                try { SaveIndex(root); }
-                catch
-                {
-                    if (moveSource != null) Directory.Move(target, moveSource);
-                    throw;
-                }
-                return backup;
+                if (publication != null) PublishJournaled(journal, publication);
+                if (moveSource != null) StashJournaled(journal, moveSource, target, kind: "project-move");
+                PrepareCommit(journal, root);
+                SaveIndex(root);
+                SessionJournalCheckpoint?.Invoke("index-committed");
             }
-            catch
+            catch (Exception failure)
             {
-                string pending = published ? destination : stage;
-                DeleteTree(pending);
+                if (supplied != null) throw;
+                try { if (ResolveJournal(journal, ordinaryFailure: true)) return backup; }
+                catch (Exception recovery) { throw new AggregateException("项目迁移未完成，请检查恢复记录：" + JournalPath, failure, recovery); }
                 throw;
             }
+            if (supplied == null && !ResolveJournal(journal)) throw new IOException("工作区迁移未提交，已恢复。");
+            return backup;
         }
 
         public List<SessionEditWorkspace> ListWorkspaces() => ListWorkspaces(false);
 
         internal List<SessionEditWorkspace> ListWorkspaces(bool includeAvailability)
         {
-            List<SessionEditWorkspace> result = new List<SessionEditWorkspace>();
-            if (!File.Exists(workspaceJsonPath)) return result;
-            JsonObject root = LoadIndex(false);
+            if (!File.Exists(workspaceJsonPath)) return new List<SessionEditWorkspace>();
+            return ListWorkspaces(LoadIndex(false), includeAvailability);
+        }
+
+        internal List<SessionEditWorkspace> ListWorkspaceIndex(out HashSet<string> archived)
+        {
+            archived = null;
+            if (!File.Exists(workspaceJsonPath)) return new List<SessionEditWorkspace>();
+            var root = LoadIndex(false);
+            archived = ArchivedIds(root);
+            return ListWorkspaces(root, false);
+        }
+
+        private static HashSet<string> ArchivedIds(JsonObject root)
+        {
+            HashSet<string> archived = null;
+            var global = root["global"] as JsonObject;
+            var archiveNode = global?["archivedSessionIds"];
+            // Older indexes without this optional field have no archived IDs. A malformed
+            // field is unknown rather than treating those conversations as unarchived.
+            if (archiveNode == null && (root["global"] == null || global != null))
+                archived = new HashSet<string>(StringComparer.Ordinal);
+            else if (archiveNode is JsonArray ids && ids.All(node =>
+                node is JsonValue value && value.TryGetValue<string>(out var id) && !string.IsNullOrWhiteSpace(id)))
+                archived = new HashSet<string>(ReadStringList(ids), StringComparer.Ordinal);
+            return archived;
+        }
+
+        private List<SessionEditWorkspace> ListWorkspaces(JsonObject root, bool includeAvailability)
+        {
+            var result = new List<SessionEditWorkspace>();
             JsonObject workspaces = GetWorkspacesTable(root);
             foreach (KeyValuePair<string, JsonNode> pair in workspaces)
             {
@@ -286,11 +289,12 @@ namespace WpfShell
             return result;
         }
 
-        public List<SessionConversationInfo> ListSessions(SessionEditWorkspace workspace)
+        public List<SessionConversationInfo> ListSessions(SessionEditWorkspace workspace) => ListSessions(workspace, default);
+
+        internal List<SessionConversationInfo> ListSessions(SessionEditWorkspace workspace, CancellationToken stop)
         {
+            stop.ThrowIfCancellationRequested();
             if (workspace == null) return new List<SessionConversationInfo>();
-            SessionCatalog catalog = new SessionCatalog(dshHome);
-            List<SessionConversationInfo> list = catalog.ListSessions(EncodeWorkspacePath(workspace.Path), true);
             var root = LoadIndex(false);
             JsonObject tables = root["tables"] as JsonObject;
             JsonObject workspaces = tables == null ? null : tables["workspaces"] as JsonObject;
@@ -300,21 +304,15 @@ namespace WpfShell
             // directories from an interrupted delete must not be listed (operations would
             // fail the ownership check in EditSessions with 会话不属于源工作区).
             HashSet<string> allowed = new HashSet<string>(ReadStringList(record["sessionIds"]), StringComparer.Ordinal);
-            List<SessionConversationInfo> filtered = new List<SessionConversationInfo>();
-            foreach (SessionConversationInfo item in list) if (allowed.Contains(item.Id)) filtered.Add(item);
-            list = filtered;
-            HashSet<string> archived = null;
-            var global = root["global"] as JsonObject;
-            var archiveNode = global?["archivedSessionIds"];
-            // Older indexes without this optional field have no archived IDs. A malformed
-            // field is unknown rather than treating those conversations as unarchived.
-            if (archiveNode == null && (root["global"] == null || global != null))
-                archived = new HashSet<string>(StringComparer.Ordinal);
-            else if (archiveNode is JsonArray ids && ids.All(node =>
-                node is JsonValue value && value.TryGetValue<string>(out var id) && !string.IsNullOrWhiteSpace(id)))
-                archived = new HashSet<string>(ReadStringList(ids), StringComparer.Ordinal);
+            // Reject a stale UI workspace before reading its logs. If the path was moved,
+            // the selected ID must not accidentally read a detached copy of the old workspace.
+            if (!string.Equals(WorkspacePath(root, record), workspace.Path, StringComparison.Ordinal))
+                throw new InvalidDataException("工作区已变化，请刷新后重试。");
+            var list = new SessionCatalog(dshHome).ListSessions(EncodeWorkspacePath(workspace.Path), true, allowed, stop);
+            var archived = ArchivedIds(root);
             foreach (SessionConversationInfo item in list)
             {
+                stop.ThrowIfCancellationRequested();
                 item.WorkspaceName = string.IsNullOrEmpty(workspace.Title) ? workspace.Path : workspace.Title;
                 item.IsArchived = archived?.Contains(item.Id);
             }
@@ -362,7 +360,19 @@ namespace WpfShell
         }
 
         public SessionEditResult EditSessions(string from, string to, IEnumerable<string> selection, bool copy, Action<int,int> progress = null,
-            Func<int, string[], bool> confirmSkip = null)
+            Func<int, string[], bool> confirmSkip = null) =>
+            EditSessionsCore(from, to, selection, copy, progress, confirmSkip, null, null);
+
+        // The desktop operation binds the confirmation to the workspace's displayed
+        // identity. Whole-workspace operations additionally bind the source membership.
+        internal SessionEditResult EditConfirmedSessions(SessionEditWorkspace from, SessionEditWorkspace to,
+            IEnumerable<string> selection, bool copy, Action<int,int> progress = null,
+            Func<int, string[], bool> confirmSkip = null) =>
+            EditSessionsCore(from.Id, to?.Id, selection, copy, progress, confirmSkip, from, to);
+
+        private SessionEditResult EditSessionsCore(string from, string to, IEnumerable<string> selection, bool copy,
+            Action<int,int> progress, Func<int, string[], bool> confirmSkip,
+            SessionEditWorkspace expectedSource, SessionEditWorkspace expectedTarget)
         {
             using var lease = LockWorkspace();
             using var trash = to == null ? LockTrash() : null;
@@ -374,6 +384,11 @@ namespace WpfShell
             string folder = Path.Combine(sessionsRoot, EncodeWorkspacePath(WorkspacePath(root, source)));
             string path = target == null ? null : WorkspacePath(root, target);
             var remaining = ReadStringList(source["sessionIds"]);
+            if ((expectedSource != null &&
+                    (WorkspacePath(root, source) != expectedSource.Path || ReadString(source, "title") != expectedSource.Title ||
+                     (selection == null && !remaining.SequenceEqual(expectedSource.IndexedIds)))) ||
+                (expectedTarget != null && (path != expectedTarget.Path || ReadString(target, "title") != expectedTarget.Title)))
+                throw new InvalidOperationException("已确认的工作区已变化，请刷新后重新确认。");
             var ids = selection == null ? remaining.ToArray() : selection.Distinct().ToArray();
             if (copy && selection == null) ids = CheckCopySources(folder, remaining, false, confirmSkip).ToArray();
             if (ids.Except(remaining).Any()) throw new InvalidDataException("会话不属于源工作区。");
@@ -383,8 +398,8 @@ namespace WpfShell
                 RejectLinkedDirectory(dir);
                 if (!File.Exists(Path.Combine(dir, "session.v4.jsonl.zstd"))) throw new InvalidDataException("缺少会话日志：" + id);
             }
-            string backup = BackupIndex(copy ? "copy-session" : target != null ? "move-session" : "remove-sessions");
-            var rollback = new Stack<Action>();
+            string backup = BackupIndex(copy ? "copy-session" : target != null ? "move-session" : "remove-sessions", root);
+            var journal = BeginSessionJournal(root, backup);
             int done = 0;
             try
             {
@@ -397,28 +412,24 @@ namespace WpfShell
                     {
                         string key = copy ? "session-" + Guid.NewGuid() : id;
                         string output = Path.Combine(sessionsRoot, EncodeWorkspacePath(path), key);
-                        string stage = output + ".tmp-" + Guid.NewGuid().ToString("N");
                         RejectLinkedDirectory(Path.GetDirectoryName(output), allowMissing: true);
                         Directory.CreateDirectory(Path.GetDirectoryName(output));
                         RejectLinkedDirectory(Path.GetDirectoryName(output));
-                        try
-                        {
-                            Directory.CreateDirectory(stage);
-                            WriteEditedLog(log, Path.Combine(stage, "session.v4.jsonl.zstd"), id, copy ? key : null, path);
-                            CopyOtherFiles(dir, stage);
-                            Directory.Move(stage, output);
-                        }
-                        finally { if (Directory.Exists(stage)) DeleteTree(stage); }
-                        rollback.Push(() => DeleteTree(output));
+                        var publish = BeginPublish(journal, output);
+                        RejectLinkedDirectory(Path.GetDirectoryName(publish.Source), allowMissing: true);
+                        Directory.CreateDirectory(publish.Source);
+                        RejectLinkedDirectory(publish.Source);
+                        WriteEditedLog(log, Path.Combine(publish.Source, "session.v4.jsonl.zstd"), id, copy ? key : null, path);
+                        CopyOtherFiles(dir, publish.Source);
+                        PublishJournaled(journal, publish);
                         target["sessionIds"].AsArray().Insert(done, key);
                         target["updatedAt"] = Now();
                     }
                     if (!copy)
                     {
-                        string bin = target == null ? BackupIndex("delete-" + id) : backup;
+                        string bin = target == null ? BackupIndex("delete-" + id, root) : backup;
                         string stash = Path.Combine(bin, id);
-                        MoveDirectory(dir, stash);
-                        rollback.Push(() => MoveDirectory(stash, dir));
+                        StashJournaled(journal, dir, stash);
                         remaining.Remove(id);
                         if (target == null && root["global"] is JsonObject global)
                         {
@@ -435,16 +446,18 @@ namespace WpfShell
                     source["updatedAt"] = Now();
                     if (selection == null) RemoveWorkspaceRecord(root, from);
                 }
+                PrepareCommit(journal, root);
                 SaveIndex(root);
+                SessionJournalCheckpoint?.Invoke("index-committed");
             }
             catch (Exception failure)
             {
-                var errors = new List<Exception> { failure };
-                foreach (var undo in rollback)
-                    try { undo(); } catch (Exception error) { errors.Add(error); }
-                if (errors.Count > 1) throw new AggregateException("回滚未完成，请检查备份：" + backup, errors);
+                try { if (ResolveJournal(journal, ordinaryFailure: true))
+                    return new SessionEditResult { Count = done, BackupDir = backup }; }
+                catch (Exception recovery) { throw new AggregateException("会话事务未完成，请检查恢复记录：" + JournalPath, failure, recovery); }
                 throw;
             }
+            if (!ResolveJournal(journal)) throw new IOException("会话操作未提交，已恢复原状态。");
             return new SessionEditResult { Count = done, BackupDir = backup };
         }
 
@@ -473,13 +486,24 @@ namespace WpfShell
         /// new id (cwd = newDir). The original workspace / directory is untouched.
         /// </summary>
         public SessionEditResult DuplicateWorkspace(string sourceWorkspaceId, string newTitle, string newDir, Action<int, int> progress,
-            Func<int, string[], bool> confirmSkip = null)
+            Func<int, string[], bool> confirmSkip = null) =>
+            DuplicateWorkspaceCore(sourceWorkspaceId, newTitle, newDir, progress, confirmSkip, null);
+
+        internal SessionEditResult DuplicateConfirmedWorkspace(SessionEditWorkspace source, string newTitle, string newDir,
+            Action<int, int> progress, Func<int, string[], bool> confirmSkip = null) =>
+            DuplicateWorkspaceCore(source.Id, newTitle, newDir, progress, confirmSkip, source);
+
+        private SessionEditResult DuplicateWorkspaceCore(string sourceWorkspaceId, string newTitle, string newDir,
+            Action<int, int> progress, Func<int, string[], bool> confirmSkip, SessionEditWorkspace confirmed)
         {
             using var lease = LockWorkspace();
             JsonObject root = LoadIndex();
             JsonObject workspaces = GetWorkspacesTable(root);
             JsonObject sourceWs = RequireWorkspace(workspaces, sourceWorkspaceId);
             string sourcePath = WorkspacePath(root, sourceWs);
+            if (confirmed != null && (sourcePath != confirmed.Path || ReadString(sourceWs, "title") != confirmed.Title ||
+                !ReadStringList(sourceWs["sessionIds"]).SequenceEqual(confirmed.IndexedIds)))
+                throw new InvalidOperationException("已确认的工作区已变化，请刷新后重新确认。");
             if (string.IsNullOrEmpty(sourcePath) || !Directory.Exists(sourcePath))
                 throw new InvalidOperationException("找不到工作区目录：" + sourcePath);
 
@@ -505,22 +529,31 @@ namespace WpfShell
             string sourceFold = Path.Combine(sessionsRoot, EncodeWorkspacePath(sourcePath));
             sourceIds = CheckCopySources(sourceFold, sourceIds, true, confirmSkip);
 
-            string backup = BackupIndex("copy-workspace");
-            if (!JsonNode.DeepEquals(root, JsonNode.Parse(File.ReadAllText(Path.Combine(backup, "workspace.json")))))
-                throw new IOException("工作区已变化，请刷新后重试。");
-            string suffix = ".tmp-" + Guid.NewGuid().ToString("N");
-            string stage = fullNew + suffix;
-            string sessionStage = finalSessions + suffix;
-            bool published = false, sessionsPublished = false;
+            string backup = BackupIndex("copy-workspace", root);
+            CheckIndexUnchanged(root);
+            var journal = BeginSessionJournal(root, backup, "duplicate", fullSource, fullNew, sourceWorkspaceId);
+            int copied = 0;
             string newWsId = Guid.NewGuid().ToString();
             string newEnvId = Guid.NewGuid().ToString();
             string now = Now();
             try
             {
+                var projectPublication = BeginPublish(journal, fullNew, "project-publish");
+                string stage = projectPublication.Source;
+                RejectLinkedDirectory(Path.GetDirectoryName(stage), allowMissing: true);
+                var sessionPublication = sourceIds.Count == 0 ? null : BeginPublish(journal, finalSessions, "session-store");
+                string sessionStage = sessionPublication?.Source;
+                if (sessionPublication != null)
+                {
+                    RejectLinkedDirectory(Path.GetDirectoryName(sessionStage), allowMissing: true);
+                    Directory.CreateDirectory(sessionStage);
+                    RejectLinkedDirectory(sessionStage);
+                }
                 var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false };
                 int totalFiles = 0;
                 foreach (string file in Directory.EnumerateFiles(sourcePath, "*", options)) totalFiles++;
                 CopyTree(sourcePath, stage, totalFiles, progress);
+                SealPublication(journal, projectPublication);
                 JsonObject root2 = root;
                 JsonObject w2 = GetWorkspacesTable(root2);
                 JsonObject tables2 = root2["tables"] as JsonObject;
@@ -547,7 +580,6 @@ namespace WpfShell
                     wids.Add(newWsId);
                     global["workspaceIds"] = ToStringArray(wids);
                 }
-                int copied = 0;
                 foreach (string id in sourceIds)
                 {
                     if (string.IsNullOrWhiteSpace(id) || id.EndsWith('.') || id.Trim() != id || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -566,20 +598,24 @@ namespace WpfShell
                     if (progress != null) progress(copied, sourceIds.Count);
                 }
                 using var guard = new FileStream(workspaceJsonPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-                if (File.ReadAllText(workspaceJsonPath) != File.ReadAllText(Path.Combine(backup, "workspace.json")))
-                    throw new IOException("复制期间索引已变化，请刷新后重试。");
-                Directory.Move(stage, fullNew);
-                published = true;
-                if (copied > 0) { Directory.Move(sessionStage, finalSessions); sessionsPublished = true; }
+                CheckIndexUnchanged(root);
+                if (ManifestStore.DshProcessCount() != 0) throw new InvalidOperationException("请先退出 DSH。");
+                if (sessionPublication != null) SealPublication(journal, sessionPublication);
+                PublishJournaled(journal, projectPublication);
+                if (sessionPublication != null) PublishJournaled(journal, sessionPublication);
+                PrepareCommit(journal, root2);
                 SaveIndex(root2);
-                return new SessionEditResult { Count = copied, NewWorkspaceId = newWsId, BackupDir = backup };
+                SessionJournalCheckpoint?.Invoke("index-committed");
             }
-            catch
+            catch (Exception failure)
             {
-                try { DeleteTree(sessionsPublished ? finalSessions : sessionStage); }
-                finally { DeleteTree(published ? fullNew : stage); }
+                try { if (ResolveJournal(journal, ordinaryFailure: true))
+                    return new SessionEditResult { Count = copied, NewWorkspaceId = newWsId, BackupDir = backup }; }
+                catch (Exception recovery) { throw new AggregateException("项目复制未完成，请检查恢复记录：" + JournalPath, failure, recovery); }
                 throw;
             }
+            if (!ResolveJournal(journal)) throw new IOException("项目复制未提交，已恢复。");
+            return new SessionEditResult { Count = copied, NewWorkspaceId = newWsId, BackupDir = backup };
         }
 
         private static void CopyTree(string source, string target, int totalFiles, Action<int, int> progress, CancellationToken token = default)
@@ -598,6 +634,7 @@ namespace WpfShell
                 foreach (string file in Directory.GetFiles(dir))
                 {
                     token.ThrowIfCancellationRequested();
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) continue;
                     File.Copy(file, Path.Combine(outDir, Path.GetFileName(file)), false);
                     done++;
                     if (progress != null && (done % 20 == 0 || done == totalFiles))
@@ -613,13 +650,15 @@ namespace WpfShell
             if (progress != null) progress(Math.Max(totalFiles, 1), Math.Max(totalFiles, 1));
         }
 
-        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, string> originals = new();
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<JsonObject, byte[]> originals = new();
 
         private JsonObject LoadIndex(bool forWrite = true)
         {
             if (!File.Exists(workspaceJsonPath)) throw new InvalidOperationException("找不到 " + workspaceJsonPath);
-            string original = File.ReadAllText(workspaceJsonPath, Encoding.UTF8);
-            JsonObject root = JsonNode.Parse(original) as JsonObject;
+            byte[] original = File.ReadAllBytes(workspaceJsonPath);
+            using var stream = new MemoryStream(original, false);
+            using var reader = new StreamReader(stream, Encoding.UTF8, true);
+            JsonObject root = JsonNode.Parse(reader.ReadToEnd()) as JsonObject;
             if (root == null) throw new InvalidDataException("workspace.json 不是 JSON 对象。");
             if (forWrite) { WorkspaceFormat.Validate(root); originals.Add(root, original); }
             return root;
@@ -647,8 +686,10 @@ namespace WpfShell
         private static string WorkspacePath(JsonObject root, JsonObject ws) =>
             WorkspaceFormat.Directories(root, ws).FirstOrDefault() ?? "";
 
-        private string BackupIndex(string label)
+        private string BackupIndex(string label, JsonObject root)
         {
+            byte[] original = RequireOriginalIndex(root);
+            CheckIndexUnchanged(root);
             RejectLinkedDirectory(backupRoot, allowMissing: true);
             // Legacy trash readers require the exact 19-character timestamp before "-delete-".
             string dir;
@@ -661,13 +702,22 @@ namespace WpfShell
             }
             Directory.CreateDirectory(dir);
             RejectLinkedDirectory(dir);
-            File.Copy(workspaceJsonPath, Path.Combine(dir, "workspace.json"), false);
+            using var backup = new FileStream(Path.Combine(dir, "workspace.json"), FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            backup.Write(original, 0, original.Length);
+            backup.Flush(true);
             return dir;
+        }
+
+        private byte[] RequireOriginalIndex(JsonObject root)
+        {
+            if (!originals.TryGetValue(root, out byte[] original))
+                throw new InvalidOperationException("缺少工作区索引快照，请刷新后重试。");
+            return original;
         }
 
         private void CheckIndexUnchanged(JsonObject root)
         {
-            if (!originals.TryGetValue(root, out string expected) || File.ReadAllText(workspaceJsonPath) != expected)
+            if (!File.ReadAllBytes(workspaceJsonPath).SequenceEqual(RequireOriginalIndex(root)))
                 throw new IOException("工作区已变化，请刷新后重试。");
         }
 
@@ -678,7 +728,13 @@ namespace WpfShell
             string temp = workspaceJsonPath + ".tmp-" + Guid.NewGuid().ToString("N");
             try
             {
-                File.WriteAllText(temp, json, new UTF8Encoding(false));
+                using (var staged = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    byte[] bytes = Encoding.UTF8.GetBytes(json);
+                    staged.Write(bytes, 0, bytes.Length);
+                    staged.Flush(true);
+                }
+                using var guard = new FileStream(workspaceJsonPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 CheckIndexUnchanged(root);
                 File.Replace(temp, workspaceJsonPath, null, true);
             }
@@ -815,21 +871,23 @@ namespace WpfShell
             return array;
         }
 
-        private static void MoveDirectory(string source, string target)
+        private static void MoveDirectory(string source, string target, Action<string> checkpoint = null)
         {
             if (Path.Exists(target)) throw new IOException("目标已存在：" + target);
             RejectLinkedDirectory(source);
             RejectLinkedDirectory(Path.GetDirectoryName(target), allowMissing: true);
             Directory.CreateDirectory(Path.GetDirectoryName(target));
-            if (string.Equals(Path.GetPathRoot(source), Path.GetPathRoot(target), StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(WorkspaceFormat.VolumeRoot(source), WorkspaceFormat.VolumeRoot(target), StringComparison.OrdinalIgnoreCase))
             {
                 Directory.Move(source, target);
                 return;
             }
             var before = InventoryProject(source, default);
-            CopyTree(source, target, 0, null);
+            CopyTree(source, target, before.Count, checkpoint == null ? null :
+                (done, total) => { if (done < total) checkpoint("cross-copy-progress"); });
             var after = InventoryProject(target, default);
             if (before.Count != after.Count || before.Except(after).Any()) throw new IOException("跨盘校验失败。");
+            checkpoint?.Invoke("cross-copy-complete");
             DeleteTree(source);
         }
 

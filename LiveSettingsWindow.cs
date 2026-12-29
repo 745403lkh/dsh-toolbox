@@ -180,7 +180,7 @@ namespace WpfShell
             footer.Children.Add(source);
             footer.Children.Add(buttons);
             row.Children.Add(footer);
-            rows.Children.Add(PageFactory.Card(row));
+            rows.Children.Add(PageControls.Card(row));
         }
     }
 }

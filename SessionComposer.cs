@@ -30,6 +30,7 @@ namespace WpfShell
         private readonly Dictionary<string, Draft> drafts = new();
         private Draft draft = new();
         private string sessionId;
+        private readonly HudViewModel composerState = new();
         private int refresh;
         private int suggestionRequest;
         private JsonNode state;
@@ -48,6 +49,8 @@ namespace WpfShell
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(8, 5, 8, 5),
             VerticalContentAlignment = VerticalAlignment.Center, BorderThickness = new Thickness(1), MaxHeight = 82, MinHeight = 30 };
         internal bool HasDraft => draft.Sending || draft.Files.Count > 0 || Input.Text.Length > 0;
+        internal bool HasAnyDraft => HasDraft || drafts.Values.Any(item =>
+            item.Sending || item.Files.Count != 0 || item.Text.Length != 0);
         internal bool SteerByDefault;
         internal event Action<string, string> Submitted;
         internal event Action TurnEnded;
@@ -164,6 +167,7 @@ namespace WpfShell
             if (id == sessionId) return;
             if (sessionId != null && !HasDraft) drafts.Remove(sessionId);
             sessionId = id;
+            composerState.Select(id);
             if (id == null) draft = new();
             else if (!drafts.TryGetValue(id, out draft)) drafts[id] = draft = new();
             commands = null;
@@ -529,8 +533,9 @@ namespace WpfShell
         {
             string id = sessionId;
             var target = draft;
+            long selection = composerState.Selection;
             string text = preset ?? Input.Text.Trim();
-            if (id == null || target.Sending || (text.Length == 0 && target.Files.Count == 0)) return;
+            if (!IsLoaded || id == null || target.Sending || (text.Length == 0 && target.Files.Count == 0)) return;
             bool permissionChange = text.Split((char[])null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() == "/permission" && text.Length > 11;
             if (permissionChange)
             {
@@ -538,7 +543,7 @@ namespace WpfShell
                     ? T("\n完全权限可在沙箱外执行操作，无需逐次审批。", "\nFull access can run outside the sandbox without approval.") : "";
                 if (MessageBox.Show(Window.GetWindow(this), T("确认切换当前会话权限？", "Change permissions for this session?") +
                     "\n" + id + "\n" + text + risk, "DSH", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes ||
-                    target != draft) return;
+                    target != draft || !composerState.IsCurrent(selection) || !IsLoaded || target.Sending) return;
             }
             popup.IsOpen = false;
             suggestionRequest++;

@@ -12,6 +12,7 @@ namespace WpfShell
         private static readonly Queue<string> lines = new();
         private static string url;
         public static bool Running => host != null && !host.HasExited;
+        internal static object ManagedInstance => Running ? host : null;
         public static string Address { get { lock (lines) return Running ? url : null; } }
         public static string Output { get { lock (lines) return string.Join(Environment.NewLine, lines); } }
 

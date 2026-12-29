@@ -16,6 +16,48 @@ static class SessionChecks
     public static void Run(string root, Action<bool, string> check)
     {
         string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+        string privateLog = Path.Combine(root, "untitled.zstd");
+        using (var compressor = new ZstdSharp.Compressor(3))
+        {
+            string line = """{"type":"user/message","data":{"source":{"kind":"user"},"content":[{"type":"text","text":"private fixture prompt"}]}}""";
+            File.WriteAllBytes(privateLog, compressor.Wrap(System.Text.Encoding.UTF8.GetBytes(line)).ToArray());
+        }
+        check(SessionRepairService.ReadExplicitTitle(privateLog, default) == null &&
+            SessionRepairService.ReadTitle(privateLog) == "private fixture prompt" &&
+            SessionRepairService.ReadExplicitTitle(privateLog, default) == null,
+            "home title never reuses a cached first prompt");
+
+        string repairLog = Path.Combine(root, "repair-snapshot.zstd");
+        using (var compressor = new ZstdSharp.Compressor(3))
+        {
+            string json = "{\"type\":\"session\"}\n{\"type\":\"user/message\",\"seq\":5}\n" +
+                "{\"type\":\"session/title\",\"seq\":8,\"data\":{\"messageSeqs\":[5]}}\n";
+            File.WriteAllBytes(repairLog, compressor.Wrap(System.Text.Encoding.UTF8.GetBytes(json)).ToArray());
+        }
+        byte[] repairOriginal = File.ReadAllBytes(repairLog);
+        var repaired = SessionRepairService.Repair(repairLog);
+        check(repaired.Success && repaired.BackupPath != null &&
+            File.ReadAllBytes(repaired.BackupPath).SequenceEqual(repairOriginal),
+            "repair backup contains the exact source snapshot");
+        if (repaired.Success && repaired.BackupPath != null)
+        {
+            byte[] repairedBytes = File.ReadAllBytes(repairLog);
+            string invalid = repairLog + ".bak-invalid";
+            File.WriteAllText(invalid, "invalid zstd");
+            int backupsBefore = SessionRepairService.ListBackups(repairLog).Count;
+            var refused = SessionRepairService.RestoreBackup(repairLog, invalid);
+            check(!refused.Success && File.ReadAllBytes(repairLog).SequenceEqual(repairedBytes) &&
+                SessionRepairService.ListBackups(repairLog).Count == backupsBefore,
+                "invalid staged backup leaves current log and history unchanged");
+            var restored = SessionRepairService.RestoreBackup(repairLog, repaired.BackupPath);
+            check(restored.Success && File.ReadAllBytes(repairLog).SequenceEqual(repairOriginal) &&
+                File.ReadAllBytes(restored.BackupPath).SequenceEqual(repairedBytes),
+                "restore saves the exact replaced log and installs the validated backup");
+            File.Delete(repairLog);
+            var missing = SessionRepairService.RestoreBackup(repairLog, repaired.BackupPath);
+            check(missing.Success && missing.BackupPath == null && File.ReadAllBytes(repairLog).SequenceEqual(repairOriginal),
+                "restore can recreate a missing log without inventing a previous backup");
+        }
         var profile = Dir("profiles/desktop");
         var pkg = Path.Combine(profile, "package.json");
         var fixture = "{\r\n    \"name\":\"test\", \"number\":1.00,\r\n" +
@@ -64,8 +106,81 @@ static class SessionChecks
             var folder = Directory.CreateDirectory(Path.Combine(archiveHome, "sessions", SessionEditorService.EncodeWorkspacePath(archiveProject), id)).FullName;
             SessionRepairService.WriteEventsForEdit(Path.Combine(folder, Log), [new JsonObject { ["type"] = "session", ["id"] = id, ["cwd"] = archiveProject }]);
         }
+        var catalogSnapshot = new SessionCatalog(archiveHome).ListWorkspaces().Single();
+        check(catalogSnapshot.WorkspaceTitle == "Archive fixture" && catalogSnapshot.Name == archiveProject,
+            "catalog workspace title and path agree with one index snapshot");
+        File.WriteAllText(archiveEditor.WorkspaceJsonPath, "{invalid");
+        try
+        {
+            check(new SessionCatalog(archiveHome).ListWorkspaces().Single().SessionCount == 2,
+                "malformed index retains offline read-only catalog");
+        }
+        finally { File.WriteAllText(archiveEditor.WorkspaceJsonPath, archiveIndex); }
+        check(archiveEditor.ListWorkspaceIndex(out var archiveIds).Single().Id == "archive" &&
+            archiveIds.Contains("session-archived") && !archiveIds.Contains("session-active"),
+            "home reads workspace ownership and archive state from the same index");
         var archiveWorkspace = archiveEditor.ListWorkspaces().Single();
+        var staleMembership = new SessionEditWorkspace { Id = archiveWorkspace.Id, Path = archiveWorkspace.Path,
+            Title = archiveWorkspace.Title, SessionCount = archiveWorkspace.SessionCount, IndexedIds = new[] { "session-active", "replaced" } };
+        string relinkTarget = Dir("archive-relink-target"), migrateParent = Dir("archive-move-parent");
+        check(Refused(() => archiveEditor.RelinkWorkspace(staleMembership, relinkTarget)) &&
+            Refused(() => archiveEditor.MigrateWorkspace(staleMembership, migrateParent, default)) &&
+            File.ReadAllText(archiveEditor.WorkspaceJsonPath) == archiveIndex && !archiveEditor.HasPendingSessionEdit &&
+            !Directory.EnumerateFileSystemEntries(migrateParent).Any(),
+            "relink and migration refuse same-count membership changes before publishing data");
         var archiveSessions = archiveEditor.ListSessions(archiveWorkspace);
+        var confirmationIndex = JsonNode.Parse(archiveIndex);
+        confirmationIndex["global"]["workspaceIds"].AsArray().Add("recipient");
+        confirmationIndex["tables"]["workspaces"]["recipient"] = new JsonObject {
+            ["path"] = Dir("archive-recipient"), ["title"] = "Recipient", ["sessionIds"] = new JsonArray()
+        };
+        File.WriteAllText(archiveEditor.WorkspaceJsonPath, confirmationIndex.ToJsonString());
+        try
+        {
+            var recipient = archiveEditor.ListWorkspaces().Single(w => w.Id == "recipient");
+            confirmationIndex["tables"]["workspaces"]["recipient"]["title"] = "Changed recipient";
+            var confirmationBytes = confirmationIndex.ToJsonString();
+            File.WriteAllText(archiveEditor.WorkspaceJsonPath, confirmationBytes);
+            check(Refused(() => archiveEditor.EditConfirmedSessions(archiveWorkspace, recipient, ["session-active"], true)) &&
+                File.ReadAllText(archiveEditor.WorkspaceJsonPath) == confirmationBytes && !archiveEditor.History().Any(),
+                "session copy refuses a changed confirmation target before creating backup");
+            confirmationIndex["tables"]["workspaces"]["archive"]["sessionIds"].AsArray().Add("new-session");
+            confirmationBytes = confirmationIndex.ToJsonString();
+            File.WriteAllText(archiveEditor.WorkspaceJsonPath, confirmationBytes);
+            check(Refused(() => archiveEditor.EditConfirmedSessions(archiveWorkspace, null, null, false)) &&
+                File.ReadAllText(archiveEditor.WorkspaceJsonPath) == confirmationBytes && !archiveEditor.History().Any(),
+                "whole-workspace deletion refuses drift in source membership before backup");
+        }
+        finally { File.WriteAllText(archiveEditor.WorkspaceJsonPath, archiveIndex); }
+
+        check(Refused(() => archiveEditor.ListSessions(new SessionEditWorkspace {
+            Id = archiveWorkspace.Id, Path = archiveHome })), "stale workspace path refuses detached log reads");
+        check(Refused(() => new SessionCatalog(archiveHome).ListSessions("..")),
+            "session catalog refuses traversal outside the sessions directory");
+        using (var stopped = new CancellationTokenSource())
+        {
+            stopped.Cancel();
+            check(Refused(() => archiveEditor.ListSessions(archiveWorkspace, stopped.Token)),
+                "obsolete session list scan honors cancellation");
+        }
+        var oldState = Environment.GetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR");
+        var oldHome = Environment.GetEnvironmentVariable("DSH_HOME");
+        try
+        {
+            string sessionState = Dir("session-state");
+            Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR", sessionState);
+            Environment.SetEnvironmentVariable("DSH_HOME", archiveHome);
+            var scopedEditor = new SessionEditorService(null);
+            check(scopedEditor.DshHome == new SessionCatalog(null).DshHome && scopedEditor.DshHome == archiveHome &&
+                scopedEditor.BackupRoot == Path.Combine(sessionState, "session-edits") &&
+                FullBackupService.DefaultBackupRoot == Path.Combine(sessionState, "full-backups"),
+                "session reader, editor and backup share the isolated storage scope");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR", oldState);
+            Environment.SetEnvironmentVariable("DSH_HOME", oldHome);
+        }
         check(archiveSessions.Count == 2 && archiveSessions.Count(s => s.MatchesArchiveFilter(SessionArchiveFilter.All)) == 2, "all sessions include archived and active");
         check(archiveSessions.Single(s => s.MatchesArchiveFilter(SessionArchiveFilter.Archived)).Id == "session-archived", "archived filter reads DSH global archivedSessionIds");
         check(archiveSessions.Single(s => s.MatchesArchiveFilter(SessionArchiveFilter.Unarchived)).Id == "session-active", "unarchived filter excludes archived sessions");
@@ -232,6 +347,18 @@ static class SessionChecks
         var bytes = File.ReadAllBytes(log);
         bool Intact() => File.Exists(log) && File.ReadAllBytes(log).SequenceEqual(bytes) &&
             File.ReadAllText(editor.WorkspaceJsonPath) == original && Directory.Exists(project) && !Path.Exists(target);
+        // A change to the encoding alone is still a concurrent index change.
+        byte[] withBom = new System.Text.UTF8Encoding(true).GetPreamble()
+            .Concat(System.Text.Encoding.UTF8.GetBytes(original)).ToArray();
+        File.WriteAllBytes(editor.WorkspaceJsonPath, withBom);
+        check(Refused(() => editor.EditSessions("a", null, ["s"], false, (_, _) =>
+            File.WriteAllText(editor.WorkspaceJsonPath, original))) &&
+            File.ReadAllBytes(editor.WorkspaceJsonPath).SequenceEqual(System.Text.Encoding.UTF8.GetBytes(original)) &&
+            File.ReadAllBytes(log).SequenceEqual(bytes),
+            "encoding-only index changes are preserved and session data is rolled back");
+        string indexBackup = editor.History().Single(name => name.EndsWith("-remove-sessions"));
+        check(File.ReadAllBytes(Path.Combine(history, indexBackup, "workspace.json")).SequenceEqual(withBom),
+            "workspace backup retains the exact original index bytes");
         var ws = editor.ListWorkspaces().Single();
         ManifestStore.Running = 1;
         check(Refused(() => editor.MigrateWorkspace(ws, parent, default)) && Intact(), "migration waits for DSH");
@@ -367,9 +494,13 @@ static class SessionChecks
             check(preserved, "process exit at the final migration check preserves the original project and index");
             if (!preserved) return;
         }
-        var pending = Directory.GetDirectories(Path.Combine(home, "sessions"), Path.GetFileName(Store(target)) + ".tmp-*").Single();
-        var pendingLog = Path.Combine(pending, "s", Log);
+        check(editor.HasPendingSessionEdit, "interrupted project migration retains its recovery journal");
+        string journalId = JsonNode.Parse(File.ReadAllText(Path.Combine(home, ".dsh-external-tools", "pending-session-edit.json")))["Id"].GetValue<string>();
+        var pendingRoot = Path.Combine(home, ".dsh-external-tools", "session-stage-" + journalId);
+        var pendingLog = Directory.EnumerateFiles(pendingRoot, Log, SearchOption.AllDirectories).Single();
         var pendingBytes = File.ReadAllBytes(pendingLog);
+        check(!editor.RecoverPendingSessionEdit() && !editor.HasPendingSessionEdit && File.Exists(pendingLog),
+            "recovery retains an unsealed private staging copy without exposing it as a session");
         editor.MigrateWorkspace(editor.ListWorkspaces().Single(), parent, default);
         check(File.ReadAllBytes(pendingLog).SequenceEqual(pendingBytes) &&
             File.ReadAllText(Path.Combine(target, "notes.txt")) == "original",

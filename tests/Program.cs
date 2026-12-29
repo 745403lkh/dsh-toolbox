@@ -6,6 +6,22 @@ using System.Net;
 using System.Net.Sockets;
 using ZstdSharp;
 
+if (args.Contains("--loopback"))
+{
+    Environment.ExitCode = await LoopbackChecks.RunAsync();
+    return;
+}
+if (args.Contains("--ui-check") || args.Contains("--window-check"))
+{
+    AppearanceChecks.Run(args.Contains("--window-check"));
+    return;
+}
+PageStateChecks.Run();
+FeatureViewModelChecks.Run();
+MaintenanceViewModelChecks.Run();
+SessionCommandChecks.Run();
+HudViewModelChecks.Run();
+
 static void Check(bool ok, string name)
 {
     if (!ok) throw new Exception(name);
@@ -34,6 +50,10 @@ static void TestEmbeddedBridge(string root)
     Check(Directory.GetFiles(bridgeProfile, "*.bak-toolbox-*").Any(f => File.ReadAllText(f) == original), "bridge backup");
     var spec = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(bridgeManifest)).GetProperty("dependencies").GetProperty(BridgeInstaller.PackageName).GetString();
     Check(spec.StartsWith("file:") && File.Exists(Path.Combine(spec[5..], "lib", "index.js")), "offline bridge source available to package manager");
+    File.Delete(Path.Combine(link, "lib", "client.js"));
+    Check(!BridgeInstaller.Intact(bridgeProfile) && BridgeInstaller.Install(bridgeProfile, out _) &&
+        File.Exists(Path.Combine(link, "lib", "client.js")) && BridgeInstaller.Intact(bridgeProfile),
+        "upgrade same-version bridge with missing session menu");
     File.Delete(Path.Combine(link, "lib", "composer.js"));
     Check(File.Exists(Path.Combine(spec[5..], "lib", "composer.js")), "cleaning the live bridge cannot empty the offline package");
     Check(!BridgeInstaller.Intact(bridgeProfile) && BridgeInstaller.Install(bridgeProfile, out _) && BridgeInstaller.Intact(bridgeProfile), "upgrade same-version bridge with missing composer");
@@ -85,6 +105,23 @@ Check(WebHost.LocalUrl("http://localhost:80@external.test/")==null && WebHost.Lo
     WebHost.LocalUrl("http://localhost:80/?token=test")==null,"Web ignores external and credential-bearing URLs");
 string root = Directory.CreateDirectory(Path.Combine("_local", "review-"+Guid.NewGuid().ToString("N"))).FullName;
 string Dir(string rel) => Directory.CreateDirectory(Path.Combine(root, rel)).FullName;
+Check(DshEnvironment.Classify("0.4.0-rc.1") == DshVersionState.Matched &&
+    DshEnvironment.Classify("0.4.0-rc.2") == DshVersionState.Matched &&
+    !DshEnvironment.IsNewer("0.4.0.0"), "0.4.0 desktop compatibility retained");
+Check(DshEnvironment.Classify("v0.4.1-alpha.1+win") == DshVersionState.Matched &&
+    !DshEnvironment.IsNewer("v0.4.1-alpha.1+win"), "0.4.1 alpha and build metadata");
+Check(new[] { "0.4.1-alpha.2", "0.4.1-rc.1", "0.4.1.0", "0.4.1", "0.4.10", "0.5.0" }
+    .All(v => DshEnvironment.Classify(v) == DshVersionState.Matched && DshEnvironment.IsNewer(v)),
+    "untested builds stay available without claiming validation");
+Check(DshEnvironment.Classify("0.3.0") == DshVersionState.Mismatched &&
+    DshEnvironment.Classify("0.4.invalid") == DshVersionState.Mismatched &&
+    DshEnvironment.Classify(null) == DshVersionState.Missing, "unrecognized and older versions remain distinct");
+var reviewLog = Path.Combine(root, "auto-review.log");
+File.WriteAllLines(reviewLog, new[] { "AUTO_REVIEW_STOPPED", "AUTO_REVIEW_USER_REJECTED", "AUTO_REVIEW_DENIED",
+    "AUTO_PRESET_UNAVAILABLE", "AUTO_REVIEW_FAILED", "workspace/installation-directory" });
+var reviewIssues = LogAnalyzer.Analyze(new List<string> { reviewLog });
+Check(reviewIssues.Count == 6 && reviewIssues.All(f => f.Action == "open-logs" && f.Id != "generic"),
+    "DSH review outcomes and workspace warning have distinct non-mutating guidance");
 var previousState = Environment.GetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR");
 try
 {
@@ -460,7 +497,8 @@ listener.Start();
 int port = ((IPEndPoint)listener.LocalEndpoint).Port;
 var identity = new { ok = true, name = BridgeInstaller.PackageName, version = BridgeClient.ExpectedVersion, pid = Environment.ProcessId };
 void State(string token) => File.WriteAllText(BridgeClient.BridgeFile,
-    JsonSerializer.Serialize(new { port, token, identity.name, identity.version, identity.pid }));
+    JsonSerializer.Serialize(new { port, token, identity.name, identity.version, identity.pid,
+        settingsProtocol = token == "second" ? 1 : 0 }));
 State("first");
 using var client=new BridgeClient();
 client.Start();
@@ -487,11 +525,14 @@ Check(!client.Connected,"timeout disconnect");
 await Respond("/health", identity);
 await Poll(12,14);
 State("second");
-await Poll(14,-1);
-await Respond("/health", identity);
+// The changed state file causes rediscovery before another poll to the old peer.
+await Respond("/health", new { identity.ok, identity.name, identity.version, identity.pid, settingsProtocol = 1,
+    capabilities = new { protocol = 1, events = true, send = true, approval = true, timeline = true,
+        notifications = true, composer = true, settings = true } });
 // Hold the event poll open so that only the HUD requests reach the listener.
 await Respond("/events?since=0", new { ok = true, lastId = 1, events = Array.Empty<object>() }, async () =>
 {
+    Check(client.SettingsProtocol == 1, "reconnected bridge negotiates settings protocol");
     foreach (var mode in new[] { "queue", "steer" })
     {
         var send = mode == "queue" ? client.SendAsync("session-test", "hello") : client.SendAsync("session-test", "hello", steer: true);

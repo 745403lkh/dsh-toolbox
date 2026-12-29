@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using System.Windows;
@@ -12,16 +13,46 @@ namespace WpfShell
 {
     public partial class MainWindow : Window
     {
-        private MainForm controller;
-        private string activeId = "home";
+        private readonly DesktopController controller;
+        private readonly ShellViewModel shell = new();
+        private string activeId => shell.ActiveId;
         private System.Windows.Forms.NotifyIcon appTray;
         private bool exiting;
 
-        public MainWindow()
+        public MainWindow() : this(true) { }
+
+        internal MainWindow(bool startDesktopServices)
         {
             InitializeComponent();
+#if ISOLATED_PREVIEW
+            PreviewLabel.Text = L.IsEnglish ? "Preview  /  Local fixture" : "预览模式  /  本地测试配置";
+            PreviewLabel.Visibility = Visibility.Visible;
+#endif
+            ModuleTitle.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding(nameof(ShellViewModel.Title)) { Source = shell });
             Theme.WindowFrame(this);
-            StateChanged += delegate { UpdateFrame(); };
+            StateChanged += delegate { UpdateFrame(); UpdateDecorations(); };
+            Activated += delegate { UpdateDecorations(); };
+            Deactivated += delegate { UpdateDecorations(); };
+            IsVisibleChanged += delegate { UpdateDecorations(); };
+            Navigation.SizeChanged += delegate { PositionMarker(false); };
+            RailButtons.SizeChanged += delegate { PositionMarker(false); };
+            HomeView.IsVisibleChanged += delegate
+            {
+                UpdateDecorations();
+                if (!HomeView.IsVisible) ClearRecentSessions();
+            };
+            IsVisibleChanged += delegate
+            {
+                if (IsLoaded && IsVisible && HomeView.IsVisible) LoadRecentSessions();
+            };
+            SystemParameters.StaticPropertyChanged += OnSystemDisplayChanged;
+            Closed += delegate
+            {
+                SystemParameters.StaticPropertyChanged -= OnSystemDisplayChanged;
+                bridgeTimer?.Stop();
+                bridgeTimer = null;
+                bridgeLifetime.Cancel();
+            };
             DisplayOptions.Restore(this);
             UpdateFrame();
             if (DisplayOptions.CompactRail) ToggleRail(null, null);
@@ -45,6 +76,8 @@ namespace WpfShell
             ApplyTheme();
             RenderHomeTools();
             Motion.Attach(HealthAction);
+            Motion.Attach(RecentToggle);
+            Motion.Attach(FindSessionButton);
             WorkspaceSurface.SizeChanged += (sender, e) =>
             {
                 double rowHeight = Math.Clamp(Math.Floor((e.NewSize.Height - 265) / 11), 29, 36);
@@ -52,19 +85,19 @@ namespace WpfShell
                     if (element is Button button && button.Tag is string) button.Height = rowHeight;
                 ResizeHomeTools();
             };
-            MainForm.SuppressStartupDialogs = true;
-            controller = new MainForm();
+            controller = new DesktopController(this);
             ApplyWallpaper();
             SetupWallpaperMenu();
-            SetupAppTray();
-
             Loaded += delegate
             {
+                if (startDesktopServices && appTray == null) SetupAppTray();
                 string start = "home";
                 foreach (string arg in Environment.GetCommandLineArgs())
                     if (arg.StartsWith("--page=", StringComparison.OrdinalIgnoreCase)) start = arg.Substring(7);
                 if (string.IsNullOrEmpty(start) || start == "home") { SetActive("home"); RefreshHome(); }
-                else OpenModule(start);
+                else { controller.RefreshState(); OpenModule(start); }
+                if (HomeView.IsVisible) RevealHome();
+                if (!startDesktopServices) return;
                 StartBridgePill();
                 BackupSchedule.Start(this);
             };
@@ -99,19 +132,11 @@ namespace WpfShell
         private void ApplyTheme()
         {
             Resources[typeof(Button)] = FindResource("ActionStyle");
-            LightA.BeginAnimation(OpacityProperty, null);
-            LightB.BeginAnimation(OpacityProperty, null);
-            if (Theme.Current == ThemeKind.BA && Motion.Enabled)
-            {
-                void Pulse(UIElement layer, double from, double to)
-                {
-                    layer.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(
-                        from, to, TimeSpan.FromSeconds(1.25)) {
-                        AutoReverse = true, RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever });
-                }
-                Pulse(LightA, .2, .5);
-                Pulse(LightB, .5, .2);
-            }
+            if (Theme.Current == ThemeKind.BA)
+                FullRail.Resources[typeof(Button)] = FindResource("RailActionStyle");
+            else
+                FullRail.Resources.Remove(typeof(Button));
+            UpdateDecorations();
         }
 
         private string S(string key)
@@ -122,6 +147,8 @@ namespace WpfShell
 
         private void RefreshHome()
         {
+            ClearRecentSessions();
+            UpdateRecentToggle();
             FooterProfile.Text = L.IsEnglish ? "Profile not found" : "未找到配置目录";
             FooterDsh.Text = "DSH: " + (DshEnvironment.InstalledVersion ?? "—");
             int request = ++healthRequest;
@@ -143,6 +170,7 @@ namespace WpfShell
                 StatBackupValue.Text = L.IsEnglish ? snapshot.BackupCount.ToString() : snapshot.BackupCount + " 份";
                 StatSafetyValue.Text = snapshot.SafeMode ? S("StatSafeOn") : S("StatNormal");
                 if (controller.Store != null) FooterProfile.Text = controller.Store.ProfileDir;
+                LoadRecentSessions();
                 if (controller.Store != null) _ = CheckHealth(controller.Store, request);
             }
             catch
@@ -173,7 +201,7 @@ namespace WpfShell
             }
         }
 
-        internal void NavigateToTool(string id) => OpenModule(id);
+        internal void NavigateToTool(string id, bool? workspace = null) => OpenModule(id, workspace);
 
         private void Profile_Click(object sender, RoutedEventArgs e)
         {
@@ -188,6 +216,7 @@ namespace WpfShell
             FullRail.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
             NarrowRail.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
             RailWidth.Width = new GridLength(compact ? 64 : 220);
+            BrandRail.Width = RailWidth.Width.Value;
             Motion.Enter(compact ? NarrowRail : FullRail, 3);
             SetActive(activeId);
         }
@@ -200,25 +229,46 @@ namespace WpfShell
                 var b = new Button { Content = content, Tag = id, ToolTip = title, Height = 34,
                     Padding = new Thickness(0), Margin = new Thickness(0,0,0,3) };
                 System.Windows.Automation.AutomationProperties.SetName(b, title);
-                if (id == activeId) b.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
+                if (Theme.Current == ThemeKind.BA)
+                {
+                    b.SetResourceReference(StyleProperty, "NavButtonStyle");
+                    b.HorizontalContentAlignment = HorizontalAlignment.Center;
+                }
+                SetRailSelection(b, id != null && id == activeId);
                 b.Click += handler;
                 RailButtons.Children.Add(b);
             }
-            Add("☰", S("ExpandRail"), ToggleRail);
-            Add("⌕", S("QuickSearch"), Search_Click);
+            object ActionIcon(string fallback, string glyph)
+            {
+                if (Theme.Current != ThemeKind.BA) return fallback;
+                if (glyph.StartsWith("Icon.", StringComparison.Ordinal))
+                    return new Image { Source = (ImageSource)FindResource(glyph), Width = 20, Height = 20 };
+                return new TextBlock { FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 16, Text = glyph };
+            }
+            Add(ActionIcon("☰", "\uE700"), S("ExpandRail"), ToggleRail);
+            Add(ActionIcon("⌕", "\uE721"), S("QuickSearch"), Search_Click);
             foreach (var b in Navigation.Children.OfType<Button>())
             {
                 if (b.Tag is not string id || b.Content is not StackPanel row) continue;
                 var label = row.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? id;
                 Add(new Image { Source = row.Children.OfType<Image>().First().Source, Width = 20, Height = 20 }, label, Nav_Click, id);
             }
-            Add("⚙", S("SettingsLabel"), Settings_Click);
-            Add("⏻", S("ExitLabel"), Exit_Click);
+            Add(ActionIcon("⚙", "Icon.settings"), S("SettingsLabel"), Settings_Click);
+            Add(ActionIcon("⏻", "Icon.exit"), S("ExitLabel"), Exit_Click);
         }
 
-        private void SetActive(string id)
+        private static void SetRailSelection(Button button, bool active)
         {
-            activeId = id;
+            bool ba = Theme.Current == ThemeKind.BA;
+            System.Windows.Controls.Primitives.Selector.SetIsSelected(button, ba && active);
+            if (active && !ba) button.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
+            else button.ClearValue(Control.BackgroundProperty);
+        }
+
+        private void SetActive(string id, bool animate = false)
+        {
+            bool changed = activeId != id;
+            if (changed) shell.Display(id, "");
             // Resolve navigation from the logical tree even before WPF creates the control templates.
             foreach (UIElement child in Navigation.Children)
             {
@@ -230,14 +280,14 @@ namespace WpfShell
                     icon.SetResourceReference(Image.SourceProperty, prefix + (page == "home" ? "overview" : page));
                 }
                 button.FontWeight = active ? FontWeights.Bold : FontWeights.Normal;
-                if (active) button.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
-                else button.ClearValue(Control.BackgroundProperty);
+                SetRailSelection(button, active);
                 button.SetResourceReference(Control.ForegroundProperty, active ? "ActiveNavInk" : "NavInk");
             }
             if (NarrowRail.Visibility == Visibility.Visible) RenderRail();
+            PositionMarker(changed || animate);
         }
 
-        private readonly System.Collections.Generic.List<string> recent = new();
+        private System.Collections.Generic.IReadOnlyList<string> recent => shell.Recent;
 
         private void RenderRecent()
         {
@@ -254,44 +304,84 @@ namespace WpfShell
             }
         }
 
+        private void RevealHome()
+        {
+            Motion.Reveal(OverviewBanner, returning: true);
+            Motion.Reveal(HealthAction, 1, true);
+            int order = 2;
+            foreach (FrameworkElement tile in HomeTools.Children)
+                Motion.Reveal(tile, order++, true);
+        }
+
         private void ShowHome()
         {
             PageHost.Content = null;
             ModuleView.Visibility = Visibility.Collapsed;
             HomeView.Visibility = Visibility.Visible;
             RenderRecent();
-            Motion.Enter(HomeTools, -5);
+            RevealHome();
             HomeToolsScroll.ScrollToTop();
-            controller.ShowHome();
             SetActive("home");
             RefreshHome();
         }
 
-        private void OpenModule(string id)
+        internal bool OpenLinkedSession(string id, SessionLink expected = null, string expectedProfile = null)
+        {
+            if (exiting || !IsLoaded || !IsEnabled || System.Windows.Interop.ComponentDispatcher.IsThreadModal ||
+                !SessionLink.Valid(id)) return false;
+            ShowMainWindow();
+            if (draft != null || SessionEditPage.Busy(controller))
+            {
+                ShowNotice(L.IsEnglish ? "Finish editing or save your draft before switching." : "请先处理当前草稿或等待编辑完成，再切换会话。");
+                return false;
+            }
+            var profile = controller.Store?.ProfileDir;
+            try
+            {
+                if (!string.IsNullOrEmpty(profile) && (expectedProfile == null ||
+                    string.Equals(profile, expectedProfile, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var target = SessionDirectory.Locate(profile, id);
+                    if (target != null && (expected == null || target == expected))
+                    {
+                        OpenModule("sessionedit", false, target);
+                        return true;
+                    }
+                }
+            }
+            catch (Exception error) when (error is System.IO.IOException or InvalidOperationException or
+                UnauthorizedAccessException or ArgumentException or System.Text.Json.JsonException or System.IO.InvalidDataException)
+            {
+                ShowNotice(L.IsEnglish ? "Could not read the workspace index." : "无法读取工作区索引，请检查当前配置。");
+                return false;
+            }
+            ShowNotice(L.IsEnglish ? "No unique local match. Check the session and profile." : "未找到唯一匹配的本地会话，请检查配置和会话位置。");
+            return false;
+        }
+
+        private void OpenModule(string id, bool? workspace = null, SessionLink link = null)
         {
             try
             {
                 string title;
-                PageHost.Content = PageFactory.Create(id, controller, delegate { if (activeId == id) OpenModule(id); }, out title);
+                int ticket = -1;
+                var next = PageFactory.Create(id, controller, delegate { if (shell.IsCurrent(ticket)) OpenModule(id); }, out title, workspace, link);
+                PageHost.Content = next;
                 ModuleIcon.SetResourceReference(Image.SourceProperty, "TitleIcon." + id);
-                ModuleTitle.Text = title;
+                healthRequest++;
                 if (draft != null) CloseToolEditor();
                 HomeView.Visibility = Visibility.Collapsed;
                 ModuleView.Visibility = Visibility.Visible;
-                if (id == "sessionedit")
+                Motion.Reset(ModuleTitle);
+                Motion.Reset(PageHost);
+                if (activeId != id)
                 {
-                    Motion.Reset(ModuleTitle);
-                    Motion.Reset(PageHost);
+                    Motion.Reveal(ModuleTitle);
+                    Motion.Reveal(PageHost, 2);
                 }
-                else if (activeId != id)
-                {
-                    Motion.Enter(ModuleTitle, 3);
-                    Motion.Enter(PageHost);
-                }
-                recent.Remove(id);
-                recent.Insert(0, id);
-                if (recent.Count > 2) recent.RemoveAt(2);
-                SetActive(id);
+                bool navigating = activeId != id;
+                ticket = shell.Display(id, title);
+                SetActive(id, navigating);
             }
             catch (Exception error)
             {
@@ -317,7 +407,7 @@ namespace WpfShell
             Button button = sender as Button;
             string id = button == null ? "home" : button.Tag as string;
             if (string.IsNullOrEmpty(id) || id == "home") ShowHome();
-            else OpenModule(id);
+            else if (id != activeId) OpenModule(id);
         }
 
         private void Module_Click(object sender, RoutedEventArgs e)
@@ -329,7 +419,7 @@ namespace WpfShell
 
         private async void HudCard_Click(object sender, RoutedEventArgs e)
         {
-            await HudLauncher.TryOpenAsync(this, HudLauncher.ProfileOf(controller));
+            await HudLauncher.TryOpenAsync(this, CurrentProfile());
         }
 
         private void Link_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
@@ -353,22 +443,8 @@ namespace WpfShell
         }
 
         private DispatcherTimer bridgeTimer;
-
-        private DispatcherTimer noticeTimer;
-        internal static void Notify(string text)
-        {
-            if (Application.Current.MainWindow is not MainWindow window) return;
-            window.NoticeText.Text = text;
-            window.Notice.Visibility = Visibility.Visible;
-            Motion.Enter(window.Notice, 10);
-            if (window.noticeTimer == null)
-            {
-                window.noticeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-                window.noticeTimer.Tick += delegate { window.Notice.Visibility = Visibility.Collapsed; window.noticeTimer.Stop(); };
-            }
-            window.noticeTimer.Stop();
-            window.noticeTimer.Start();
-        }
+        private readonly CancellationTokenSource bridgeLifetime = new();
+        private bool bridgeChecking;
 
         private SettingsWindow settingsWindow;
 
@@ -396,7 +472,7 @@ namespace WpfShell
 
         private void StartBridgePill()
         {
-            if (bridgeTimer != null) return;
+            if (bridgeTimer != null || bridgeLifetime.IsCancellationRequested) return;
             bridgeTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             bridgeTimer.Tick += async delegate { await RefreshBridgePill(); };
             bridgeTimer.Start();
@@ -405,9 +481,14 @@ namespace WpfShell
 
         private async Task RefreshBridgePill()
         {
+            if (bridgeChecking || bridgeLifetime.IsCancellationRequested) return;
+            bridgeChecking = true;
             try
             {
-                BridgeState state = await BridgeProbe.CheckAsync(CurrentProfile());
+                string profile = CurrentProfile();
+                BridgeState state = await BridgeProbe.CheckAsync(profile, bridgeLifetime.Token);
+                if (bridgeLifetime.IsCancellationRequested ||
+                    !string.Equals(profile, CurrentProfile(), StringComparison.OrdinalIgnoreCase)) return;
                 if (state == BridgeState.Running)
                 {
                     BridgeDot.Fill = new SolidColorBrush(Color.FromRgb(34, 197, 94));
@@ -425,17 +506,17 @@ namespace WpfShell
                 }
                 BridgePill.SetResourceReference(Border.BackgroundProperty, "RowSelection");
                 BridgePillText.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
-                BridgeHint.Text = L.IsEnglish ? "Click to install offline" : "点击左侧状态即可离线安装";
+                BridgeHint.Text = L.IsEnglish ? "Click to install offline" : "点击桥接状态即可离线安装";
                 BridgeHint.Visibility = state == BridgeState.NotInstalled ? Visibility.Visible : Visibility.Collapsed;
             }
             catch { }
+            finally { bridgeChecking = false; }
         }
 
         private void ReloadForLanguage()
         {
             string current = activeId;
             PageHost.Content = null;
-            controller = new MainForm();
             if (string.IsNullOrEmpty(current) || current == "home")
             {
                 HomeView.Visibility = Visibility.Visible;
@@ -446,6 +527,7 @@ namespace WpfShell
             }
             else
             {
+                controller.RefreshState();
                 OpenModule(current);
             }
         }
