@@ -5,7 +5,9 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../BridgeReleaseVersion.cs" />
     <Compile Include="../../src/Desktop/ViewModels/SessionLink.cs" />
+    <Compile Include="../../src/Desktop/ViewModels/BridgeCenterModel.cs;../../src/Desktop/ViewModels/RestoreReviewModel.cs;../BridgeCenterChecks.cs" />
     <Compile Include="../../src/Desktop/Motion/MotionPreferences.cs" />
     <Compile Include="../PageStateChecks.cs;../FeatureViewModelChecks.cs;../MaintenanceViewModelChecks.cs;../SessionCommandChecks.cs;../HudViewModelChecks.cs" />
     <Compile Include="../../src/Desktop/ViewModels/PageStates.cs;../../src/Desktop/ViewModels/InspectionPageModels.cs;../../src/Desktop/ViewModels/FeaturePageRules.cs;../../src/Desktop/ViewModels/MaintenancePageModels.cs;../../src/Desktop/ViewModels/SessionCommandModel.cs;../../src/Desktop/ViewModels/HudViewModel.cs" />

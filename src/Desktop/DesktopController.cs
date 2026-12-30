@@ -46,27 +46,26 @@ namespace WpfShell
             return force;
         }
 
-        internal void RestoreBackup(BackupInfo backup)
+        internal bool RestoreBackup(BackupInfo backup, Func<bool> stillCurrent)
         {
-            if (backup == null) return;
-            var plan = new ProfileRestorePlan(Store, backup.Path);
-            if (MessageBox.Show(owner,
-                plan.Summary + "\n\n" + (L.IsEnglish ? "Back up the current file and restore " + backup.Name + "? Restart DSH afterwards." :
-                "恢复 " + backup.Name + "？\n\n当前 package.json 会先备份。恢复后需要重启 DSH。"),
-                L.T("确认恢复"), MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-            {
-                return;
-            }
-            bool forceRestoreBackup; if (!AllowWrite(out forceRestoreBackup)) return;
+            if (backup == null || !stillCurrent()) return false;
+            var store = Store;
+            var plan = new ProfileRestorePlan(store, backup.Path);
+            if (RestoreReviewWindow.Profile(owner, plan).ShowDialog() != true || plan.Identical ||
+                !stillCurrent() || !ReferenceEquals(store, Store) || !AllowWrite(out bool forceRestoreBackup) ||
+                !stillCurrent() || !ReferenceEquals(store, Store)) return false;
             try
             {
                 plan.Apply(forceRestoreBackup);
                 RefreshState();
-                MessageBox.Show(owner, "已恢复备份。请重启 DSH 验证。", "完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(owner, L.IsEnglish ? "Profile restored. Restart DSH to verify." : "已恢复备份。请重启 DSH 验证。",
+                    L.IsEnglish ? "Done" : "完成", MessageBoxButton.OK, MessageBoxImage.Information);
+                return true;
             }
             catch (Exception error)
             {
-                MessageBox.Show(owner, error.Message, "恢复失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(owner, error.Message, L.IsEnglish ? "Restore failed" : "恢复失败", MessageBoxButton.OK, MessageBoxImage.Error);
+                return false;
             }
         }
 

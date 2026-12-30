@@ -1,10 +1,17 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.5 发布说明](docs/RELEASE-1.5.5.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载稳定版 Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [1.6.0-rc.1 发布说明](docs/RELEASE-1.6.0-rc.1.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
-> **1.5.5** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
+> **1.6.0-rc.1** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
+
+## 开发版体验
+
+- 点击标题栏的桥接状态进入管理中心，分别查看在线能力和本地安装。离线时可打开 HUD，修改插件前请退出 DSH。
+- 在「备份恢复」的时间线或配置历史中点击「查看差异」。可按类别和关键词筛选。筛选只影响显示，恢复仍作用于整个所选快照。文件一致时只提供关闭按钮。
+- 关于页提供 [Akivelli](https://github.com/Akivelli) 和 [Youreger](https://github.com/Youreger) 的主页、项目链接和版本信息复制。复制内容不含本地路径。
+- 轻提示在右下角显示，悬停暂停，点击关闭。切换模块会清除旧提示。
 
 ## 快速开始
 
@@ -72,13 +79,13 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 
 ### 安装桥接插件
 
-推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立桥接包](https://github.com/745403lkh/dsh-toolbox/releases/latest) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
+推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立桥接包](https://github.com/Akivelli/dsh-toolbox/releases/latest) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.5.5.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
+脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.6.0-rc.1.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
 
 ## 为什么需要它
 
@@ -345,9 +352,9 @@ dsh-toolbox/
 
 ## 仓库
 
-- GitHub：https://github.com/745403lkh/dsh-toolbox
+- GitHub：https://github.com/Akivelli/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 发布说明：[docs/RELEASE-1.5.5.md](docs/RELEASE-1.5.5.md)
+- 发布说明：[docs/RELEASE-1.6.0-rc.1.md](docs/RELEASE-1.6.0-rc.1.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)
 
 ## 许可

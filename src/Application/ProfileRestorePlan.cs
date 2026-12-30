@@ -10,7 +10,11 @@ namespace WpfShell
         private readonly string original;
         private readonly string proposed;
 
-        internal string Summary { get; }
+        internal ProfileChange Change { get; }
+        internal string Summary => Change.Summary;
+        internal string Target => store.ManifestPath;
+        internal string Source => path;
+        internal bool Identical => original == proposed;
 
         internal ProfileRestorePlan(ManifestStore store, string backupPath)
         {
@@ -18,7 +22,7 @@ namespace WpfShell
             path = store.CheckedBackupPath(backupPath);
             original = store.ReadManifestText();
             proposed = File.ReadAllText(path).TrimStart('\uFEFF');
-            Summary = new ProfileChange(store, original, proposed, restoring: true).Summary;
+            Change = new ProfileChange(store, original, proposed, restoring: true);
         }
 
         internal void Apply(bool force) => store.RestoreBackup(path, force, original, proposed);

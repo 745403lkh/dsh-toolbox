@@ -118,13 +118,13 @@ namespace WpfShell
                     !File.GetAttributes(modules).HasFlag(FileAttributes.ReparsePoint) &&
                     !File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint) &&
                     !File.GetAttributes(Path.Combine(folder, "package.json")).HasFlag(FileAttributes.ReparsePoint) &&
-                    Version.TryParse(InstalledVersion(profile), out var version) &&
-                    version <= Version.Parse(BridgeClient.ExpectedVersion);
+                    BridgeReleaseVersion.TryParse(InstalledVersion(profile), out var version) &&
+                    BridgeReleaseVersion.TryParse(BridgeClient.ExpectedVersion, out var bundled) && version <= bundled;
             }
             catch { return false; }
         }
 
-        public static bool Install(string profile, out string message, bool migratePackage = false)
+        public static bool Install(string profile, out string message, bool migratePackage = false, Action verifyTarget = null, Action verifyState = null)
         {
             message = "";
             try
@@ -132,6 +132,7 @@ namespace WpfShell
                 string pkgPath = Path.Combine(profile, "package.json");
                 if (!File.Exists(pkgPath)) { message = "找不到 profile: " + pkgPath; return false; }
                 using var lease = DshExternalTools.ToolboxWriteLock.Profile(profile);
+                verifyTarget?.Invoke();
 
                 string original = File.ReadAllText(pkgPath, Encoding.UTF8).TrimStart('\uFEFF');
                 JsonObject root = JsonNode.Parse(original) as JsonObject;
@@ -175,7 +176,7 @@ namespace WpfShell
                 {
                     Extract(source);
                     Extract(target);
-                    CommitProfile(pkgPath, original, output, link, target, packageBackup);
+                    CommitProfile(pkgPath, original, output, link, target, packageBackup, verifyTarget, verifyState);
                 }
                 catch
                 {
@@ -205,7 +206,7 @@ namespace WpfShell
             }
         }
 
-        public static bool Uninstall(string profile, out string message)
+        public static bool Uninstall(string profile, out string message, Action verifyTarget = null, Action verifyState = null)
         {
             message = "";
             try
@@ -213,6 +214,7 @@ namespace WpfShell
                 string pkgPath = Path.Combine(profile, "package.json");
                 if (!File.Exists(pkgPath)) { message = "找不到 profile: " + pkgPath; return false; }
                 using var lease = DshExternalTools.ToolboxWriteLock.Profile(profile);
+                verifyTarget?.Invoke();
                 string link = Path.Combine(profile, "node_modules", PackageName);
 
                 string original = File.ReadAllText(pkgPath, Encoding.UTF8).TrimStart('\uFEFF');
@@ -230,7 +232,7 @@ namespace WpfShell
                 backup += "-" + Guid.NewGuid().ToString("N");
                 File.Copy(pkgPath, backup, false);
                 string output = root.ToJsonString(WriteOptions);
-                CommitProfile(pkgPath, original, output, link, null);
+                CommitProfile(pkgPath, original, output, link, null, null, verifyTarget, verifyState);
                 message = "桥接插件已移除，重启 DSH 后生效。";
                 return true;
             }
@@ -252,7 +254,7 @@ namespace WpfShell
                 throw new IOException("此处已有普通文件或目录，已保留: " + path);
         }
 
-        private static void CommitProfile(string path, string original, string output, string link, string target, string packageBackup = null)
+        private static void CommitProfile(string path, string original, string output, string link, string target, string packageBackup, Action verifyTarget, Action verifyState)
         {
             string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
@@ -263,6 +265,7 @@ namespace WpfShell
                     throw new IOException("配置已变化，请重试。");
                 if (packageBackup != null && !CanMigratePackage(Path.GetDirectoryName(path)))
                     throw new IOException("原桥接目录已变化或无法识别，未替换。");
+                verifyTarget?.Invoke();
                 string previous = packageBackup ?? link + "." + Guid.NewGuid().ToString("N");
                 bool moved = packageBackup != null || new DirectoryInfo(link).LinkTarget != null;
                 if (moved) Directory.Move(link, previous);
@@ -281,6 +284,7 @@ namespace WpfShell
                     }
                     if (File.ReadAllText(path).TrimStart('\uFEFF') != original)
                         throw new IOException("配置已变化，请重试。");
+                    verifyState?.Invoke();
                     File.Replace(temp, path, null);
                 }
                 catch

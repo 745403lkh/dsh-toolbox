@@ -16,20 +16,28 @@ namespace WpfShell
 
         internal void ShowNotice(string text)
         {
-            while (Notices.Children.Count >= 3) Notices.Children.RemoveAt(0);
+            Notices.Children.Clear();
             var message = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 13,
-                FontWeight = FontWeights.SemiBold, Margin = new Thickness(18, 10, 18, 8) };
-            message.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryTextBrush");
+                Margin = new Thickness(14, 10, 12, 8) };
+            message.SetResourceReference(TextBlock.ForegroundProperty, "InkBrush");
             var progress = new Border { Height = 2, Opacity = .74, Margin = new Thickness(10, 0, 10, 1) };
-            progress.SetResourceReference(Border.BackgroundProperty, "PrimaryTextBrush");
+            progress.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
             var scale = new ScaleTransform();
             progress.RenderTransform = scale;
             var content = new StackPanel();
-            content.Children.Add(message);
+            var row = new DockPanel();
+            var close = new TextBlock { Text = "×", FontSize = 16, VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 12, 0) };
+            close.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush");
+            DockPanel.SetDock(close, Dock.Right);
+            row.Children.Add(close);
+            row.Children.Add(message);
+            content.Children.Add(row);
             content.Children.Add(progress);
             var card = new Border { Child = content, HorizontalAlignment = HorizontalAlignment.Center,
-                Margin = new Thickness(0, 6, 0, 0) };
-            card.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
+                BorderThickness = new Thickness(1), Cursor = System.Windows.Input.Cursors.Hand };
+            card.SetResourceReference(Border.BackgroundProperty, "SurfaceBrush");
+            card.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
             card.SetResourceReference(Border.CornerRadiusProperty, "ModuleRadius");
             System.Windows.Automation.AutomationProperties.SetLiveSetting(card, System.Windows.Automation.AutomationLiveSetting.Polite);
             System.Windows.Automation.AutomationProperties.SetName(card, text);

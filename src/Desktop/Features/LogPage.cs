@@ -42,12 +42,14 @@ namespace WpfShell
             var logView = new ListBox { Height = 360, FontFamily = new FontFamily("Consolas"), FontSize = 12 };
             var item = new FrameworkElementFactory(typeof(LogLineView));
             logView.ItemTemplate = new DataTemplate { VisualTree = item };
+            var matches = Hint("");
             void FilterLog()
             {
                 var lines = model.Tail.Where(line =>
                     (severity.SelectedIndex <= 0 || line.Contains((string)severity.SelectedItem, StringComparison.OrdinalIgnoreCase)) &&
                     line.Contains(query.Text, StringComparison.OrdinalIgnoreCase)).ToArray();
                 content.Text = string.Join(Environment.NewLine, lines);
+                matches.Text = T($"显示 {lines.Length:N0} 行 · 最多读取末尾 2 MiB 内的 2,000 行", $"Showing {lines.Length:N0} lines · Up to 2,000 lines from the last 2 MiB");
                 bool highlight = styled.IsChecked == true;
                 content.Visibility = highlight ? Visibility.Collapsed : Visibility.Visible;
                 logView.Visibility = highlight ? Visibility.Visible : Visibility.Collapsed;
@@ -69,6 +71,7 @@ namespace WpfShell
                 using var request = model.Tails.Begin();
                 if (files.SelectedItem is not string path) return;
                 model.ClearTail();
+                matches.Text = "";
                 content.Visibility = Visibility.Visible;
                 logView.Visibility = Visibility.Collapsed;
                 content.Text = T("读取中…", "Loading…");
@@ -117,19 +120,25 @@ namespace WpfShell
             }, true));
             toolbar.Children.Add(Btn(T("复制脱敏预览", "Copy redacted preview"), delegate { if (!string.IsNullOrEmpty(content.Text)) Clipboard.SetText(DiagnosticPrivacy.Redact(content.Text)); }));
             toolbar.Children.Add(Btn(T("打开日志目录", "Open log folder"), delegate { controller.OpenLogFolder(files.SelectedItem as string); }));
-            page.Children.Add(toolbar);
+            page.Children.Add(Card(toolbar));
             if (files.Items.Count == 0)
             {
-                var empty = new StackPanel();
-                empty.Children.Add(Heading(T("等待日志文件", "Waiting for logs")));
-                empty.Children.Add(Hint(T("启动 DSH 并重现问题，随后刷新列表。", "Start DSH, reproduce the problem and refresh the list.")));
-                empty.Children.Add(Btn(T("刷新列表","Refresh logs"), refresh, true));
-                empty.Children.Add(Btn(T("打开日志目录","Open log folder"), delegate { controller.OpenLogFolder(null); }));
-                page.Children.Remove(toolbar);
+                page.Children.Clear();
+                var empty = new StackPanel { Margin = new Thickness(20, 48, 20, 48), HorizontalAlignment = HorizontalAlignment.Center };
+                empty.Children.Add(new Image { Source = (ImageSource)Application.Current.FindResource("TitleIcon.log"),
+                    Width = 52, Height = 52, Margin = new Thickness(0, 0, 0, 16) });
+                var title = Heading(T("还没有日志", "No logs yet"), 21);
+                title.HorizontalAlignment = HorizontalAlignment.Center;
+                empty.Children.Add(title);
+                empty.Children.Add(Hint(T("先在 DSH 中重现问题，再刷新列表查看最新日志。", "Reproduce the issue in DSH, then refresh to see the latest logs.")));
+                var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Center };
+                actions.Children.Add(Btn(T("刷新列表","Refresh logs"), refresh, true));
+                actions.Children.Add(Btn(T("打开日志目录","Open log folder"), delegate { controller.OpenLogFolder(null); }));
+                empty.Children.Add(actions);
                 page.Children.Add(Card(empty));
                 return page;
             }
-            page.Children.Add(Hint(T("预览文件末尾 2 MiB 内的最近 2000 行。", "Preview shows up to 2,000 lines from the last 2 MiB.")));
+            page.Children.Add(matches);
             var previewGrid = new Grid();
             var monitor = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             DateTime observed = DateTime.MinValue;

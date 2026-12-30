@@ -11,6 +11,20 @@ internal static class FeatureViewModelChecks
             Console.WriteLine("PASS feature model: " + name);
         }
 
+        var review = new RestoreReviewModel(new[] {
+            new ReviewItem(ReviewKind.Add, "config.json", "profile/config.json"),
+            new ReviewItem(ReviewKind.Replace, "session.log", "example/session.log"),
+            new ReviewItem(ReviewKind.Same, "same.txt", "example/same.txt"),
+            new ReviewItem(ReviewKind.Enable, "demo-plugin", "package.json")
+        });
+        Check(review.FileChanges == 2 && review.Filter(ReviewFilter.Changes, "").Length == 2 &&
+            review.Filter(ReviewFilter.Plugins, " Demo- ").Single().Kind == ReviewKind.Enable,
+            "preview separates plugin actions from files");
+        Check(review.Filter(ReviewFilter.Replace, "EXAMPLE").Length == 1 &&
+            review.Filter(ReviewFilter.Same, "absent").Length == 0 && review.FileChanges == 2,
+            "filtering by directory does not change the approved scope");
+        Check(new RestoreReviewModel(new[] { new ReviewItem(ReviewKind.Same, "file", "") }).FileChanges == 0,
+            "matching snapshots have no write action");
         var lease = new PageLease();
         Check(FeaturePageRules.CanCommit(lease, "D:/profile", "d:/PROFILE") &&
             !FeaturePageRules.CanCommit(lease, "D:/profile", "D:/another") &&

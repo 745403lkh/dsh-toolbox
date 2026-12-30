@@ -1,6 +1,6 @@
 {
     "name":  "dsh-external-tools",
-  "version":  "1.5.5",
+  "version":  "1.6.0-rc.1",
     "private":  true,
     "type":  "module",
     "description":  "Standalone Windows rescue and debug console for DSH: one portable EXE that diagnoses DSH, enters safe mode, restores backups, reads logs, kills hung processes, and repairs dependencies. Does not require DSH, Node, or a DSH plugin to run.",
@@ -34,11 +34,11 @@
             },
     "repository":  {
                        "type":  "git",
-                       "url":  "git+https://github.com/745403lkh/dsh-toolbox.git"
+                       "url":  "git+https://github.com/Akivelli/dsh-toolbox.git"
                    },
-    "homepage":  "https://github.com/745403lkh/dsh-toolbox#readme",
+    "homepage":  "https://github.com/Akivelli/dsh-toolbox#readme",
     "bugs":  {
-                 "url":  "https://github.com/745403lkh/dsh-toolbox/issues"
+                 "url":  "https://github.com/Akivelli/dsh-toolbox/issues"
              },
     "keywords":  [
                      "deepseek",

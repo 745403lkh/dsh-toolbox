@@ -44,6 +44,12 @@ static void TestEmbeddedBridge(string root)
     var link = Path.Combine(bridgeProfile, "node_modules", BridgeInstaller.PackageName);
     var original = """{"dsh":{"profile":{"bundles":["keep"]}},"dependencies":{"keep":"1"}}""";
     File.WriteAllText(bridgeManifest, original);
+    int targetChecks = 0;
+    Check(!BridgeInstaller.Install(bridgeProfile, out _, verifyTarget: () =>
+        { if (++targetChecks == 2) throw new IOException("target changed"); }) && targetChecks == 2 &&
+        File.ReadAllText(bridgeManifest) == original && !Directory.Exists(link), "bridge target rechecked under lock before link change");
+    Check(!BridgeInstaller.Install(bridgeProfile, out _, verifyState: () => throw new IOException("DSH started")) &&
+        File.ReadAllText(bridgeManifest) == original && !Directory.Exists(link), "bridge rolls back link on late process conflict");
     Check(BridgeInstaller.Install(bridgeProfile, out var note), "offline bridge install " + note);
     Check(BridgeInstaller.IsInstalled(bridgeProfile) && BridgeInstaller.Intact(bridgeProfile)
         && BridgeInstaller.InstalledVersion(bridgeProfile) == BridgeClient.ExpectedVersion, "embedded bridge files and version");

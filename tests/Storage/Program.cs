@@ -61,6 +61,7 @@ try
     SessionChecks.Run(Dir("session-tests"), Check);
     JournalChecks.Run(Dir("journal-tests"), Check);
     RestoreJournalChecks.Run(Dir("restore-journal-tests"), Check);
+    RestorePreviewChecks.Run(Dir("restore-preview-tests"), Check);
     ProfilePairJournalChecks.Run(Dir("profile-pair-journal-tests"), Check);
     CrossVolumeChecks.Run(Dir("cross-volume"), Environment.GetEnvironmentVariable("DSH_TEST_SECOND_VOLUME"), Check);
     string home = Dir("dsh"), profile = Dir("dsh/profiles/demo"), output = Dir("snapshots");

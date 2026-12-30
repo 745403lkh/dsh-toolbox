@@ -17,6 +17,7 @@ internal static class ModelChecksEntryPoint
         MaintenanceViewModelChecks.Run();
         SessionCommandChecks.Run();
         HudViewModelChecks.Run();
+        BridgeCenterChecks.Run();
     }
 }
 

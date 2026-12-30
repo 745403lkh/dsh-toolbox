@@ -1,6 +1,6 @@
 {
   "name": "dsh-toolbox-bridge",
-  "version": "1.5.5",
+  "version": "1.6.0-rc.1",
   "type": "module",
   "description": "DSH 工具箱的悬浮窗桥接：把对话文本流、授权请求和会话输入与附件在 DSH 与工具箱之间转发 / Host bridge for DSH Toolbox: forwards the assistant stream, approvals and session prompts and attachments over a token-protected loopback HTTP API.",
   "icon": "./icon.png",
@@ -31,12 +31,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/745403lkh/dsh-toolbox.git",
+    "url": "git+https://github.com/Akivelli/dsh-toolbox.git",
     "directory": "bridge"
   },
-  "homepage": "https://github.com/745403lkh/dsh-toolbox",
+  "homepage": "https://github.com/Akivelli/dsh-toolbox",
   "bugs": {
-    "url": "https://github.com/745403lkh/dsh-toolbox/issues"
+    "url": "https://github.com/Akivelli/dsh-toolbox/issues"
   },
   "dsh": {
     "client": {

@@ -1,10 +1,17 @@
 # DSH Toolbox
 
-[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.5 release notes](docs/RELEASE-1.5.5.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download stable for Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [1.6.0-rc.1 release notes](docs/RELEASE-1.6.0-rc.1.md) · [Changelog](CHANGELOG.md)
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
-> **1.5.5** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
+> **1.6.0-rc.1** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
+
+## Development build
+
+- Click the bridge status in the title bar to inspect connection capabilities and local installation separately. Preview the HUD offline. Exit DSH before changing the plugin.
+- Choose **Compare** in the backup timeline or profile history. Filters only change the visible rows. Restore still applies to the entire selected snapshot. Matching files need no restore.
+- About links to [Akivelli](https://github.com/Akivelli), [Youreger](https://github.com/Youreger) and the project. Copy versions omits local paths.
+- A single notice appears in the lower right. Hover to pause, click to dismiss or switch modules to clear it.
 
 ## Quick start
 
@@ -63,13 +70,13 @@ Windows notifications cover all sessions while the toolbox is running, including
 
 ### Install the bridge
 
-Recommended: click the bridge status at the top of the toolbox to install, update or repair the bundled plugin offline. Save sessions and restart DSH. The [standalone bridge package](https://github.com/745403lkh/dsh-toolbox/releases/latest) remains available for manual installation. Existing independent plugin directories are preserved; manage them in DSH first. For source installation, close DSH and run the following from the matching source tree.
+Recommended: click the bridge status at the top of the toolbox to install, update or repair the bundled plugin offline. Save sessions and restart DSH. The [standalone bridge package](https://github.com/Akivelli/dsh-toolbox/releases/latest) remains available for manual installation. Existing independent plugin directories are preserved; manage them in DSH first. For source installation, close DSH and run the following from the matching source tree.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.5.5.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
+The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.6.0-rc.1.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
 
 ## Why it exists
 
@@ -314,9 +321,9 @@ dsh-toolbox/
 
 ## Repository
 
-- GitHub: https://github.com/745403lkh/dsh-toolbox
+- GitHub: https://github.com/Akivelli/dsh-toolbox
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Release notes: [docs/RELEASE-1.5.5.md](docs/RELEASE-1.5.5.md)
+- Release notes: [docs/RELEASE-1.6.0-rc.1.md](docs/RELEASE-1.6.0-rc.1.md)
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## License

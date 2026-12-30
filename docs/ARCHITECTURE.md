@@ -259,3 +259,11 @@ CommandPalette.cs 的会话页签在首次打开时后台读取当前 profile �
 兼容改动：版本支持下限与已核对预发行版分离；安装目录内的复制、迁移和重链接增加二次确认；Auto 审查的整组／不完整请求交回原生 DSH；Cordis 生命周期卸载开始时同步撤下发现信息并取消在途请求。日志分析新增 6 类相关诊断。后续真实 DSH 安装、菜单跳转、在线输入/审批/Toast 和实际 DPI 体验需要在用户授权的测试环境验证。
 
 实际普通构建（Windows x64、PE GUI、版本 1.5.5）及桥接包已在本地单独留存，原正式包不变。SHA-256：普通 EXE `E9E0509E1662AC4E5EC989ED37D6C56FD8E7B22D7170FB313F8E45987D38B863`；桥接 TGZ `3781DD7ED78821D3F3EBAC23B96B0D5E02E015CE4C52BE61E639DDF98199E67F`。WPF 仍有既有 WFAC010 高 DPI 清单警告。
+
+## 本地主线开发记录（2026-12-30）
+
+- 标题栏通过 BridgeManagement 打开 BridgeCenterWindow。服务发现独立于当前安装目录，在线状态不证明宿主正在使用该配置。BridgeCenterRules 判断可执行操作，BridgeCenterOperations 在确认后和安装写锁内复核路径、配置与插件指纹。替换配置前再检查进程和安全模式。普通插件目录不能当作联接卸载。
+- FullBackupService.PreviewRestore 只读生成差异，标明新增、覆盖、相同、插件启停和顺序、会话及工作区影响。预览绑定清单、配置、源和目标，提交时重新核对。ProfileRestorePlan 绑定旧配置和快照文本。RestoreReviewModel 负责筛选，RestoreReviewWindow 共用两种预览，筛选不改变恢复范围。沿用原恢复记录与回滚机制，磁盘格式不变。
+- AboutPage 使用两位开发者公开 GitHub 头像的本地资源（Akivelli 与 Youreger），打开页面无需联网。Shell 的 Notices 同时只展示一条右下角提示，切换模块清除，保留独立的确认窗与恢复门禁。
+- Windows 隔离验证通过 Models 95 项、Storage 176 项（含 C/D 跨卷）、Review 260 项、集成回环 40 项、界面检查 59 项、实窗 77 项。Node 20 和 24 桥接各 84 项，Cordis 桩与 profile-host 各 3 项。旧 WinForms 和 WPF 隔离单文件编译成功，保留 WFAC010 警告。
+- 独立 Loopback 本轮两次构建均在复制 Loopback.dll 时出现 MSB3030，原因未确定，未执行独立套件。未更改安全软件。未联调真实在线 DSH、审批、系统通知或人工跨屏 DPI 和帧率。本轮未发布。

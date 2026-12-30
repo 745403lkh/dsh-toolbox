@@ -315,6 +315,7 @@ namespace WpfShell
 
         private void ShowHome()
         {
+            Notices.Children.Clear();
             PageHost.Content = null;
             ModuleView.Visibility = Visibility.Collapsed;
             HomeView.Visibility = Visibility.Visible;
@@ -366,6 +367,7 @@ namespace WpfShell
                 string title;
                 int ticket = -1;
                 var next = PageFactory.Create(id, controller, delegate { if (shell.IsCurrent(ticket)) OpenModule(id); }, out title, workspace, link);
+                if (activeId != id) Notices.Children.Clear();
                 PageHost.Content = next;
                 ModuleIcon.SetResourceReference(Image.SourceProperty, "TitleIcon." + id);
                 healthRequest++;
@@ -422,15 +424,6 @@ namespace WpfShell
             await HudLauncher.TryOpenAsync(this, CurrentProfile());
         }
 
-        private void Link_RequestNavigate(object sender, System.Windows.Navigation.RequestNavigateEventArgs e)
-        {
-            try
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
-            }
-            catch { }
-            e.Handled = true;
-        }
         private void Back_Click(object sender, RoutedEventArgs e)
         {
             ShowHome();

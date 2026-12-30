@@ -13,6 +13,11 @@ namespace WpfShell
         private readonly string before;
         private readonly string after;
         public string Summary { get; }
+        internal bool CanCompare { get; }
+        internal string[] Fields { get; } = Array.Empty<string>();
+        internal string[] Enabled { get; } = Array.Empty<string>();
+        internal string[] Disabled { get; } = Array.Empty<string>();
+        internal bool Reordered { get; }
 
         public ProfileChange(ManifestStore store, string before, string after, bool restoring = false)
         {
@@ -40,11 +45,16 @@ namespace WpfShell
                 throw new InvalidOperationException(L.IsEnglish ? "Cannot remove a protected bundle." : "不能移除受保护的启动组件。");
             var changed = current.Select(k => k.Key).Union(target.Select(k => k.Key))
                 .Where(k => current.ContainsKey(k) != target.ContainsKey(k) || !JsonNode.DeepEquals(current[k], target[k])).ToList();
+            CanCompare = true;
+            Fields = changed.ToArray();
+            Enabled = bundles.Except(enabled).ToArray();
+            Disabled = enabled.Except(bundles).ToArray();
+            Reordered = !enabled.Intersect(bundles).SequenceEqual(bundles.Intersect(enabled));
             string Describe(string[] ids) => ids.Length == 0 ? "—" : string.Join(", ", ids.Take(12)) + (ids.Length > 12 ? " …" : "");
             Summary = (L.IsEnglish ? "Changed fields: " : "变更字段：") + Describe(changed.ToArray()) +
-                (L.IsEnglish ? "\nEnable: " : "\n启用：") + Describe(bundles.Except(enabled).ToArray()) +
-                (L.IsEnglish ? "\nDisable: " : "\n停用：") + Describe(enabled.Except(bundles).ToArray());
-            if (!enabled.SequenceEqual(bundles) && enabled.OrderBy(x => x).SequenceEqual(bundles.OrderBy(x => x)))
+                (L.IsEnglish ? "\nEnable: " : "\n启用：") + Describe(Enabled) +
+                (L.IsEnglish ? "\nDisable: " : "\n停用：") + Describe(Disabled);
+            if (Reordered)
                 Summary += L.IsEnglish ? "\nStartup order changed." : "\n启动顺序变化。";
         }
 

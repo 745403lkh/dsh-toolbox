@@ -87,10 +87,14 @@ internal static class AppearanceChecks
                 root.UpdateLayout();
                 Check(shell.Navigation.Children.OfType<Button>().Count(b => b.Tag is string) >= 10 &&
                     shell.FullMarker.ActualWidth > 0, theme + " shell and navigation");
+                var about = AboutPage.Create();
+                about.Measure(new Size(440, 580));
+                about.Arrange(new Rect(0, 0, 440, 580));
+                Check(about.ActualWidth == 440, theme + " compact about layout");
                 foreach (var notice in new[] { "first", "second", "third", "fourth" }) shell.ShowNotice(notice);
-                Check(shell.Notices.Children.Count == 3 &&
-                    System.Windows.Automation.AutomationProperties.GetName(shell.Notices.Children[0]) == "second",
-                    theme + " bounded notice stack");
+                Check(shell.Notices.Children.Count == 1 &&
+                    System.Windows.Automation.AutomationProperties.GetName(shell.Notices.Children[0]) == "fourth",
+                    theme + " only latest notice visible");
                 foreach (bool english in new[] { false, true })
                 {
                     DisplayOptions.Effects = new MotionPreferences();
@@ -196,7 +200,9 @@ internal static class AppearanceChecks
             }
             var routes = shell.Navigation.Children.OfType<Button>().Where(b => b.Tag is string).ToDictionary(b => (string)b.Tag);
             void Click(string id) => routes[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent, routes[id]));
+            shell.ShowNotice("session-only");
             Click("plugin");
+            check(shell.Notices.Children.Count == 0, "page notices clear on navigation");
             if (showWindow && Motion.Transitions && Motion.Level == MotionLevel.Enhanced)
                 check(shell.PageHost.RenderTransform is TranslateTransform move && move.HasAnimatedProperties,
                     "enhanced navigation starts a compositor transform");
@@ -205,13 +211,49 @@ internal static class AppearanceChecks
                 object old = shell.PageHost.Content;
                 if (id == "about") shell.NavigateToTool(id); else Click(id);
                 Layout();
+                if (showWindow && id is "backup" or "log" or "diagnose") Capture(shell, id);
                 if (showWindow) check(shell.PageHost.Content is FrameworkElement page && page.IsVisible &&
                     page.ActualWidth > 0 && page.ActualHeight > 0, "visible layout " + id);
                 check(shell.ModuleView.Visibility == Visibility.Visible && shell.PageHost.Content is FrameworkElement &&
                     !ReferenceEquals(old, shell.PageHost.Content) && !string.IsNullOrWhiteSpace(shell.ModuleTitle.Text),
                     "sidebar loads " + id);
             }
-            if (showWindow) VerifyBaRail(check);
+            if (showWindow)
+            {
+                Capture(shell, "about");
+                shell.ShowNotice("已复制版本信息，未包含本地路径。");
+                Capture(shell, "notice");
+                check(shell.Notices.HorizontalAlignment == HorizontalAlignment.Right &&
+                    shell.Notices.VerticalAlignment == VerticalAlignment.Bottom, "notices align bottom right");
+                shell.Notices.Children.Clear();
+                var bridge = new BridgeCenterWindow(shell, () => profile);
+                bridge.Show();
+                Capture(bridge, "bridge");
+                check(bridge.IsLoaded && bridge.ActualWidth > 0, "bridge management window opens");
+                bridge.Close();
+                var preview = new RestorePreview { BackupPath = Path.Combine(sandbox, "backup"), PluginChanges = new RestorePluginChanges { Enabled = new[] { "example" } } };
+                preview.Files["profile/package.json"] = ("old", "new");
+                preview.Files["sessions/demo.jsonl"] = (null, "new");
+                preview.Files["workspace/index.json"] = ("same", "same");
+                var snapshot = new BackupManifest { ProfileDir = profile, CreatedAt = DateTimeOffset.Now.ToString("O") };
+                var compare = RestoreReviewWindow.Full(shell, preview, RestoreReviewWindow.Prepare(preview), snapshot);
+                compare.Show();
+                Capture(compare, "comparison");
+                check(compare.Results.Items.Count == 2 && compare.Actions.Children.Count == 2, "comparison opens with changed files");
+                compare.Query.Text = "demo";
+                ((Button)compare.Filters.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(compare.Results.Items.Count == 1, "comparison filters visible results");
+                compare.ClearSearch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                check(compare.Query.Text == "", "comparison clears search");
+                compare.Close();
+                preview = new RestorePreview { BackupPath = sandbox };
+                preview.Files["profile/package.json"] = ("same", "same");
+                var same = RestoreReviewWindow.Full(shell, preview, RestoreReviewWindow.Prepare(preview), snapshot);
+                same.Show();
+                check(same.Actions.Children.Count == 1, "unchanged snapshot offers close only");
+                same.Close();
+                VerifyBaRail(check);
+            }
             Environment.SetEnvironmentVariable("DSH_PROFILE_DIR", Path.Combine(home, "profiles", "missing"));
             Click("home");
             Layout();
@@ -226,7 +268,7 @@ internal static class AppearanceChecks
         }
     }
 
-    internal static void Capture(MainWindow shell, string name, int scale = 1)
+    internal static void Capture(Window shell, string name, int scale = 1)
     {
         if (Environment.GetEnvironmentVariable("DSH_TEST_RENDER") != "1") return;
         var frame = new DispatcherFrame();
@@ -234,7 +276,7 @@ internal static class AppearanceChecks
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);
-        var root = (FrameworkElement)shell.Content;
+        var root = (FrameworkElement)shell;
         var target = new RenderTargetBitmap((int)root.ActualWidth * scale, (int)root.ActualHeight * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         target.Render(root);
         var png = new PngBitmapEncoder();

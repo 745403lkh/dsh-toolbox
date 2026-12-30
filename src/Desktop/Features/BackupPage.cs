@@ -76,7 +76,7 @@ namespace WpfShell
             }
             head.Children.Add(Heading(T("DSH 全量备份", "DSH full backup")));
             head.Children.Add(Hint(T("配置、会话、附件、插件数据和可选工作区。默认不包含 node_modules、runtime、浏览器 engine 和缓存。", "Configuration, sessions, attachments, plugin data and optional workspaces. node_modules, runtime, browser engine and caches are excluded by default.")));
-            head.Children.Add(new TextBlock { Text = T("凭据 .credentials.yaml 本版不包含。", ".credentials.yaml is not included in this release."), Foreground = Muted, FontSize = 10, Margin = new Thickness(0, 2, 0, 0) });
+            head.Children.Add(new TextBlock { Text = T("不包含凭据文件 .credentials.yaml。", ".credentials.yaml is not included in this release."), Foreground = Muted, FontSize = 12, Margin = new Thickness(0, 2, 0, 0) });
             head.Children.Add(new TextBlock { Text = T("备份位置：", "Backup location: ") + service.BackupRoot, ToolTip = service.BackupRoot, Foreground = Muted, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 4, 0, 10) });
             BackupSchedule schedule;
             try { schedule = BackupSchedule.Load(); }
@@ -93,6 +93,7 @@ namespace WpfShell
             var overview = new WrapPanel();
             page.Children.Add(overview);
             var backupInfo = Card(head);
+            backupInfo.SetResourceReference(Border.BackgroundProperty, "RowSelection");
             page.Children.Add(backupInfo);
 
             StackPanel modeCard = new StackPanel();
@@ -351,6 +352,14 @@ namespace WpfShell
             manifests = manifests.OrderByDescending(m => m.CreatedAt).ToList();
             string lastDay = null;
             if (manifests.Count == 0) history.Children.Add(Hint(T("还没有全量备份。", "No full backups yet.")));
+            Border TimelineEntry(Grid row)
+            {
+                var entry = new Border { Child = row, Padding = new Thickness(14, 6, 3, 2), BorderBrush = Line,
+                    BorderThickness = new Thickness(2, 0, 0, 0), Margin = new Thickness(0, 0, 0, 4) };
+                entry.MouseEnter += (_, _) => { entry.BorderBrush = Accent; entry.SetResourceReference(Border.BackgroundProperty, "RowSelection"); };
+                entry.MouseLeave += (_, _) => { entry.BorderBrush = Line; entry.ClearValue(Border.BackgroundProperty); };
+                return entry;
+            }
             foreach (BackupManifest manifest in manifests)
             {
                 var restoreService = new FullBackupService(profile, FullBackupService.DetectDshHome(profile), Path.GetDirectoryName(manifest.BackupFolder));
@@ -366,10 +375,10 @@ namespace WpfShell
                 StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
                 string backupPath = Path.Combine(service.BackupRoot, string.IsNullOrEmpty(manifest.BackupFolder) ? SafeFolderName(manifest.CreatedAt) : manifest.BackupFolder);
                 buttons.Children.Add(Btn(T("打开", "Open"), delegate { if (Directory.Exists(backupPath)) Process.Start(new ProcessStartInfo(backupPath) { UseShellExecute = true }); }));
-                buttons.Children.Add(Btn(T("预览并恢复", "Review & restore"), async delegate
+                buttons.Children.Add(Btn(T("查看差异", "Compare"), async delegate
                 {
                     if (cts != null || !FeaturePageRules.CanCommit(lease, profile, controller.Store?.ProfileDir)) return;
-                    RestorePreview preview;
+                    RestorePreview preview; RestoreReviewModel review;
                     using (var request = model.Previews.Begin())
                     {
                         cts = CancellationTokenSource.CreateLinkedTokenSource(request.Token);
@@ -378,27 +387,20 @@ namespace WpfShell
                         status.Text = T("正在校验备份并对比文件…", "Verifying backup and comparing files…");
                         try
                         {
-                            preview = await Task.Run(() => restoreService.PreviewRestore(manifest, backupPath, previewToken), previewToken);
+                            (preview, review) = await Task.Run(() =>
+                            {
+                                var snapshot = restoreService.PreviewRestore(manifest, backupPath, previewToken);
+                                previewToken.ThrowIfCancellationRequested();
+                                return (snapshot, RestoreReviewWindow.Prepare(snapshot));
+                            }, previewToken);
                             if (!request.IsCurrent) return;
                         }
                         catch (OperationCanceledException) { return; }
                         catch (Exception error) { if (lease.IsCurrent) MessageBox.Show(error.Message); return; }
-                        finally { setBusy(false); }
+                        finally { setBusy(false); if (lease.IsCurrent) status.Text = T("选择备份，核对文件差异后恢复。", "Compare a snapshot before restoring."); }
                     }
                     if (!lease.IsCurrent || !page.IsLoaded) return;
-                    var changeList = preview.Changed.Select(path => "~ " + path).Concat(preview.Added.Select(path => "+ " + path)).ToArray();
-                    if (changeList.Length == 0) { MessageBox.Show(T("文件已一致，无需恢复。", "Files already match.")); return; }
-                    var dialog = new Window { Title = T("核对恢复内容", "Review restore"), Width = 700, Height = 430, Owner = Window.GetWindow(page), WindowStartupLocation = WindowStartupLocation.CenterOwner };
-                    Theme.StyleDialog(dialog);
-                    var panel = new DockPanel { Margin = new Thickness(16) };
-                    var title = Heading(T($"覆盖 {preview.Changed.Count()} · 新增 {preview.Added.Count()} · 相同 {preview.Unchanged}", $"Replace {preview.Changed.Count()} · Add {preview.Added.Count()} · Unchanged {preview.Unchanged}"));
-                    DockPanel.SetDock(title, Dock.Top);
-                    panel.Children.Add(title);
-                    var confirm = Btn(T("备份当前文件并恢复", "Back up current files and restore"), () => dialog.DialogResult = true);
-                    DockPanel.SetDock(confirm, Dock.Bottom);
-                    panel.Children.Add(confirm);
-                    panel.Children.Add(new ListBox { ItemsSource = changeList });
-                    dialog.Content = panel;
+                    var dialog = RestoreReviewWindow.Full(Window.GetWindow(page), preview, review, manifest);
                     if (dialog.ShowDialog() != true || cts != null ||
                         !FeaturePageRules.CanCommit(lease, profile, controller.Store?.ProfileDir)) return;
                     if (ManifestStore.DshProcessCount() != 0) { MessageBox.Show(T("请退出 DSH 后恢复。", "Close DSH before restoring.")); return; }
@@ -439,7 +441,7 @@ namespace WpfShell
                 }));
                 Grid.SetColumn(info, 0); Grid.SetColumn(buttons, 1);
                 row.Children.Add(info); row.Children.Add(buttons);
-                history.Children.Add(row);
+                history.Children.Add(TimelineEntry(row));
             }
             var timeline = Card(history);
             page.Children.Add(timeline);
@@ -447,7 +449,7 @@ namespace WpfShell
             legacy.Children.Add(Heading(T("启动配置历史 · package.json", "Startup profile history · package.json"), 13));
             legacy.Children.Add(Hint(T("目录：", "Folder: ") + controller.Store.BackupDir));
             List<BackupInfo> backups = controller.Store.ListBackups();
-            if (backups.Count == 0) legacy.Children.Add(Hint(T("没有旧式备份。", "No legacy backups.")));
+            if (backups.Count == 0) legacy.Children.Add(Hint(T("还没有配置快照。工具箱修改启动配置前会自动备份。", "No snapshots yet. The toolbox backs up the startup profile before edits.")));
             foreach (BackupInfo backup in backups)
             {
                 Grid row = new Grid { Margin = new Thickness(0, 4, 0, 4) };
@@ -466,10 +468,10 @@ namespace WpfShell
                 });
                 info.ToolTip = backup.Path;
                 StackPanel buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-                buttons.Children.Add(Btn(T("恢复", "Restore"), delegate
+                buttons.Children.Add(Btn(T("查看差异", "Compare"), delegate
                 {
                     if (!FeaturePageRules.CanCommit(lease, profile, controller.Store?.ProfileDir) || cts != null) return;
-                    try { controller.RestoreBackup(backup); refresh(); }
+                    try { if (controller.RestoreBackup(backup, () => FeaturePageRules.CanCommit(lease, profile, controller.Store?.ProfileDir)) && lease.IsCurrent) refresh(); }
                     catch (Exception error) { MessageBox.Show(error.Message); }
                 }));
                 buttons.Children.Add(Btn(T("删除", "Delete"), delegate
@@ -489,7 +491,7 @@ namespace WpfShell
                 }));
                 Grid.SetColumn(info, 0); Grid.SetColumn(buttons, 1);
                 row.Children.Add(info); row.Children.Add(buttons);
-                legacy.Children.Add(row);
+                legacy.Children.Add(TimelineEntry(row));
             }
             var snapshots = Card(legacy);
             page.Children.Add(snapshots);

@@ -41,7 +41,8 @@ namespace WpfShell
                 var summary = new DiagnosisSummary(items);
                 var checks = items.OrderBy(i => i.Level == "ERROR" ? 0 : i.Level == "WARN" ? 1 : 2).ToArray();
                 var rows = Page();
-                var filters = new WrapPanel();
+                var filters = new System.Windows.Controls.Primitives.UniformGrid { Columns = 4, Margin = new Thickness(0, 0, -8, 4) };
+                filters.SizeChanged += (_, _) => filters.Columns = filters.ActualWidth < 570 ? 2 : 4;
                 var options = new List<Button>();
                 void Select(int index)
                 {
@@ -67,7 +68,15 @@ namespace WpfShell
                 void AddFilter(string label, int count)
                 {
                     int key = options.Count;
-                    var option = Btn(label + "   " + count, () => Select(key));
+                    var option = Btn(label, () => Select(key));
+                    option.HorizontalAlignment = HorizontalAlignment.Stretch;
+                    option.Height = 72;
+                    var summaryTile = new StackPanel();
+                    summaryTile.Children.Add(new TextBlock { Text = count.ToString("N0"), FontSize = 21,
+                        Foreground = count > 0 && key == 1 ? Danger : Ink, HorizontalAlignment = HorizontalAlignment.Center });
+                    summaryTile.Children.Add(new TextBlock { Text = label, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center });
+                    option.Content = summaryTile;
+                    System.Windows.Automation.AutomationProperties.SetName(option, label + " " + count);
                     option.IsEnabled = count > 0 || key == 0;
                     options.Add(option);
                     filters.Children.Add(option);

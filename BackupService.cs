@@ -120,9 +120,40 @@ namespace WpfShell
     public sealed class RestorePreview
     {
         internal readonly Dictionary<string, (string Existing, string Saved)> Files = new(StringComparer.OrdinalIgnoreCase);
+        internal string ProfilePath;
+        internal string HomePath;
+        internal string ManifestFileHash;
+        internal string ManifestValueHash;
+        public string BackupPath { get; internal set; }
         public IEnumerable<string> Added => Files.Where(x => x.Value.Existing == null).Select(x => x.Key);
         public IEnumerable<string> Changed => Files.Where(x => x.Value.Existing != null && x.Value.Existing != x.Value.Saved).Select(x => x.Key);
+        public IEnumerable<string> UnchangedPaths => Files.Where(x => x.Value.Existing == x.Value.Saved).Select(x => x.Key);
         public int Unchanged => Files.Count(x => x.Value.Existing == x.Value.Saved);
+        public int AddedCount => Files.Count(x => x.Value.Existing == null);
+        public int ChangedCount => Files.Count(x => x.Value.Existing != null && x.Value.Existing != x.Value.Saved);
+        // Restore overlays snapshot files. Files present only at the destination are retained.
+        public int DeletedCount => 0;
+        public int? AffectedSessionCount { get; internal set; }
+        public int? AffectedWorkspaceCount { get; internal set; }
+        public RestorePluginChanges PluginChanges { get; internal set; } = new RestorePluginChanges();
+        public IReadOnlyList<RestoreAreaChanges> SessionWorkspaceChanges { get; internal set; } = Array.Empty<RestoreAreaChanges>();
+    }
+
+    public sealed class RestorePluginChanges
+    {
+        public bool Available { get; internal set; } = true;
+        public bool StartupOrderChanged { get; internal set; }
+        public IReadOnlyList<string> Enabled { get; internal set; } = Array.Empty<string>();
+        public IReadOnlyList<string> Disabled { get; internal set; } = Array.Empty<string>();
+    }
+
+    public sealed class RestoreAreaChanges
+    {
+        public string Area { get; internal set; }
+        public int Added { get; internal set; }
+        public int Changed { get; internal set; }
+        public int Unchanged { get; internal set; }
+        public int Deleted => 0;
     }
 
     public partial class FullBackupService
@@ -688,6 +719,118 @@ namespace WpfShell
             return preview;
         }
 
+        // The caller may hold an editable manifest. Bind approval to both the exact
+        // on-disk manifest and the value that was actually used to build the plan.
+        private static string RestoreManifestValueHash(BackupManifest manifest) =>
+            ManifestHash(JsonSerializer.Serialize(manifest, JsonOptions));
+
+        private static string CheckRestoreManifest(BackupManifest manifest, string backupPath)
+        {
+            string path = Path.Combine(backupPath, "manifest.json");
+            CheckPath(path);
+            byte[] bytes = File.ReadAllBytes(path);
+            string text = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+            var disk = JsonSerializer.Deserialize<BackupManifest>(text, JsonOptions)
+                ?? throw new InvalidDataException("备份清单无法读取。");
+            // The history reader replaces BackupFolder with the absolute directory.
+            disk.BackupFolder = manifest.BackupFolder;
+            if (RestoreManifestValueHash(disk) != RestoreManifestValueHash(manifest) ||
+                (manifest.ManifestHash != null && manifest.ManifestHash != ManifestHash(text)))
+                throw new IOException("备份清单已变化，请重新预览。");
+            return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+        }
+
+        private static string[] ReadStartupBundles(string path, string expectedHash)
+        {
+            if (expectedHash == null) return Array.Empty<string>();
+            CheckPath(path);
+            byte[] bytes = File.ReadAllBytes(path);
+            if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)) != expectedHash)
+                throw new IOException("配置在预览期间发生变化，请重新预览。");
+            using var doc = JsonDocument.Parse(bytes.AsMemory(bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf ? 3 : 0));
+            var bundles = doc.RootElement.GetProperty("dsh").GetProperty("profile").GetProperty("bundles");
+            if (bundles.ValueKind != JsonValueKind.Array) throw new InvalidDataException();
+            var names = bundles.EnumerateArray().Select(x => x.GetString()).ToArray();
+            if (names.Any(x => string.IsNullOrWhiteSpace(x) || x.Length > 256 || x.Any(char.IsControl)) ||
+                names.Distinct(StringComparer.Ordinal).Count() != names.Length)
+                throw new InvalidDataException();
+            return names;
+        }
+
+        private void DescribeRestore(RestorePreview preview, BackupManifest manifest,
+            Dictionary<string, (string source, string hash, string copy)> jobs, CancellationToken token)
+        {
+            string package = Full(Path.Combine(profileDir, "package.json"));
+            if (jobs.TryGetValue(package, out var packageJob))
+            {
+                try
+                {
+                    var before = ReadStartupBundles(package, preview.Files[package].Existing);
+                    var after = ReadStartupBundles(packageJob.source, packageJob.hash);
+                    var oldSet = new HashSet<string>(before, StringComparer.Ordinal);
+                    var newSet = new HashSet<string>(after, StringComparer.Ordinal);
+                    preview.PluginChanges = new RestorePluginChanges
+                    {
+                        Enabled = Array.AsReadOnly(after.Where(x => !oldSet.Contains(x)).ToArray()),
+                        Disabled = Array.AsReadOnly(before.Where(x => !newSet.Contains(x)).ToArray()),
+                        StartupOrderChanged = !before.Where(newSet.Contains).SequenceEqual(after.Where(oldSet.Contains))
+                    };
+                }
+                catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or InvalidDataException or FormatException)
+                {
+                    preview.PluginChanges = new RestorePluginChanges { Available = false };
+                }
+            }
+
+            var areas = new Dictionary<string, (int added, int changed, int same)>(StringComparer.Ordinal);
+            var sessions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var workspaces = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            bool unknownSessions = false, unknownWorkspaces = false;
+            var paths = new SessionStoragePaths(dshHome);
+            string sessionRoot = Full(paths.Sessions);
+            string index = Full(paths.Index);
+            var workspaceRoots = manifest.Items.Where(x => x.Category == "workspace" || x.Category == "linked-source")
+                .OrderByDescending(x => x.SourcePath.Length).ToArray();
+            foreach (var (target, hashes) in preview.Files)
+            {
+                token.ThrowIfCancellationRequested();
+                string area = null;
+                string workspaceRoot = null;
+                if (Same(target, index)) area = "workspace-index";
+                else if (ContainsPath(sessionRoot, target)) area = "sessions";
+                else
+                {
+                    var item = workspaceRoots.FirstOrDefault(x => ContainsPath(x.SourcePath, target));
+                    if (item != null) { area = item.Category; workspaceRoot = item.SourcePath; }
+                }
+                if (area == null) continue;
+                bool added = hashes.Existing == null, changed = !added && hashes.Existing != hashes.Saved;
+                var counts = areas.GetValueOrDefault(area);
+                if (added) counts.added++; else if (changed) counts.changed++; else counts.same++;
+                areas[area] = counts;
+                if (!added && !changed) continue;
+                if (area == "workspace-index") { unknownSessions = true; unknownWorkspaces = true; }
+                else if (area == "sessions")
+                {
+                    // Session folders use encoded workspace paths. Without an
+                    // independently bound index snapshot their workspace owners
+                    // cannot be counted reliably.
+                    unknownWorkspaces = true;
+                    string[] parts = Path.GetRelativePath(sessionRoot, target).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    if (parts.Length < 3 || parts[1].EndsWith('.') ||
+                        parts[1].Any(c => !(char.IsAsciiLetterOrDigit(c) || c == '.' || c == '_' || c == '-')))
+                        unknownSessions = true;
+                    else sessions.Add(parts[0] + Path.DirectorySeparatorChar + parts[1]);
+                }
+                else if (area == "workspace") workspaces.Add(Full(workspaceRoot));
+            }
+            preview.SessionWorkspaceChanges = Array.AsReadOnly(areas.OrderBy(x => x.Key, StringComparer.Ordinal)
+                .Select(x => new RestoreAreaChanges { Area = x.Key, Added = x.Value.added, Changed = x.Value.changed,
+                    Unchanged = x.Value.same }).ToArray());
+            preview.AffectedSessionCount = unknownSessions ? null : sessions.Count;
+            preview.AffectedWorkspaceCount = unknownWorkspaces ? null : workspaces.Count;
+        }
+
         public RestoreResult Restore(BackupManifest manifest, string backupPath, CancellationToken token, IProgress<BackupProgress> progress,
             RestorePreview expected = null) => RestoreCore(manifest, backupPath, token, progress, expected, false);
 
@@ -762,23 +905,42 @@ namespace WpfShell
         {
             string restoreId = Guid.NewGuid().ToString("N");
             string safety = RestoreSafetyPath(restoreId);
-            var jobs = PrepareRestoreJobs(manifest, backupPath, safety, token);
             if (previewOnly)
             {
-                foreach (var (target, job) in jobs)
+                if (!Same(Path.GetDirectoryName(Full(backupPath)), BackupRoot))
+                    throw new InvalidDataException("备份来源或版本不匹配");
+                expected.BackupPath = Full(backupPath);
+                expected.ProfilePath = Full(profileDir);
+                expected.HomePath = Full(dshHome);
+                expected.ManifestFileHash = CheckRestoreManifest(manifest, backupPath);
+                expected.ManifestValueHash = RestoreManifestValueHash(manifest);
+            }
+            if (previewOnly)
+            {
+                var previewJobs = PrepareRestoreJobs(manifest, backupPath, safety, token);
+                foreach (var (target, job) in previewJobs)
                 {
                     token.ThrowIfCancellationRequested();
-                    if (Directory.Exists(target)) throw new IOException("目标为目录: " + target);
-                    expected.Files.Add(target, (File.Exists(target) ? Hash(target) : null, job.hash));
+                    expected.Files.Add(target, (ExistingRestoreHash(target), job.hash));
                 }
+                DescribeRestore(expected, manifest, previewJobs, token);
+                token.ThrowIfCancellationRequested();
+                if (CheckRestoreManifest(manifest, backupPath) != expected.ManifestFileHash)
+                    throw new IOException("备份清单在预览期间发生变化，请重新预览。");
                 return null;
             }
             using var profileLock = DshExternalTools.ToolboxWriteLock.Profile(profileDir);
             using var workspaceLock = DshExternalTools.ToolboxWriteLock.Workspace(dshHome);
             if (DshExternalTools.ManifestStore.DshProcessCount() != 0)
                 throw new InvalidOperationException("请先退出 DSH。");
+            var jobs = PrepareRestoreJobs(manifest, backupPath, safety, token);
             if (expected != null)
             {
+                token.ThrowIfCancellationRequested();
+                if (!Same(expected.BackupPath, backupPath) || !Same(expected.ProfilePath, profileDir) ||
+                    !Same(expected.HomePath, dshHome) || expected.ManifestValueHash != RestoreManifestValueHash(manifest) ||
+                    expected.ManifestFileHash != CheckRestoreManifest(manifest, backupPath))
+                    throw new IOException("备份或恢复目标已变化，请重新预览。");
                 if (jobs.Count != expected.Files.Count) throw new IOException("恢复清单已变化。");
                 foreach (var (target, job) in jobs.ToArray())
                 {
