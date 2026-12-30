@@ -7,19 +7,10 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using WpfShell;
+using static WpfTestDriver;
 
 internal static class SessionLinkChecks
 {
-    private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
-    {
-        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
-        {
-            var child = VisualTreeHelper.GetChild(root, i);
-            if (child is T item) yield return item;
-            foreach (var nested in Descendants<T>(child)) yield return nested;
-        }
-    }
-
     internal static void Seed(string home)
     {
         var paths = new SessionStoragePaths(home);
@@ -73,16 +64,6 @@ internal static class SessionLinkChecks
         check(recent.Length == 3 && recent.All(row => row.Link.SessionId != "session-dev-1"),
             "recent sessions exclude archived logs");
         void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        void WaitUntil(Func<bool> ready)
-        {
-            var frame = new DispatcherFrame();
-            int attempts = 0;
-            var poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(25) };
-            poll.Tick += (_, _) => { if (ready() || ++attempts > 160) frame.Continue = false; };
-            poll.Start();
-            Dispatcher.PushFrame(frame);
-            poll.Stop();
-        }
         void Home() => Click(shell.Navigation.Children.OfType<Button>().Single(b => b.Tag as string == "home"));
         Home();
         WaitUntil(() => shell.RecentSessions.Children.Count == 3);

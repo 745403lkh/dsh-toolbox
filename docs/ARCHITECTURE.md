@@ -4,7 +4,7 @@
 
 ## 当前结构
 
-本地 `main` 以重构版为开发主线。工具箱仍为 1.5.5，DSH 兼容目标与工具箱发布版本独立。
+`preview` 分支当前显示 Preview 1，`main` 主线保留 1.5.5。DSH 兼容目标与工具箱发布版本独立。
 
 ### DSH 0.4.1 兼容验收
 
@@ -73,6 +73,28 @@ foreach ($suite in "Storage", "Loopback") {
 }
 node bridge/test/harness.mjs
 ```
+
+在交互式 Windows 桌面继续运行以下检查。请在同一专用 PowerShell 会话中依次执行上面的构建命令与以下命令，结束后关闭该会话以释放临时环境变量。
+
+```powershell
+$review = Join-Path $out 'bin/Review/debug_win-x64/Review.exe'
+$proof = New-Item -ItemType Directory -Path (Join-Path $out 'evidence')
+$env:DSH_HOME = Join-Path $out 'dsh'
+$env:DSH_PROFILE_DIR = Join-Path $env:DSH_HOME 'profiles/desktop'
+$env:DSH_TOOLBOX_STATE_DIR = Join-Path $out 'state'
+$env:DSH_TEST_RENDER = '1'
+Push-Location $proof.FullName
+try {
+    foreach ($mode in '--ui-check','--window-check') {
+        & $review $mode 2>&1 | Tee-Object -FilePath "$mode.log"
+        if ($LASTEXITCODE) { throw "$mode failed" }
+    }
+} finally {
+    Pop-Location
+}
+```
+
+`tests/VisibleWorkflows.cs` 核对窄屏作者链接、公开版本名、实际会话提示、损坏配置刷新、动效偏好重载和真实快照的只读预览。异步检查等待界面状态，超时报告未满足的条件。关闭截图后也应独立通过。复现旧错误请使用独立源码副本和新的构建目录，检查日志中的失败原因，避免把旧的 XAML 缓存或编译失败误判为成功拦截。
 
 - Review 引用主项目，覆盖桌面共享逻辑和集成行为。Storage 直接链接存储源码，Loopback 直接链接桥接相关源码。后两者单独通过无法证明 WPF 编译成功。
 - 改动页面后手动检查首页与功能页往返、语言切换、缺失配置、桥接离线、确认框取消和 HUD 独立启动。使用隔离测试环境，避免影响正在运行的 DSH。

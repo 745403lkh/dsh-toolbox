@@ -4,8 +4,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using WpfShell;
+using static WpfTestDriver;
 
-internal static class AppearanceChecks
+internal static partial class AppearanceChecks
 {
     public static void Run(bool showWindow)
     {
@@ -87,32 +88,29 @@ internal static class AppearanceChecks
                 root.UpdateLayout();
                 Check(shell.Navigation.Children.OfType<Button>().Count(b => b.Tag is string) >= 10 &&
                     shell.FullMarker.ActualWidth > 0, theme + " shell and navigation");
-                Check(shell.Title.Contains("Preview 1") && !shell.Title.Contains("1.6.0") &&
-                    BridgeClient.VersionLabel(BridgeClient.ExpectedVersion) == "Preview 1" &&
-                    BridgeClient.VersionLabel("1.5.5") == "1.5.5", theme + " preview display name and previous bridge version");
-                var about = AboutPage.Create();
-                about.Measure(new Size(440, 580));
-                about.Arrange(new Rect(0, 0, 440, 580));
-                Check(about.ActualWidth == 440, theme + " compact about layout");
-                foreach (var notice in new[] { "first", "second", "third", "fourth" }) shell.ShowNotice(notice);
-                Check(shell.Notices.Children.Count == 1 &&
-                    System.Windows.Automation.AutomationProperties.GetName(shell.Notices.Children[0]) == "fourth",
-                    theme + " only latest notice visible");
+                VerifyAbout(shell, theme, Check);
                 foreach (bool english in new[] { false, true })
                 {
                     DisplayOptions.Effects = new MotionPreferences();
                     var panel = (StackPanel)MotionSettings.Create(() => { }, english);
                     panel.Measure(new Size(390, 800));
                     panel.Arrange(new Rect(0, 0, 390, panel.DesiredSize.Height));
-                    var details = (StackPanel)panel.Children[1];
-                    var tray = ((StackPanel)panel.Children[0]).Children.OfType<Border>().Single();
-                    var modes = ((Panel)tray.Child).Children.OfType<RadioButton>().ToArray();
-                    modes[0].IsChecked = true;
-                    Check(!details.IsEnabled && !Motion.Enabled, theme + (english ? " English off" : " Chinese off"));
-                    modes[3].IsChecked = true;
-                    var switches = details.Children.OfType<CheckBox>().ToList();
-                    Check(details.IsEnabled && switches.Count == 6 &&
-                        switches.All(c => c.Template.FindName("Thumb", c) is Border), theme + (english ? " English switches" : " Chinese switches"));
+                    var language = english ? " English" : " Chinese";
+                    var modes = Descendants<RadioButton>(panel);
+                    var transitions = Descendants<CheckBox>(panel).Single(c =>
+                        System.Windows.Automation.AutomationProperties.GetName(c) ==
+                        (english ? "Page and dialog transitions" : "页面与弹窗过渡"));
+                    modes.Single(m => Equals(m.Content, english ? "Off" : "关闭")).IsChecked = true;
+                    Check(!transitions.IsEnabled && !Motion.Enabled, theme + language + " off disables transitions");
+                    modes.Single(m => Equals(m.Content, english ? "Enhanced" : "增强")).IsChecked = true;
+                    Check(transitions.IsEnabled && DisplayOptions.Effects.Level == MotionLevel.Enhanced,
+                        theme + language + " enhanced enables transition controls");
+                    bool before = transitions.IsChecked == true;
+                    transitions.IsChecked = !before;
+                    transitions.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+
+                    Check(DisplayOptions.Effects.Transitions != before && DisplayOptions.Effects.Level == MotionLevel.Enhanced,
+                        theme + language + " transition toggle changes the active preference");
                     if (Environment.GetEnvironmentVariable("DSH_TEST_RENDER") == "1")
                     {
                         var frame = new Border { Background = (Brush)app.FindResource("PageBrush"), Child = panel,
@@ -200,15 +198,17 @@ internal static class AppearanceChecks
                     "offline HUD disables input");
                 hud.Close();
                 SessionLinkChecks.Run(shell, home, profile, check);
+                VerifyNotice(shell, check);
             }
             var routes = shell.Navigation.Children.OfType<Button>().Where(b => b.Tag is string).ToDictionary(b => (string)b.Tag);
             void Click(string id) => routes[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent, routes[id]));
-            shell.ShowNotice("session-only");
+            if (!showWindow) shell.ShowNotice("session-only");
             Click("plugin");
             check(shell.Notices.Children.Count == 0, "page notices clear on navigation");
             if (showWindow && Motion.Transitions && Motion.Level == MotionLevel.Enhanced)
                 check(shell.PageHost.RenderTransform is TranslateTransform move && move.HasAnimatedProperties,
                     "enhanced navigation starts a compositor transform");
+            if (showWindow) Capture(shell, "notice-cleared");
             foreach (var id in new[] { "sessionedit", "plugin", "backup", "log", "safety", "diagnose", "repair", "web", "install", "hud", "about" })
             {
                 object old = shell.PageHost.Content;
@@ -224,37 +224,9 @@ internal static class AppearanceChecks
             if (showWindow)
             {
                 Capture(shell, "about");
-                shell.ShowNotice("已复制版本信息，未包含本地路径。");
-                Capture(shell, "notice");
-                check(shell.Notices.HorizontalAlignment == HorizontalAlignment.Right &&
-                    shell.Notices.VerticalAlignment == VerticalAlignment.Bottom, "notices align bottom right");
-                shell.Notices.Children.Clear();
-                var bridge = new BridgeCenterWindow(shell, () => profile);
-                bridge.Show();
-                Capture(bridge, "bridge");
-                check(bridge.IsLoaded && bridge.ActualWidth > 0, "bridge management window opens");
-                bridge.Close();
-                var preview = new RestorePreview { BackupPath = Path.Combine(sandbox, "backup"), PluginChanges = new RestorePluginChanges { Enabled = new[] { "example" } } };
-                preview.Files["profile/package.json"] = ("old", "new");
-                preview.Files["sessions/demo.jsonl"] = (null, "new");
-                preview.Files["workspace/index.json"] = ("same", "same");
-                var snapshot = new BackupManifest { ProfileDir = profile, CreatedAt = DateTimeOffset.Now.ToString("O") };
-                var compare = RestoreReviewWindow.Full(shell, preview, RestoreReviewWindow.Prepare(preview), snapshot);
-                compare.Show();
-                Capture(compare, "comparison");
-                check(compare.Results.Items.Count == 2 && compare.Actions.Children.Count == 2, "comparison opens with changed files");
-                compare.Query.Text = "demo";
-                ((Button)compare.Filters.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                check(compare.Results.Items.Count == 1, "comparison filters visible results");
-                compare.ClearSearch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                check(compare.Query.Text == "", "comparison clears search");
-                compare.Close();
-                preview = new RestorePreview { BackupPath = sandbox };
-                preview.Files["profile/package.json"] = ("same", "same");
-                var same = RestoreReviewWindow.Full(shell, preview, RestoreReviewWindow.Prepare(preview), snapshot);
-                same.Show();
-                check(same.Actions.Children.Count == 1, "unchanged snapshot offers close only");
-                same.Close();
+                VerifyBridge(shell, sandbox, check);
+                VerifyComparison(shell, sandbox, check);
+                VerifyMotionPersistence(check);
                 VerifyBaRail(check);
             }
             Environment.SetEnvironmentVariable("DSH_PROFILE_DIR", Path.Combine(home, "profiles", "missing"));
