@@ -51,9 +51,9 @@ releases/
    - 在 bridge 目录执行 `npm pack --pack-destination ../releases/<version>`，核对包内 manifest 及运行时版本和 EXE 一致。
    - GitHub Release 上传单文件 `dsh-toolbox-<version>.exe` 和配套 `dsh-toolbox-bridge-<version>.tgz`
    - 同时保留 `LICENSE-MIT.txt`、`dotnet-LICENSE.txt`、`dotnet-ThirdPartyNotices.txt`、`markdig-LICENSE.txt`
-   - 预发布包只做本地测试，不上传 GitHub / npm
+   - 预发布包默认只做本地测试。用户明确要求发布技术预览时，从 preview 分支指定提交创建 GitHub Pre-release，使用独立标签，不设为 Latest，不发布到 npm。
 
-6. GitHub Release（仅稳定版）：
+6. GitHub Release（稳定版或已授权的预发布版）：
    - tag：`v<version>`（与版本号一致）
    - 说明使用 `docs/RELEASE-<version>.md`，保留中文 / English 两段
 

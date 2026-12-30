@@ -27,7 +27,7 @@ import { composerRequest } from './composer.js';
 
 export const name = 'dsh-toolbox-bridge';
 export const inject = ['sessionController'];
-export const VERSION = '1.6.0-rc.1';
+export const VERSION = '1.6.0-preview.1';
 
 // Additive discovery contract. Unknown protocol versions must not enable writes.
 const capabilities = Object.freeze({

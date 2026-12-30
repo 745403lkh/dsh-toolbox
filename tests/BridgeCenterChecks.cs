@@ -34,6 +34,14 @@ internal static class BridgeCenterChecks
             !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-rc.10" }, "1.6.0-rc.2"), "RC never downgrades a stable or newer RC");
         Check(BridgeCenterRules.CanReinstall(target with { Version = rc }, rc) &&
             !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-rc.x" }, rc), "same RC repair and unknown versions blocked");
+        const string preview = "1.6.0-preview.1";
+        Check(BridgeCenterRules.CanInstall(target with { Version = "1.5.5" }, preview) &&
+            BridgeCenterRules.CanReinstall(target with { Version = preview }, preview), "preview installs over stable and repairs itself");
+        Check(BridgeCenterRules.CanInstall(target with { Version = preview }, rc) &&
+            !BridgeCenterRules.CanInstall(target with { Version = rc }, preview) &&
+            !BridgeCenterRules.CanReinstall(target with { Version = "1.6.0" }, preview), "preview precedes RC and stable");
+        Check(!BridgeCenterRules.CanInstall(target with { Version = "1.6.0-preview.10" }, "1.6.0-preview.2") &&
+            !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-preview.x" }, preview), "numeric preview order and invalid series");
         var loads = new BridgeCenterLoads();
         int first = loads.Begin(), second = loads.Begin();
         Check(!loads.IsCurrent(first) && loads.IsCurrent(second), "latest refresh wins");
