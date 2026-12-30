@@ -8,6 +8,12 @@ on:
       - 'bridge/**'
       - 'package.json'
       - 'BridgeClient.cs'
+      - 'BridgeInstaller.cs'
+      - 'tests/Loopback/**'
+      - 'src-exe/ToolboxWriteLock.cs'
+      - 'src-exe/ProfileLocations.cs'
+      - 'Compat.cs'
+      - 'src-exe/L*.cs'
       - 'WpfFunctional.csproj'
   release:
     types: [published]
@@ -24,7 +30,7 @@ permissions:
 
 jobs:
   verify:
-    if: github.repository == '745403lkh/dsh-toolbox'
+    if: github.repository == 'Akivelli/dsh-toolbox'
     runs-on: ubuntu-latest
     outputs:
       source_sha: ${{ steps.source.outputs.sha }}
@@ -71,13 +77,18 @@ jobs:
           NODE
       - name: Run bridge tests
         run: node bridge/test/harness.mjs
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Verify desktop and bridge over loopback
+        run: dotnet run --project tests/Loopback/Loopback.csproj --configuration Release
       - name: Preview package contents
         working-directory: bridge
         run: npm pack --dry-run --ignore-scripts
 
   publish:
     needs: verify
-    if: github.repository == '745403lkh/dsh-toolbox' && ((github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''))
+    if: github.repository == 'Akivelli/dsh-toolbox' && ((github.event_name == 'release' && !github.event.release.prerelease && !github.event.release.draft) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != ''))
     runs-on: ubuntu-latest
     permissions:
       contents: read

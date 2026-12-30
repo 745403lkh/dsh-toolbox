@@ -8,6 +8,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../bridge/package.json" Link="bridge-package.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="Loopback/LoopbackChecks.cs" />
     <ProjectReference Include="../WpfFunctional.csproj" />
   </ItemGroup>

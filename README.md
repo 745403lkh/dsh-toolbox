@@ -1,6 +1,6 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.5 发布说明](docs/RELEASE-1.5.5.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载 Windows x64 单文件版](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [1.5.5 发布说明](docs/RELEASE-1.5.5.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
@@ -72,7 +72,7 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 
 ### 安装桥接插件
 
-推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立桥接包](https://github.com/745403lkh/dsh-toolbox/releases/latest) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
+推荐：运行工具箱，点击顶部「桥接插件」状态，选择离线安装、更新或修复；保存会话后重启 DSH。也提供 [独立桥接包](https://github.com/Akivelli/dsh-toolbox/releases/latest) 供手动安装。如果已有手动安装的普通目录，工具箱不会覆盖；可先通过 DSH 自身的插件管理器处理。需要从源码安装时，请先退出 DSH，再在对应版本仓库根目录运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
@@ -345,7 +345,7 @@ dsh-toolbox/
 
 ## 仓库
 
-- GitHub：https://github.com/745403lkh/dsh-toolbox
+- GitHub：https://github.com/Akivelli/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
 - 发布说明：[docs/RELEASE-1.5.5.md](docs/RELEASE-1.5.5.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)

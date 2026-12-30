@@ -74,6 +74,29 @@ foreach ($suite in "Storage", "Loopback") {
 node bridge/test/harness.mjs
 ```
 
+在交互式 Windows 桌面继续运行以下检查。请在同一专用 PowerShell 会话中依次执行上面的构建命令与以下命令，结束后关闭该会话以释放临时环境变量。
+
+```powershell
+$review = Join-Path $out 'bin/Review/debug_win-x64/Review.exe'
+$proof = New-Item -ItemType Directory -Path (Join-Path $out 'evidence')
+$env:DSH_HOME = Join-Path $out 'dsh'
+$env:DSH_PROFILE_DIR = Join-Path $env:DSH_HOME 'profiles/desktop'
+$env:DSH_TOOLBOX_STATE_DIR = Join-Path $out 'state'
+$env:DSH_TEST_RENDER = '1'
+Push-Location $proof.FullName
+try {
+    foreach ($mode in '--ui-check','--window-check') {
+        & $review $mode 2>&1 | Tee-Object -FilePath "$mode.log"
+        if ($LASTEXITCODE) { throw "$mode failed" }
+    }
+} finally {
+    Pop-Location
+}
+```
+
+`tests/StableWorkflows.cs` 核对 1.5.5 标题、关于页链接、三条提示的显示与单独关闭，以及动效开关在重新读取后是否保留。ProfileRecovery 在真实临时配置上验证恢复前的插件变更说明和写入结果。异步检查等待界面状态，超时报告未满足的条件。关闭截图后也应独立通过。复现旧错误请使用独立源码副本和新的构建目录，检查日志中的失败原因，避免把旧的 XAML 缓存或编译失败误判为成功拦截。
+
+- 主线的独立与集成回环套件都从构建输出中的 `bridge-package.json` 读取真实桥接包标识，核对桌面端与包的版本。主线 GitHub Actions 在桥接相关路径变更时运行独立回环，推送分支只执行验证。
 - Review 引用主项目，覆盖桌面共享逻辑和集成行为。Storage 直接链接存储源码，Loopback 直接链接桥接相关源码。后两者单独通过无法证明 WPF 编译成功。
 - 改动页面后手动检查首页与功能页往返、语言切换、缺失配置、桥接离线、确认框取消和 HUD 独立启动。使用隔离测试环境，避免影响正在运行的 DSH。
 - 改动 CLI 时另查 `tests/cli.ps1`、`tests/cli-recovery.ps1` 和 `tests/profile-host.mjs`。跨卷测试需要可用的独立测试卷。

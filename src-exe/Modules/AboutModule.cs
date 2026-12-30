@@ -48,9 +48,9 @@ namespace DshExternalTools.Modules
 
             Panel links = Ui.Card(root, 0, 116, 900, 58);
             links.Padding = new Padding(16, 10, 16, 8);
-            LinkLabel project = MakeLink(links, "项目: https://github.com/745403lkh/dsh-toolbox", 18, 8, "https://github.com/745403lkh/dsh-toolbox");
-            LinkLabel author = MakeLink(links, "作者: https://github.com/745403lkh", 18, 30, "https://github.com/745403lkh");
-            LinkLabel license = MakeLink(links, "MIT License", 520, 8, "https://github.com/745403lkh/dsh-toolbox/blob/main/LICENSE");
+            LinkLabel project = MakeLink(links, "项目: https://github.com/Akivelli/dsh-toolbox", 18, 8, "https://github.com/Akivelli/dsh-toolbox");
+            LinkLabel author = MakeLink(links, "作者: https://github.com/Akivelli", 18, 30, "https://github.com/Akivelli");
+            LinkLabel license = MakeLink(links, "MIT License", 520, 8, "https://github.com/Akivelli/dsh-toolbox/blob/main/LICENSE");
             project.Tag = "project";
             author.Tag = "author";
             license.Tag = "license";
@@ -116,9 +116,9 @@ namespace DshExternalTools.Modules
                     "License: MIT. Log analysis is offline rule matching; no data is uploaded.",
                     "",
                     "Links:",
-                    "  Project: https://github.com/745403lkh/dsh-toolbox",
-                    "  Author: https://github.com/745403lkh",
-                    "  License: https://github.com/745403lkh/dsh-toolbox/blob/main/LICENSE",
+                    "  Project: https://github.com/Akivelli/dsh-toolbox",
+                    "  Author: https://github.com/Akivelli",
+                    "  License: https://github.com/Akivelli/dsh-toolbox/blob/main/LICENSE",
                     "",
                     "UI: WPF and .NET are provided by Microsoft under the MIT License; this project is not affiliated with or endorsed by Microsoft.",
                     "Self-contained builds include the .NET runtime; keep dotnet-LICENSE.txt and dotnet-ThirdPartyNotices.txt when redistributing."
@@ -142,9 +142,9 @@ namespace DshExternalTools.Modules
                     "许可: MIT。日志分析是离线规则匹配，不会上传任何数据。",
                     "",
                     "链接:",
-                    "  项目: https://github.com/745403lkh/dsh-toolbox",
-                    "  作者: https://github.com/745403lkh",
-                    "  许可证: https://github.com/745403lkh/dsh-toolbox/blob/main/LICENSE",
+                    "  项目: https://github.com/Akivelli/dsh-toolbox",
+                    "  作者: https://github.com/Akivelli",
+                    "  许可证: https://github.com/Akivelli/dsh-toolbox/blob/main/LICENSE",
                     "",
                     "界面基于 WPF 与 .NET 构建；WPF 和 .NET 由 Microsoft 以 MIT 许可证提供，本项目与 Microsoft 无隶属或官方背书关系。",
                     "自包含发布包含 .NET 运行时；分发时请保留 dotnet-LICENSE.txt 与 dotnet-ThirdPartyNotices.txt。"

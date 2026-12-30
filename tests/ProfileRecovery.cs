@@ -143,7 +143,11 @@ static class ProfileRecovery
                 "only the winning edit backs up the replaced revision");
         }
         store.SetEnabled("extra", false, false);
-        new ProfileRestorePlan(store, one).Apply(false);
+        string beforeRestore = File.ReadAllText(store.ManifestPath);
+        var restore = new ProfileRestorePlan(store, one);
+        Check((restore.Summary.Contains("启用：extra") || restore.Summary.Contains("Enable: extra")) &&
+            File.ReadAllText(store.ManifestPath) == beforeRestore, "restore preview names the plugin to enable without writing");
+        restore.Apply(false);
         Check(store.GetBundles(store.ReadDoc()).SequenceEqual(["@deepseek-ai/dsh-base","extra"]),
             "restore a verified direct history entry");
         store.EnterSafeMode(false);

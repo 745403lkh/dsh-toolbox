@@ -9,14 +9,22 @@ internal static class LoopbackChecks
 {
     internal static async Task<int> RunAsync()
     {
+        // The peer must report the package identity shipped by the JS bridge, independently of the client.
+        using var package = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "bridge-package.json")));
+        var name = package.RootElement.GetProperty("name").GetString();
+        var version = package.RootElement.GetProperty("version").GetString();
+        if (name != BridgeInstaller.PackageName || version != BridgeClient.ExpectedVersion)
+        {
+            Console.Error.WriteLine($"FAIL bundled bridge {name}@{version} differs from desktop {BridgeInstaller.PackageName}@{BridgeClient.ExpectedVersion}");
+            return 1;
+        }
+        Console.WriteLine($"PASS bridge package matches desktop {name}@{version}");
         var previous = Environment.GetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR");
         var root = Directory.CreateTempSubdirectory("toolbox-loopback-").FullName;
         Environment.SetEnvironmentVariable("DSH_TOOLBOX_STATE_DIR", root);
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        var name = BridgeInstaller.PackageName;
-        var version = BridgeClient.ExpectedVersion;
         var pid = Environment.ProcessId;
         var failures = 0;
         void Check(bool ok, string label)

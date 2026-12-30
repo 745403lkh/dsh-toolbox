@@ -507,15 +507,15 @@
                             <TextBlock Text="{DynamicResource AboutLinks}" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,8" />
                             <TextBlock FontSize="11" Margin="0,3">
                                 <Run Text="{DynamicResource ProjectLabel}" />
-                                <Hyperlink NavigateUri="https://github.com/745403lkh/dsh-toolbox" RequestNavigate="Link_RequestNavigate">https://github.com/745403lkh/dsh-toolbox</Hyperlink>
+                                <Hyperlink NavigateUri="https://github.com/Akivelli/dsh-toolbox" RequestNavigate="Link_RequestNavigate">https://github.com/Akivelli/dsh-toolbox</Hyperlink>
                             </TextBlock>
                             <TextBlock FontSize="11" Margin="0,3">
                                 <Run Text="{DynamicResource AuthorLabel}" />
-                                <Hyperlink NavigateUri="https://github.com/745403lkh" RequestNavigate="Link_RequestNavigate">https://github.com/745403lkh</Hyperlink>
+                                <Hyperlink NavigateUri="https://github.com/Akivelli" RequestNavigate="Link_RequestNavigate">https://github.com/Akivelli</Hyperlink>
                             </TextBlock>
                             <TextBlock FontSize="11" Margin="0,3">
                                 <Run Text="{DynamicResource LicenseLabel}" />
-                                <Hyperlink NavigateUri="https://github.com/745403lkh/dsh-toolbox/blob/main/LICENSE" RequestNavigate="Link_RequestNavigate">MIT License</Hyperlink>
+                                <Hyperlink NavigateUri="https://github.com/Akivelli/dsh-toolbox/blob/main/LICENSE" RequestNavigate="Link_RequestNavigate">MIT License</Hyperlink>
                             </TextBlock>
 
                             <Border Height="1" Background="{DynamicResource LineBrush}" Margin="0,16,0,12" />

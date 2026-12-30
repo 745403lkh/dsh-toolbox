@@ -4,8 +4,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using WpfShell;
+using static WpfTestDriver;
 
-internal static class AppearanceChecks
+internal static partial class AppearanceChecks
 {
     public static void Run(bool showWindow)
     {
@@ -87,25 +88,29 @@ internal static class AppearanceChecks
                 root.UpdateLayout();
                 Check(shell.Navigation.Children.OfType<Button>().Count(b => b.Tag is string) >= 10 &&
                     shell.FullMarker.ActualWidth > 0, theme + " shell and navigation");
-                foreach (var notice in new[] { "first", "second", "third", "fourth" }) shell.ShowNotice(notice);
-                Check(shell.Notices.Children.Count == 3 &&
-                    System.Windows.Automation.AutomationProperties.GetName(shell.Notices.Children[0]) == "second",
-                    theme + " bounded notice stack");
+                VerifyAbout(shell, theme, Check);
                 foreach (bool english in new[] { false, true })
                 {
                     DisplayOptions.Effects = new MotionPreferences();
                     var panel = (StackPanel)MotionSettings.Create(() => { }, english);
                     panel.Measure(new Size(390, 800));
                     panel.Arrange(new Rect(0, 0, 390, panel.DesiredSize.Height));
-                    var details = (StackPanel)panel.Children[1];
-                    var tray = ((StackPanel)panel.Children[0]).Children.OfType<Border>().Single();
-                    var modes = ((Panel)tray.Child).Children.OfType<RadioButton>().ToArray();
-                    modes[0].IsChecked = true;
-                    Check(!details.IsEnabled && !Motion.Enabled, theme + (english ? " English off" : " Chinese off"));
-                    modes[3].IsChecked = true;
-                    var switches = details.Children.OfType<CheckBox>().ToList();
-                    Check(details.IsEnabled && switches.Count == 6 &&
-                        switches.All(c => c.Template.FindName("Thumb", c) is Border), theme + (english ? " English switches" : " Chinese switches"));
+                    var language = english ? " English" : " Chinese";
+                    var modes = Descendants<RadioButton>(panel);
+                    var transitions = Descendants<CheckBox>(panel).Single(c =>
+                        System.Windows.Automation.AutomationProperties.GetName(c) ==
+                        (english ? "Page and dialog transitions" : "页面与弹窗过渡"));
+                    modes.Single(m => Equals(m.Content, english ? "Off" : "关闭")).IsChecked = true;
+                    Check(!transitions.IsEnabled && !Motion.Enabled, theme + language + " off disables transitions");
+                    modes.Single(m => Equals(m.Content, english ? "Enhanced" : "增强")).IsChecked = true;
+                    Check(transitions.IsEnabled && DisplayOptions.Effects.Level == MotionLevel.Enhanced,
+                        theme + language + " enhanced enables transition controls");
+                    bool before = transitions.IsChecked == true;
+                    transitions.IsChecked = !before;
+                    transitions.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+
+                    Check(DisplayOptions.Effects.Transitions != before && DisplayOptions.Effects.Level == MotionLevel.Enhanced,
+                        theme + language + " transition toggle changes the active preference");
                     if (Environment.GetEnvironmentVariable("DSH_TEST_RENDER") == "1")
                     {
                         var frame = new Border { Background = (Brush)app.FindResource("PageBrush"), Child = panel,
@@ -193,6 +198,7 @@ internal static class AppearanceChecks
                     "offline HUD disables input");
                 hud.Close();
                 SessionLinkChecks.Run(shell, home, profile, check);
+                VerifyNoticeStack(shell, check);
             }
             var routes = shell.Navigation.Children.OfType<Button>().Where(b => b.Tag is string).ToDictionary(b => (string)b.Tag);
             void Click(string id) => routes[id].RaiseEvent(new RoutedEventArgs(Button.ClickEvent, routes[id]));
@@ -205,13 +211,19 @@ internal static class AppearanceChecks
                 object old = shell.PageHost.Content;
                 if (id == "about") shell.NavigateToTool(id); else Click(id);
                 Layout();
+                if (showWindow && id is "backup" or "log" or "diagnose") Capture(shell, id);
                 if (showWindow) check(shell.PageHost.Content is FrameworkElement page && page.IsVisible &&
                     page.ActualWidth > 0 && page.ActualHeight > 0, "visible layout " + id);
                 check(shell.ModuleView.Visibility == Visibility.Visible && shell.PageHost.Content is FrameworkElement &&
                     !ReferenceEquals(old, shell.PageHost.Content) && !string.IsNullOrWhiteSpace(shell.ModuleTitle.Text),
                     "sidebar loads " + id);
             }
-            if (showWindow) VerifyBaRail(check);
+            if (showWindow)
+            {
+                Capture(shell, "about");
+                VerifyMotionPersistence(check);
+                VerifyBaRail(check);
+            }
             Environment.SetEnvironmentVariable("DSH_PROFILE_DIR", Path.Combine(home, "profiles", "missing"));
             Click("home");
             Layout();
@@ -226,7 +238,7 @@ internal static class AppearanceChecks
         }
     }
 
-    internal static void Capture(MainWindow shell, string name, int scale = 1)
+    internal static void Capture(Window shell, string name, int scale = 1)
     {
         if (Environment.GetEnvironmentVariable("DSH_TEST_RENDER") != "1") return;
         var frame = new DispatcherFrame();
@@ -234,7 +246,7 @@ internal static class AppearanceChecks
         timer.Tick += (_, _) => { timer.Stop(); frame.Continue = false; };
         timer.Start();
         Dispatcher.PushFrame(frame);
-        var root = (FrameworkElement)shell.Content;
+        var root = (FrameworkElement)shell;
         var target = new RenderTargetBitmap((int)root.ActualWidth * scale, (int)root.ActualHeight * scale, 96 * scale, 96 * scale, PixelFormats.Pbgra32);
         target.Render(root);
         var png = new PngBitmapEncoder();

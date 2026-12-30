@@ -1,6 +1,6 @@
 # DSH Toolbox
 
-[简体中文](README.md) · [Download for Windows x64](https://github.com/745403lkh/dsh-toolbox/releases/latest) · [1.5.5 release notes](docs/RELEASE-1.5.5.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download for Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [1.5.5 release notes](docs/RELEASE-1.5.5.md) · [Changelog](CHANGELOG.md)
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
@@ -63,7 +63,7 @@ Windows notifications cover all sessions while the toolbox is running, including
 
 ### Install the bridge
 
-Recommended: click the bridge status at the top of the toolbox to install, update or repair the bundled plugin offline. Save sessions and restart DSH. The [standalone bridge package](https://github.com/745403lkh/dsh-toolbox/releases/latest) remains available for manual installation. Existing independent plugin directories are preserved; manage them in DSH first. For source installation, close DSH and run the following from the matching source tree.
+Recommended: click the bridge status at the top of the toolbox to install, update or repair the bundled plugin offline. Save sessions and restart DSH. The [standalone bridge package](https://github.com/Akivelli/dsh-toolbox/releases/latest) remains available for manual installation. Existing independent plugin directories are preserved; manage them in DSH first. For source installation, close DSH and run the following from the matching source tree.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
@@ -314,7 +314,7 @@ dsh-toolbox/
 
 ## Repository
 
-- GitHub: https://github.com/745403lkh/dsh-toolbox
+- GitHub: https://github.com/Akivelli/dsh-toolbox
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
 - Release notes: [docs/RELEASE-1.5.5.md](docs/RELEASE-1.5.5.md)
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)

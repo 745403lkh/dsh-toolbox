@@ -31,12 +31,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/745403lkh/dsh-toolbox.git",
+    "url": "git+https://github.com/Akivelli/dsh-toolbox.git",
     "directory": "bridge"
   },
-  "homepage": "https://github.com/745403lkh/dsh-toolbox",
+  "homepage": "https://github.com/Akivelli/dsh-toolbox",
   "bugs": {
-    "url": "https://github.com/745403lkh/dsh-toolbox/issues"
+    "url": "https://github.com/Akivelli/dsh-toolbox/issues"
   },
   "dsh": {
     "client": {
