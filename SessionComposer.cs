@@ -209,10 +209,10 @@ namespace WpfShell
             string profile = MainWindow.ComposerProfile;
             bool ready = BridgeInstaller.IsInstalled(profile) && BridgeInstaller.Intact(profile) &&
                 BridgeInstaller.InstalledVersion(profile) == BridgeClient.ExpectedVersion;
-            string version = bridge.BridgeVersion ?? "?";
+            string version = BridgeClient.VersionLabel(bridge.BridgeVersion) ?? "?";
             bridgeAction.Content = ready
-                ? T($"运行中 v{version} · 已安装新版，查看重启说明", $"v{version} · Restart instructions")
-                : T($"运行中 v{version} · 更新桥接以启用输入工具", $"v{version} · Update bridge for input tools");
+                ? T($"运行中 {version} · 已安装新版，查看重启说明", $"{version} · Restart instructions")
+                : T($"运行中 {version} · 更新桥接以启用输入工具", $"{version} · Update bridge for input tools");
             bridgeAction.ToolTip = T("当前桥接缺少输入框接口。普通文本仍可发送。", "Composer API unavailable. Plain text still works.") +
                 "\n" + profile;
             bridgeAction.Tag = ready;

@@ -211,13 +211,13 @@ namespace WpfShell
                     result.Version != null && result.Version != BridgeClient.ExpectedVersion ? T("更新桥接", "Update") : T("修复桥接", "Repair");
                 profileText.Text = profile;
                 installText.Text = result == null ? T("无法读取配置：", "Cannot read profile: ") + failure :
-                    T("已安装版本：", "Installed version: ") + (result.Installed ? result.Version ?? T("未知", "unknown") : T("未安装", "not installed")) +
-                    "  ·  " + T("内置版本：", "Bundled: ") + BridgeClient.ExpectedVersion +
+                    T("已安装版本：", "Installed version: ") + (result.Installed ? BridgeClient.VersionLabel(result.Version) ?? T("未知", "unknown") : T("未安装", "not installed")) +
+                    "  ·  " + T("内置版本：", "Bundled: ") + BridgeClient.DisplayVersion +
                     (result.Installed && !result.Intact ? T("  ·  文件不完整", "  ·  Files incomplete") : "");
                 status.Text = peer == null ? T("未发现在线服务", "No reachable service found") : T("服务健康检查通过", "Service health check passed");
                 status.Foreground = peer == null ? Muted : Success;
                 connectionText.Text = peer == null ? T("服务可能尚未启动，或发现信息已失效。", "The service may be stopped or its discovery information may be stale.") :
-                    T("发现的桥接版本：", "Discovered bridge version: ") + peer.Version;
+                    T("发现的桥接版本：", "Discovered bridge version: ") + BridgeClient.VersionLabel(peer.Version);
                 capabilities.Children.Clear();
                 void Feature(string name, bool? enabled)
                 {

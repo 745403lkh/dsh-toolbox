@@ -268,8 +268,8 @@ CommandPalette.cs 的会话页签在首次打开时后台读取当前 profile �
 - Windows 隔离验证通过 Models 95 项、Storage 176 项（含 C/D 跨卷）、Review 260 项、集成回环 40 项、界面检查 59 项、实窗 77 项。Node 20 和 24 桥接各 84 项，Cordis 桩与 profile-host 各 3 项。旧 WinForms 和 WPF 隔离单文件编译成功，保留 WFAC010 警告。
 - 独立 Loopback 本轮两次构建均在复制 Loopback.dll 时出现 MSB3030，原因未确定，未执行独立套件。未更改安全软件。未联调真实在线 DSH、审批、系统通知或人工跨屏 DPI 和帧率。本轮未发布。
 
-## 1.6.0 Preview 1 发布验证
+## Preview 1 发布验证
 
-桥接安装和管理共用 BridgeReleaseVersion。同一主、次、修订版本内按 preview、rc、稳定版排序，序号按数字比较，无法识别时拒绝自动替换。预发布标签为 v1.6.0-preview.1，构建使用正常自包含 WPF 配置，禁用隔离演示入口。
+桥接安装和管理共用 BridgeReleaseVersion。同一主、次、修订版本内按 preview、rc、稳定版排序，序号按数字比较，无法识别时拒绝自动替换。预发布标签为 preview1，构建使用正常自包含 WPF 配置，禁用隔离演示入口。
 
 本次 Windows 重建通过 Models 101 项、Review 260 项、界面 59 项、实窗 77 项、集成和独立 Loopback 各 40 项。此前独立构建的 MSB3030 本次未复现。Node 20 和 24 桥接各 84 项，Cordis 和 profile-host 各 3 项通过。实窗基于隔离数据，尚未覆盖真实 DSH 在线审批、原生通知和人工跨屏 DPI 验证。

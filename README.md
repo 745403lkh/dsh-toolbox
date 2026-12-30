@@ -1,10 +1,10 @@
 # DSH 工具箱
 
-[English](README.en.md) · [下载稳定版 Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [1.6.0-preview.1 发布说明](docs/RELEASE-1.6.0-preview.1.md) · [更新日志](CHANGELOG.md)
+[English](README.en.md) · [下载稳定版 Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [Preview 1 发布说明](docs/RELEASE-preview1.md) · [更新日志](CHANGELOG.md)
 
 DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH 无法启动，也可以检查日志、停用插件、进入安全模式或恢复配置。基础功能无需安装桥接插件。
 
-> **1.6.0-preview.1** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
+> **Preview 1** · [界面指南](docs/UI-1.5.0.md) · 工具箱与桥接插件版本统一。下载单文件 EXE 即可使用；实时会话、通知和在线设置可通过顶部桥接状态离线安装内置插件。
 
 ## 开发版体验
 
@@ -85,7 +85,7 @@ DSH 工具箱是 DeepSeek Harness 的独立诊断与修复工具。即使 DSH �
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-1.6.0-preview.1.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
+脚本会备份配置，在当前配置的 `node_modules` 中创建目录联接，并更新 `package.json`。安装完成后重启 DSH。从首页打开 **悬浮窗 HUD**，或运行 `dsh-toolbox-preview1.exe --hud`。使用脚本安装的插件可通过 `bridge\uninstall.ps1` 卸载。
 
 ## 为什么需要它
 
@@ -354,7 +354,7 @@ dsh-toolbox/
 
 - GitHub：https://github.com/Akivelli/dsh-toolbox
 - 更新日志：[CHANGELOG.md](CHANGELOG.md)
-- 发布说明：[docs/RELEASE-1.6.0-preview.1.md](docs/RELEASE-1.6.0-preview.1.md)
+- 发布说明：[docs/RELEASE-preview1.md](docs/RELEASE-preview1.md)
 - 发布步骤：[docs/RELEASING.md](docs/RELEASING.md)
 
 ## 许可

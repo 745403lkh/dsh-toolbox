@@ -28,7 +28,7 @@ namespace WpfShell
             public string Status { get { return Bundle.Enabled ? T("启用", "Enabled") : T("禁用", "Disabled"); } }
             public string PackageName => Bundle.Name;
             public string Name { get { return string.IsNullOrEmpty(Bundle.DisplayName) ? Bundle.Name : Bundle.DisplayName; } }
-            public string Version { get { return Bundle.Version ?? ""; } }
+            public string Version { get { return (Bundle.Name == BridgeInstaller.PackageName ? BridgeClient.VersionLabel(Bundle.Version) : Bundle.Version) ?? ""; } }
             public string Notes => (Compatible == false ? T("版本冲突 · ", "Incompatible · ") : "") + PluginNotes(Bundle);
             public string UpdateInfo
             {
@@ -398,7 +398,7 @@ namespace WpfShell
             StringBuilder builder = new StringBuilder();
             builder.AppendLine(T("名称      ", "Name      ") + bundle.DisplayName);
             builder.AppendLine(T("包名      ", "Package   ") + bundle.Name);
-            builder.AppendLine(T("版本      ", "Version   ") + (string.IsNullOrEmpty(bundle.Version) ? "—" : bundle.Version));
+            builder.AppendLine(T("版本      ", "Version   ") + (string.IsNullOrEmpty(bundle.Version) ? "—" : bundle.Name == BridgeInstaller.PackageName ? BridgeClient.VersionLabel(bundle.Version) : bundle.Version));
             builder.AppendLine(T("状态      ", "Status    ") + (bundle.Enabled ? T("已启用", "enabled") : T("已禁用", "disabled")));
             builder.AppendLine(T("类型      ", "Kind      ") + PluginNotes(bundle));
             builder.AppendLine(T("安装路径  ", "Path      ") + (string.IsNullOrEmpty(bundle.PackagePath) ? T("未安装或内置", "not installed / built-in") : bundle.PackagePath));
@@ -602,7 +602,7 @@ namespace WpfShell
                     "Nothing to update: only plugins that are updatable and compatible with this DSH are updated."), T("一键更新", "Update all"));
                 return;
             }
-            string names = string.Join("\n", targets.Select(bundle => "  " + bundle.Name + " → " + bundle.Version).ToArray());
+            string names = string.Join("\n", targets.Select(bundle => "  " + bundle.Name + " → " + (bundle.Name == BridgeInstaller.PackageName ? BridgeClient.VersionLabel(bundle.Version) : bundle.Version)).ToArray());
             if (MessageBox.Show(T("将一键更新 " + targets.Count + " 个与当前 DSH 匹配的插件：\n" + names + "\n\n会先备份 profile 的 package.json；更新后需要重启 DSH。继续吗？",
                     "Update " + targets.Count + " compatible plugin(s):\n" + names + "\n\nA profile package.json backup is made first; restart DSH afterwards. Continue?"),
                 T("一键更新", "Update all"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;

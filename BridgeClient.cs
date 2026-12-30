@@ -113,6 +113,8 @@ namespace WpfShell
     public class BridgeClient : IDisposable
     {
         public const string ExpectedVersion = "1.6.0-preview.1";
+        internal const string DisplayVersion = "Preview 1";
+        internal static string VersionLabel(string version) => version == ExpectedVersion ? DisplayVersion : version;
 
         private readonly HttpClient http = BridgeEndpoint.CreateClient(TimeSpan.FromSeconds(8));
         private readonly CancellationTokenSource cts = new CancellationTokenSource();
@@ -304,9 +306,9 @@ namespace WpfShell
                     }
 
                     string note = BridgeVersion == ExpectedVersion
-                        ? Text("已连接 · v", "Connected · v") + ExpectedVersion
+                        ? Text("已连接 · ", "Connected · ") + DisplayVersion
                         : Text("已连接，但桥接插件版本与工具箱不一致", "Connected, but bridge and toolbox versions differ") +
-                            " · " + (BridgeVersion ?? "?") + " / " + ExpectedVersion;
+                            " · " + (VersionLabel(BridgeVersion) ?? "?") + " / " + DisplayVersion;
                     SetConnected(true, note);
                     await Task.Delay(250, stop);
                 }
@@ -506,8 +508,8 @@ namespace WpfShell
             var peer = endpoint;
             if (!Connected || peer == null) throw new InvalidOperationException(Text("桥接插件未连接", "Bridge is disconnected."));
             if (!peer.Capabilities.Settings || peer.SettingsProtocol != 1) throw new InvalidOperationException(DshExternalTools.L.IsEnglish
-                ? $"Bridge {BridgeVersion} does not advertise settings protocol 1. Install bridge {ExpectedVersion} and restart DSH."
-                : $"桥接插件 {BridgeVersion} 未声明设置协议 1，请安装 {ExpectedVersion} 版桥接插件并重启 DSH。");
+                ? $"Bridge {VersionLabel(BridgeVersion)} does not advertise settings protocol 1. Install bridge {DisplayVersion} and restart DSH."
+                : $"桥接插件 {VersionLabel(BridgeVersion)} 未声明设置协议 1，请安装 {DisplayVersion} 版桥接插件并重启 DSH。");
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Post, peer.BaseUrl + "/settings");

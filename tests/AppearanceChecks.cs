@@ -87,6 +87,9 @@ internal static class AppearanceChecks
                 root.UpdateLayout();
                 Check(shell.Navigation.Children.OfType<Button>().Count(b => b.Tag is string) >= 10 &&
                     shell.FullMarker.ActualWidth > 0, theme + " shell and navigation");
+                Check(shell.Title.Contains("Preview 1") && !shell.Title.Contains("1.6.0") &&
+                    BridgeClient.VersionLabel(BridgeClient.ExpectedVersion) == "Preview 1" &&
+                    BridgeClient.VersionLabel("1.5.5") == "1.5.5", theme + " preview display name and previous bridge version");
                 var about = AboutPage.Create();
                 about.Measure(new Size(440, 580));
                 about.Arrange(new Rect(0, 0, 440, 580));

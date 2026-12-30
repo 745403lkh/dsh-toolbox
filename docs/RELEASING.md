@@ -54,7 +54,7 @@ releases/
    - 预发布包默认只做本地测试。用户明确要求发布技术预览时，从 preview 分支指定提交创建 GitHub Pre-release，使用独立标签，不设为 Latest，不发布到 npm。
 
 6. GitHub Release（稳定版或已授权的预发布版）：
-   - tag：`v<version>`（与版本号一致）
+   - 稳定版使用 `v<version>`，技术预览版使用 `preview1` 等独立标签和同名附件后缀。界面使用 `Preview 1`，包清单和版本比较仍使用 SemVer。
    - 说明使用 `docs/RELEASE-<version>.md`，保留中文 / English 两段
 
 7. 不提交：

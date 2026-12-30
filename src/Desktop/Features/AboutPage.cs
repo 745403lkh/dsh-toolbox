@@ -81,7 +81,7 @@ namespace WpfShell
                 try
                 {
                     Clipboard.SetText("DSH Toolbox " + Program.DisplayVersion + Environment.NewLine + "DSH " + dsh +
-                        Environment.NewLine + T("内置桥接 ", "Bundled bridge ") + BridgeClient.ExpectedVersion +
+                        Environment.NewLine + T("内置桥接 ", "Bundled bridge ") + BridgeClient.DisplayVersion +
                         Environment.NewLine + ".NET " + Environment.Version);
                     MainWindow.Notify(T("已复制版本信息，未包含本地路径。", "Copied versions without local paths."));
                 }
@@ -101,7 +101,7 @@ namespace WpfShell
             }
             Version("DSH", dsh);
             Version(T("兼容目标", "Target"), DshEnvironment.SupportedLabel);
-            Version(T("内置桥接", "Bundled bridge"), BridgeClient.ExpectedVersion);
+            Version(T("内置桥接", "Bundled bridge"), BridgeClient.DisplayVersion);
             Version(".NET", Environment.Version.ToString());
             info.Children.Add(versions);
             var paths = new StackPanel { Margin = new Thickness(6, 10, 0, 0) };

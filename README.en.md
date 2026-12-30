@@ -1,10 +1,10 @@
 # DSH Toolbox
 
-[简体中文](README.md) · [Download stable for Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [1.6.0-preview.1 release notes](docs/RELEASE-1.6.0-preview.1.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Download stable for Windows x64](https://github.com/Akivelli/dsh-toolbox/releases/latest) · [Preview 1 release notes](docs/RELEASE-preview1.md) · [Changelog](CHANGELOG.md)
 
 DSH Toolbox is a standalone diagnostic and recovery utility for DeepSeek Harness. Even when DSH cannot start, you can inspect logs, disable plugins, enter safe mode and restore configuration backups. Core recovery features work without the bridge plugin.
 
-> **1.6.0-preview.1** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
+> **Preview 1** · [Interface guide](docs/UI-1.5.0.md) · The toolbox and bridge share the same version. The Windows executable is self-contained; install the bundled bridge offline via the top status menu for live sessions, notifications and live settings.
 
 ## Development build
 
@@ -76,7 +76,7 @@ Recommended: click the bridge status at the top of the toolbox to install, updat
 powershell -ExecutionPolicy Bypass -File .\bridge\install.ps1
 ```
 
-The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-1.6.0-preview.1.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
+The script backs up the profile, creates a directory junction under `node_modules` and updates `package.json`. Restart DSH and open **Floating HUD** or run `dsh-toolbox-preview1.exe --hud`. Use `bridge\uninstall.ps1` to remove a script-based installation.
 
 ## Why it exists
 
@@ -323,7 +323,7 @@ dsh-toolbox/
 
 - GitHub: https://github.com/Akivelli/dsh-toolbox
 - Changelog: [CHANGELOG.md](CHANGELOG.md)
-- Release notes: [docs/RELEASE-1.6.0-preview.1.md](docs/RELEASE-1.6.0-preview.1.md)
+- Release notes: [docs/RELEASE-preview1.md](docs/RELEASE-preview1.md)
 - Releasing: [docs/RELEASING.md](docs/RELEASING.md)
 
 ## License

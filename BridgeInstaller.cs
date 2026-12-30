@@ -195,7 +195,7 @@ namespace WpfShell
                     throw;
                 }
 
-                message = "桥接插件已安装（版本 " + BridgeClient.ExpectedVersion + "）。\n重启 DSH 后生效；之后打开悬浮窗，标题栏显示「已连接」即可用。\n\n备份：" + backup;
+                message = "桥接插件已安装（版本 " + BridgeClient.DisplayVersion + "）。\n重启 DSH 后生效；之后打开悬浮窗，标题栏显示「已连接」即可用。\n\n备份：" + backup;
                 if (packageBackup != null) message += "\n原插件目录：" + packageBackup;
                 return true;
             }
