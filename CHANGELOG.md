@@ -20,66 +20,24 @@
 - HUD approvals, notification navigation, sounds and taskbar flashing. Shared composer with attachments, commands, permissions and model controls.
 - Fix long-session titles, session moves and workspace copies. Review ungrouped sessions, inspect mismatched counts and repair UTF-8 BOMs in the active profile.
 
-## [1.5.4-beta6] - 2026-12-27
-
-- 重做 HUD 设置的实时预览：按当前悬浮窗还原圆角、内边距、标题/状态/操作按钮、会话名、进度条、任务树、输入框与「发送」按钮、底部提示。
-- 预览显示「我发送的内容 / 思考 / 工具调用 / 结果 / AI 输出」示例行并随逐部件颜色实时着色，同时同步隔行区分、折叠工具、详细度、进度条与任务树开关、字体和透明度。
-- HUD 设置的颜色下拉预设全部补上颜色名，并用对应底色色块显示，选中更直观。
-- 版本号改为 1.5.4-beta6（三位版本保持 1.5.4）。
-- Rework the live preview in HUD settings to match the current HUD: rounded corners, padding, title/status/action buttons, session label, progress bar, task tree, input with the 发送 button and the hint line.
-- The preview shows sample rows for my messages, thinking, tool calls, results and AI output, coloured by the per-part overrides and reflecting zebra stripes, collapsed tools, detail level, progress/tree switches, font size and opacity.
-- Name every preset colour in the HUD settings and show each as a coloured chip over its own colour.
-- Version 1.5.4-beta6 (the three-part version stays 1.5.4).
-- [发布说明 / Release notes](docs/RELEASE-1.5.4-beta6.md)
-
-## [1.5.4-beta5] - 2026-12-27
-
-- 悬浮窗对话按「我发送的内容 / 思考 / 工具调用 / AI 输出」四类分别配色，可在 HUD 设置里逐项自定义或恢复自动；工具结果沿用工具调用色。
-- 对话列表新增「隔行区分」开关（默认开），隔行显示淡底色。
-- HUD 设置新增「折叠工具参数和结果」开关，并与右键菜单同步持久化。
-- 删除悬浮窗的右键切换点击穿透（与右键调整冲突）；仍可通过「穿透」按钮、快捷键和托盘切换。
-- 「引导」按钮、底部提示、发送标签和失败提示统一改为「发送」。
-- 版本号改为 1.5.4-beta5（三位版本保持 1.5.4）。
-- Colour HUD conversation rows by kind — my messages, thinking, tool calls and AI output — with per-part overrides in HUD settings; tool results follow the tool colour.
-- Add an alternating-row shading toggle (on by default).
-- Add a "collapse tool arguments and results" switch in HUD settings, kept in sync with the context menu.
-- Remove right-click click-through toggling on the HUD because it conflicted with right-click adjustment; the 穿透 button, hotkey and tray entry remain.
-- Rename the 引导 button, hints, sent label and failure text to 发送.
-- Version 1.5.4-beta5 (the three-part version stays 1.5.4).
-- [发布说明 / Release notes](docs/RELEASE-1.5.4-beta5.md)
-
-## [1.5.4-beta4] - 2026-12-27
-
-- 修复会话编辑的归档状态、标题、ID 和日期筛选不立即生效；筛选改用视图刷新并同步计数。
-- 悬浮窗切换会话不再列出已删除的工作区；会话编辑隐藏不在工作区索引里的孤儿会话，避免操作时提示「会话不属于源工作区」。
-- 悬浮窗新增「发消息默认用插话发送」和「跟随 DSH 的当前会话」两个开关；手动选过会话后仍可继续跟随。
-- 修复点击任务完成通知时把全屏或最大化的 DSH 还原成窗口。
-- 版本号改为 1.5.4-beta4（三位版本保持 1.5.4）。
-- Fix archive-status, title, ID and date filters in the session editor taking effect immediately; refresh the view and update the counts.
-- Stop listing deleted workspaces in the HUD session picker and hide orphan sessions that are not in the workspace index, avoiding the "session does not belong to the source workspace" error.
-- Add two HUD options: send with steer (插话) by default, and follow DSH's active session even after a manual pick.
-- Keep a maximized or fullscreen DSH window from being restored to a window when a task-completion notification is clicked.
-- Version 1.5.4-beta4 (the three-part version stays 1.5.4).
-- [发布说明 / Release notes](docs/RELEASE-1.5.4-beta4.md)
-
 ## [1.5.4] - 2026-12-27
 
 - 会话编辑新增全部 / 未归档 / 已归档筛选，支持与标题、ID 和日期组合并标记已归档会话；筛选现在立即生效。
 - 修复已删除工作区在悬浮窗切换会话里残留、孤儿会话在会话编辑里显示并报「会话不属于源工作区」的问题。
 - 工作区编辑避免进入后重排和拖动闪烁；卡片悬停、焦点和拖放目标使用主题高亮，桥接状态改用清晰的矢量下拉图标。
-- 悬浮窗支持 Enter 排队、Ctrl+Enter 或「发送」按钮向当前任务插话发送；可设置默认插话发送、跟随 DSH 当前会话、隔行区分和折叠工具参数与结果。
-- 悬浮窗对话按「我发送的内容 / 思考 / 工具调用 / AI 输出」分类配色，可在 HUD 设置逐项自定义；移除与右键调整冲突的右键切换穿透。
+- 悬浮窗支持 Enter 排队、Ctrl+Enter 或「发送」按钮向当前任务插话发送；可设置默认插话发送、跟随 DSH 当前会话、隔行区分和折叠工具参数与结果；「引导」按钮、底部提示、发送标签和失败提示统一改为「发送」。
+- 悬浮窗对话按「我发送的内容 / 思考 / 工具调用 / AI 输出」分类配色，可在 HUD 设置逐项自定义，工具结果沿用工具调用色；对话列表新增「隔行区分」开关（默认开），隔行显示淡底色；移除与右键调整冲突的右键切换穿透。
 - 修复点击任务完成通知时把全屏或最大化的 DSH 还原成窗口。
-- HUD 设置实时预览按新悬浮窗重做，颜色预设全部带名称和对应色块。
+- 重做 HUD 设置的实时预览：按当前悬浮窗还原圆角、内边距、标题 / 状态 / 操作按钮、会话名、进度条、任务树、输入框与「发送」按钮、底部提示；显示「我发送的内容 / 思考 / 工具调用 / 结果 / AI 输出」示例行并随逐部件颜色实时着色，同时同步隔行区分、折叠工具、详细度、进度条与任务树开关、字体和透明度；颜色预设全部补上颜色名并以对应色块显示。
 - 插件详情支持 Markdown 排版和复制 README 摘要，横向和纵向滚动条改为细滑块。
 - 常用工具改用横向卡片，支持拖动排序、跨区增删、加减按钮和恢复默认；精简主页卡片、模块页标题和重复文字。
 - Filter sessions by archive status alongside title, ID and dates, with archived badges; filters now apply immediately.
 - Stop listing deleted workspaces in the HUD session picker and hide orphan sessions that are not in the workspace index.
 - Keep workspace cards steady when opening or dragging; use theme-aware hover, focus and drop-target highlights and a clear vector bridge chevron.
-- HUD: press Enter to queue or Ctrl+Enter (or the 发送 button) to steer the running task; options to steer by default, follow DSH's active session, alternate row shading and collapse tool arguments and results.
-- Colour HUD conversation rows by kind — my messages, thinking, tool calls and AI output — with per-part overrides; remove right-click click-through that conflicted with right-click adjustment.
+- HUD: press Enter to queue or Ctrl+Enter (or the 发送 button) to steer the running task; options to steer by default, follow DSH's active session, alternate row shading and collapse tool arguments and results; rename the 引导 button, hints, sent label and failure text to 发送.
+- Colour HUD conversation rows by kind — my messages, thinking, tool calls and AI output — with per-part overrides; tool results follow the tool-call colour; add an alternating-row shading toggle (on by default); remove right-click click-through that conflicted with right-click adjustment.
 - Clicking a task-completion notification no longer restores a maximized or fullscreen DSH window to windowed mode.
-- Rework the HUD settings live preview for the new HUD and show every colour preset with a name and coloured chip.
+- Rework the HUD settings live preview for the new HUD: rounded corners and padding, title / status / action buttons, session label, progress bar, task tree, input with the send button and the hint line; coloured sample rows for my messages, thinking, tool calls, results and AI output reflect per-part overrides plus zebra stripes, collapsed tools, detail level, progress/tree switches, font size and opacity; name every colour preset and show it as a coloured chip.
 - Render Markdown in plugin details, copy the original README excerpt and use slimmer scrollbars.
 - Use horizontal tool cards with drag handles and inline add and remove controls, preview workspace and session drops, access settings from the home HUD card or HUD header, and expand quick access in place with reordering, cross-group moves, +/− and reset.
 - [发布说明 / Release notes](docs/RELEASE-1.5.4.md)
