@@ -1,6 +1,6 @@
 {
     "name":  "dsh-external-tools",
-  "version":  "preview1fix1beta2",
+  "version":  "preview1-fix1",
     "private":  true,
     "type":  "module",
     "description":  "Standalone Windows rescue and debug console for DSH: one portable EXE that diagnoses DSH, enters safe mode, restores backups, reads logs, kills hung processes, and repairs dependencies. Does not require DSH, Node, or a DSH plugin to run.",
