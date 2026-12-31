@@ -62,7 +62,7 @@ jobs:
           const wpf = readFileSync('WpfFunctional.csproj', 'utf8').match(/<Version>([^<]+)<\/Version>/)?.[1]
           const version = bridge.version
           if (bridge.name !== 'dsh-toolbox-bridge' || root.private !== true) throw new Error('Unexpected package identity')
-          const technicalPreview = /^preview[1-9][0-9]*(?:fix[1-9][0-9]*)?$/.test(version)
+          const technicalPreview = /^preview[1-9][0-9]*(?:fix[1-9][0-9]*)?(?:beta[1-9][0-9]*)?$/.test(version)
           if (![root.version, VERSION, expected].every(v => v === version) ||
               (technicalPreview ? (wpf !== undefined && wpf !== version) : wpf !== version)) throw new Error('Toolbox and bridge versions differ')
           const tag = process.env.RELEASE_TAG

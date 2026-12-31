@@ -10,7 +10,7 @@ namespace WpfShell
         private static readonly Regex SemVer = new Regex(
             @"\A((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-(preview|rc)\.([1-9][0-9]*))?\z",
             RegexOptions.CultureInvariant);
-        private static readonly Regex TechnicalPreview = new Regex(@"\Apreview([1-9][0-9]*)(?:fix([1-9][0-9]*))?\z", RegexOptions.CultureInvariant);
+        private static readonly Regex TechnicalPreview = new Regex(@"\Apreview([1-9][0-9]*)(?:fix([1-9][0-9]*))?(?:beta([1-9][0-9]*))?\z", RegexOptions.CultureInvariant);
 
         internal static bool TryParse(string text, out Version version)
         {
@@ -30,7 +30,7 @@ namespace WpfShell
             return true;
         }
 
-        private static bool TryParseTechnicalPreview(string text, out (int Preview, int Fix) key)
+        private static bool TryParseTechnicalPreview(string text, out (int Preview, int Fix, int Beta) key)
         {
             key = default;
             if (string.IsNullOrEmpty(text) || text.Length > 64) return false;
@@ -38,7 +38,9 @@ namespace WpfShell
             if (!match.Success || !int.TryParse(match.Groups[1].Value, out int preview) || preview <= 0) return false;
             int fix = 0;
             if (match.Groups[2].Success && (!int.TryParse(match.Groups[2].Value, out fix) || fix <= 0)) return false;
-            key = (preview, fix);
+            int beta = 0;
+            if (match.Groups[3].Success && (!int.TryParse(match.Groups[3].Value, out beta) || beta <= 0)) return false;
+            key = (preview, fix, beta);
             return true;
         }
 

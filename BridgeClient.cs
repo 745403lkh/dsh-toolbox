@@ -112,8 +112,8 @@ namespace WpfShell
     /// </summary>
     public class BridgeClient : IDisposable
     {
-        public const string ExpectedVersion = "preview1fix1";
-        internal const string DisplayVersion = "Preview 1 fix 1";
+        public const string ExpectedVersion = "preview1fix1beta2";
+        internal const string DisplayVersion = "Preview 1 fix 1 beta 2";
         internal static string VersionLabel(string version) => version == ExpectedVersion ? DisplayVersion : version;
 
         private readonly HttpClient http = BridgeEndpoint.CreateClient(TimeSpan.FromSeconds(8));

@@ -22,10 +22,10 @@ internal static partial class AppearanceChecks
         page.UpdateLayout();
         // This five-theme pass lays out an unattached page. IsVisible is false until a window is shown.
         var labels = Descendants<TextBlock>(page).Where(t => t.ActualWidth > 0 && t.ActualHeight > 0).ToList();
-        check(shell.Title.EndsWith("Preview 1 fix 1") && !shell.Title.Contains("1.6.0") &&
-            labels.Any(t => t.Text.Contains("WINDOWS") && t.Text.Contains("Preview 1 fix 1")) &&
-            labels.Any(t => t.Text == "Preview 1 fix 1") && !labels.Any(t => t.Text.Contains("1.6.0")),
-            theme + " title, About and bundled bridge must show Preview 1 fix 1 without internal version");
+        check(shell.Title.EndsWith("Preview 1 fix 1 beta 2") && !shell.Title.Contains("1.6.0") &&
+            labels.Any(t => t.Text.Contains("WINDOWS") && t.Text.Contains("Preview 1 fix 1 beta 2")) &&
+            labels.Any(t => t.Text == "Preview 1 fix 1 beta 2") && !labels.Any(t => t.Text.Contains("1.6.0")),
+            theme + " title, About and bundled bridge must show Preview 1 fix 1 beta 2 without internal version");
         Rect Author(string login)
         {
             var link = Descendants<Button>(page).Single(b => Equals(b.ToolTip, "https://github.com/" + login));
@@ -85,18 +85,18 @@ internal static partial class AppearanceChecks
         {
             var refresh = Actions(window, "刷新", "Refresh").Single();
             WaitUntil(() => refresh.IsEnabled && Shows(window, profile));
-            check(Shows(window, "Preview 1 fix 1") && !Shows(window, "1.6.0"), "bridge center displays Preview 1 fix 1");
+            check(Shows(window, "Preview 1 fix 1 beta 2") && !Shows(window, "1.6.0"), "bridge center displays Preview 1 fix 1 beta 2");
             Capture(window, "bridge");
             File.WriteAllText(file, "{}");
             refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             WaitUntil(() => refresh.IsEnabled && (Shows(window, "无法读取配置") || Shows(window, "Cannot read profile")));
             check(!Actions(window, "安装桥接", "Install").Single().IsEnabled &&
                 !Actions(window, "卸载", "Uninstall").Single().IsEnabled
-                && !Shows(window, "Preview 1 fix 1"), "invalid profile clears stale installation and blocks writes");
+                && !Shows(window, "Preview 1 fix 1 beta 2"), "invalid profile clears stale installation and blocks writes");
             Capture(window, "bridge-invalid");
             File.WriteAllText(file, valid);
             refresh.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            WaitUntil(() => refresh.IsEnabled && Shows(window, "Preview 1 fix 1"));
+            WaitUntil(() => refresh.IsEnabled && Shows(window, "Preview 1 fix 1 beta 2"));
             check(!Shows(window, "无法读取配置") && !Shows(window, "Cannot read profile") && File.ReadAllText(file) == valid,
                 "refresh recovers after profile repair without writing");
             Capture(window, "bridge-recovered");
