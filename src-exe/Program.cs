@@ -16,7 +16,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("dsh-external-tools")]
 [assembly: System.Reflection.AssemblyVersion("0.0.0.0")]
 [assembly: System.Reflection.AssemblyFileVersion("0.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("Preview 1")]
+[assembly: System.Reflection.AssemblyInformationalVersion("Preview 1 fix 1")]
 
 namespace DshExternalTools
 {
@@ -57,8 +57,8 @@ namespace DshExternalTools
 
     internal static class Program
     {
-        public const string Version = "preview1";
-        public const string DisplayVersion = "Preview 1";
+        public const string Version = "preview1fix1";
+        public const string DisplayVersion = "Preview 1 fix 1";
 
 #if !WPF_SHELL
         [STAThread]

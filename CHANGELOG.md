@@ -1,5 +1,12 @@
 # 更新日志 / Changelog
 
+## [Preview 1 fix 1] - 2026-12-31
+
+- 修复“自动审查每次都要求授权”：新增 **修复工具 → 自动审查每次都要求授权**。它扫描会话日志中内容为空的 `system/message`（DSH 0.4.1 自动审查解析压缩块时对空系统消息返回 null 并抛错），给这些事件补一个空白文本块后按原格式重写日志；写前保留 `.bak-时间` 备份，写后复验事件数不变、校验帧完整。
+- 版本标识改为 `preview1fix1`（界面显示 Preview 1 fix 1）；桥接版本比较支持 `previewNfixM`，排序为 preview1 < preview1fix1 < preview2。
+- Repair tools: add "Auto review asks for approval every time". It scans session logs for empty `system/message` events (DSH 0.4.1 auto-review derives no message from them while resolving compaction blocks and throws), gives them a blank text block and rewrites the log in the original format with a `.bak-时间` backup and post-write checks.
+- Version identifier `preview1fix1` (UI shows Preview 1 fix 1); bridge version comparison accepts `previewNfixM` (preview1 < preview1fix1 < preview2).
+
 ## [Preview 1]
 
 - 新增桥接管理中心、离线 HUD 预览和备份差异预览，支持 DSH 0.4.1 预发布接口。

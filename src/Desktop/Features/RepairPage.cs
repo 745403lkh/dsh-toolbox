@@ -29,6 +29,7 @@ namespace WpfShell
             var entries = new[]
             {
                 new RepairItem("session", T("会话打不开 / 对话消失 / 顺序错乱", "Conversation won’t open / disappeared / order error"), T("检查丢失、打不开或消息乱序的会话。", "Check missing, unreadable or out-of-order conversations.")),
+                new RepairItem("autoreview", T("自动审查每次都要求授权", "Auto review asks for approval every time"), T("扫描会话里导致自动审查失败的空系统消息并修复。", "Scan sessions for empty system messages that break auto review and repair them.")),
                 new RepairItem("safety", T("插件启用后无法启动", "Startup failure after enabling plugins"), T("保留核心组件，临时停用第三方插件并分组验证。", "Keep core bundles and isolate third-party plugins.")),
                 new RepairItem("backup", T("配置损坏或需要回退", "Damaged configuration or rollback"), T("打开备份恢复页，在配置历史中预览旧版本。", "Open backups and review a previous profile.")),
                 new RepairItem("workspace", T("工作区路径失效", "Missing workspace folder"), T("右键选择重新关联，已移动的项目无需再复制。", "Right-click a workspace to relink its project directory."))
@@ -36,6 +37,7 @@ namespace WpfShell
             void Open(RepairItem item) => gate.TryRun(() =>
             {
                 if (item.Id == "session") OpenSessionRepair(controller);
+                else if (item.Id == "autoreview") OpenAutoReviewRepair(controller);
                 else if (item.Id == "workspace") (Window.GetWindow(page) as MainWindow)?.NavigateToTool("sessionedit", workspace: true);
                 else (Window.GetWindow(page) as MainWindow)?.NavigateToTool(item.Id);
             });
@@ -136,6 +138,21 @@ namespace WpfShell
             }
             string dshHome = FullBackupService.DetectDshHome(profile);
             SessionRepairWindow window = new SessionRepairWindow(dshHome);
+            if (Application.Current != null && Application.Current.MainWindow != null)
+                window.Owner = Application.Current.MainWindow;
+            window.ShowDialog();
+        }
+
+        private static void OpenAutoReviewRepair(DesktopController controller)
+        {
+            string profile = controller.Store == null ? null : controller.Store.ProfileDir;
+            if (string.IsNullOrWhiteSpace(profile))
+            {
+                MessageBox.Show(T("请先选择可读取的配置目录。", "Select a readable profile first."));
+                return;
+            }
+            string dshHome = FullBackupService.DetectDshHome(profile);
+            AutoReviewRepairWindow window = new AutoReviewRepairWindow(dshHome);
             if (Application.Current != null && Application.Current.MainWindow != null)
                 window.Owner = Application.Current.MainWindow;
             window.ShowDialog();
