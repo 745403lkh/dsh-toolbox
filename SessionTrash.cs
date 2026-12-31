@@ -106,7 +106,7 @@ namespace WpfShell
             string target = Path.Combine(sessionsRoot, EncodeWorkspacePath(path), id);
             RejectLinkedDirectory(Path.GetDirectoryName(target), allowMissing: true);
             if (Path.Exists(target)) throw new IOException("目标会话目录已存在。");
-            VerifyCopiedSession(Path.Combine(stash, "session.v4.jsonl.zstd"), id);
+            VerifyCopiedSession(Path.Combine(stash, SessionStoragePaths.LogFileName), id);
             string backup = BackupIndex(indexed ? "recover-session" : "restore-session", root);
             if (!indexed)
             {

@@ -11,6 +11,7 @@ namespace WpfShell
         public string Title;
         public int SessionCount;
         internal string[] IndexedIds = Array.Empty<string>();
+        internal string[] Directories;
         internal int? AvailableCount;
         private string CountLabel => AvailableCount.HasValue && AvailableCount != SessionCount
             ? $"{AvailableCount}/{SessionCount}" : SessionCount.ToString(CultureInfo.InvariantCulture);

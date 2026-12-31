@@ -73,16 +73,6 @@
     <sys:String x:Key="PluginStatusDisabled">工具箱插件：未启用</sys:String>
     <sys:String x:Key="PluginStatusMissing">未找到 profile</sys:String>
     <sys:String x:Key="StatusTooltip">只表示“DSH 工具箱”插件是否加入当前 profile 的启动列表；独立 EXE 的功能不受影响。</sys:String>
-    <sys:String x:Key="AboutTitle">关于</sys:String>
-    <sys:String x:Key="AboutVersion">Preview 1 · WPF 功能版</sys:String>
-    <sys:String x:Key="AboutIntro">WPF 原生界面；保留现有工具，并新增全量备份与恢复。</sys:String>
-    <sys:String x:Key="AboutLinks">链接</sys:String>
-    <sys:String x:Key="ProjectLabel">项目：</sys:String>
-    <sys:String x:Key="AuthorLabel">作者主页：</sys:String>
-    <sys:String x:Key="LicenseLabel">许可证：</sys:String>
-    <sys:String x:Key="AboutLicenses">开源与第三方声明</sys:String>
-    <sys:String x:Key="WpfNotice">本项目以 MIT 许可证开源。界面基于 WPF 与 .NET 构建；WPF 和 .NET 由 Microsoft 以 MIT 许可证提供，本项目与 Microsoft 无隶属或官方背书关系。</sys:String>
-    <sys:String x:Key="DotnetNotice">自包含单文件包含 .NET 运行时。分发时请一并保留 LICENSE-MIT.txt、dotnet-LICENSE.txt 与 dotnet-ThirdPartyNotices.txt。</sys:String>
     <sys:String x:Key="ForceWrite">DSH 运行时强制写入</sys:String>
     <sys:String x:Key="ManageBridge">管理桥接插件</sys:String>
     <sys:String x:Key="BridgeChecking">桥接插件：检查中</sys:String>

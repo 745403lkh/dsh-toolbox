@@ -59,6 +59,7 @@ try
 {
     ScheduleChecks.Run(Dir("schedule"), Check);
     SessionChecks.Run(Dir("session-tests"), Check);
+    WorkspaceMergeFoldersChecks.Run(Dir("merge-folders"), Check);
     JournalChecks.Run(Dir("journal-tests"), Check);
     RestoreJournalChecks.Run(Dir("restore-journal-tests"), Check);
     RestorePreviewChecks.Run(Dir("restore-preview-tests"), Check);

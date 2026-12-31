@@ -10,6 +10,8 @@ namespace WpfShell
     // Shared path boundary for session readers, editors and workspace metadata.
     internal sealed class SessionStoragePaths
     {
+        internal const string LogFileName = "session.v4.jsonl.zstd";
+
         internal string Home { get; }
         internal string Sessions => Path.Combine(Home, "sessions");
         internal string Index => Path.Combine(Home, "storages", "workspace.json");

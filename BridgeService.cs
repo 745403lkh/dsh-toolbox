@@ -194,7 +194,7 @@ namespace WpfShell
                 {
                     foreach (string name in names)
                     {
-                        string log = Path.Combine(workspace, name, "session.v4.jsonl.zstd");
+                        string log = Path.Combine(workspace, name, SessionStoragePaths.LogFileName);
                         if (!File.Exists(log)) continue;
                         string title = SessionRepairService.ReadTitle(log);
                         return Path.GetFileName(workspace) + " / " + (string.IsNullOrWhiteSpace(title) ? sessionId : title.Trim());

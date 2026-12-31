@@ -73,16 +73,6 @@
     <sys:String x:Key="PluginStatusDisabled">Tools plugin: not enabled</sys:String>
     <sys:String x:Key="PluginStatusMissing">Profile not found</sys:String>
     <sys:String x:Key="StatusTooltip">Only shows whether the DSH Toolbox plugin is in the current profile start list; the standalone EXE works regardless.</sys:String>
-    <sys:String x:Key="AboutTitle">About</sys:String>
-    <sys:String x:Key="AboutVersion">Preview 1 · WPF edition</sys:String>
-    <sys:String x:Key="AboutIntro">Native WPF interface; existing tools are preserved, with full backup and restore added.</sys:String>
-    <sys:String x:Key="AboutLinks">Links</sys:String>
-    <sys:String x:Key="ProjectLabel">Project: </sys:String>
-    <sys:String x:Key="AuthorLabel">Author: </sys:String>
-    <sys:String x:Key="LicenseLabel">License: </sys:String>
-    <sys:String x:Key="AboutLicenses">Open source and third-party notices</sys:String>
-    <sys:String x:Key="WpfNotice">This project is released under the MIT License. The shell is built with WPF and .NET; WPF and .NET are provided by Microsoft under the MIT License. This project is not affiliated with or endorsed by Microsoft.</sys:String>
-    <sys:String x:Key="DotnetNotice">The self-contained single file includes the .NET runtime. When redistributing, keep LICENSE-MIT.txt, dotnet-LICENSE.txt and dotnet-ThirdPartyNotices.txt together with the EXE.</sys:String>
     <sys:String x:Key="ForceWrite">Force write while DSH runs</sys:String>
     <sys:String x:Key="ManageBridge">Manage bridge</sys:String>
     <sys:String x:Key="BridgeChecking">Bridge: checking</sys:String>

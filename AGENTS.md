@@ -40,3 +40,6 @@
 | 规则 | 由什么拦住 |
 |---|---|
 | 预览版标题、关于页和桥接中心使用公开名称。提示在右下角显示，切换模块清除。交差时附实窗证据。 | `Review.exe --ui-check` 和 `Review.exe --window-check`，设置 `DSH_TEST_RENDER=1` 在隔离目录保存截图，见[本地验证](docs/ARCHITECTURE.md#本地验证)。 |
+
+- 提交被大小钩子拒绝时，按报错将文件按职责拆分后再提交。新检出可运行 `git config --local core.hooksPath .githooks` 启用。
+- 写新函数或业务规则前，先搜索项目中是否已有可复用的实现。

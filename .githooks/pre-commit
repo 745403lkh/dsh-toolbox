@@ -1,0 +1,19 @@
+#!/bin/bash
+set -uo pipefail
+
+limit=20000
+failed=0
+while IFS= read -r -d '' path; do
+    case "$path" in
+        */obj/*|obj/*|*/node_modules/*|node_modules/*|_local/*|releases/*|publish*/*|*/bin/Debug/*|*/bin/Release/*) continue ;;
+        *.lock|*lock.json|*lock.yaml|*lock.yml|*.g.cs|*.g.i.cs|*.Designer.cs|*.generated.*|dotnet-ThirdPartyNotices.txt) continue ;;
+        *.cs|*.xaml|*.md|*.txt|*.json|*.js|*.mjs|*.cjs|*.ts|*.ps1|*.sh|*.cmd|*.html|*.css|*.xml|*.csproj|*.yml|*.yaml|*.svg) ;;
+        *) continue ;;
+    esac
+    size=$(git cat-file -s ":$path") || exit 1
+    if (( size > limit )); then
+        printf '%s: %d bytes exceeds %d bytes (~5,000 tokens). Split it by responsibility before committing.\n' "$path" "$size" "$limit" >&2
+        failed=1
+    fi
+done < <(git diff --cached --name-only -z --diff-filter=ACMRT)
+exit "$failed"

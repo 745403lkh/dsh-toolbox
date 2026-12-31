@@ -37,7 +37,7 @@ namespace WpfShell
             {
                 token.ThrowIfCancellationRequested();
                 string log = Path.Combine(paths.WorkspaceDirectory(SessionEditorService.EncodeWorkspacePath(hit.Link.WorkspacePath)),
-                    hit.Link.SessionId, "session.v4.jsonl.zstd");
+                    hit.Link.SessionId, SessionStoragePaths.LogFileName);
                 string title = SessionRepairService.ReadExplicitTitle(log, token);
                 return hit with { Title = SessionHit.DisplayTitle(hit.Link.SessionId, title) };
             }).ToArray();
@@ -74,7 +74,7 @@ namespace WpfShell
             var link = SessionLink.Resolve(new SessionEditorService(home).ListWorkspaces(), id);
             if (link == null) return null;
             var root = new SessionStoragePaths(home).WorkspaceDirectory(SessionEditorService.EncodeWorkspacePath(link.WorkspacePath));
-            return File.Exists(Path.Combine(root, id, "session.v4.jsonl.zstd")) ? link : null;
+            return File.Exists(Path.Combine(root, id, SessionStoragePaths.LogFileName)) ? link : null;
         }
     }
 }

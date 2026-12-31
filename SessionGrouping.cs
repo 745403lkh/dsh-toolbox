@@ -85,7 +85,7 @@ namespace WpfShell
                 foreach (var dir in folder.EnumerateDirectories())
                 {
                     if (owned.Contains(dir.Name) || dir.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
-                    var log = new FileInfo(Path.Combine(dir.FullName, "session.v4.jsonl.zstd"));
+                    var log = new FileInfo(Path.Combine(dir.FullName, SessionStoragePaths.LogFileName));
                     if (log.Exists && !log.Attributes.HasFlag(FileAttributes.ReparsePoint))
                         logs.Add((folder.Name, dir.Name, log.FullName));
                 }

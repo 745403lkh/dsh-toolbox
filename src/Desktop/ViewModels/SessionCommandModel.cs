@@ -59,7 +59,7 @@ namespace WpfShell
         internal static SessionEditWorkspace Snapshot(SessionEditWorkspace original) => new()
         {
             Id = original.Id, Path = original.Path, Title = original.Title,
-            SessionCount = original.SessionCount, IndexedIds = (string[])(original.IndexedIds ?? Array.Empty<string>()).Clone()
+            SessionCount = original.SessionCount, Directories = original.Directories?.ToArray(), IndexedIds = (string[])(original.IndexedIds ?? Array.Empty<string>()).Clone()
         };
 
         internal static SessionPlanError TryCreate(SessionCommandKind kind, SessionEditWorkspace from,

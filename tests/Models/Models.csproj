@@ -12,7 +12,7 @@
     <Compile Include="../PageStateChecks.cs;../FeatureViewModelChecks.cs;../MaintenanceViewModelChecks.cs;../SessionCommandChecks.cs;../HudViewModelChecks.cs" />
     <Compile Include="../../src/Desktop/ViewModels/PageStates.cs;../../src/Desktop/ViewModels/InspectionPageModels.cs;../../src/Desktop/ViewModels/FeaturePageRules.cs;../../src/Desktop/ViewModels/MaintenancePageModels.cs;../../src/Desktop/ViewModels/SessionCommandModel.cs;../../src/Desktop/ViewModels/HudViewModel.cs" />
     <Compile Include="../../src/Application/PluginPackages.cs;../../src/Application/SessionEditModels.cs;../../src-exe/DomainModels.cs;../../src-exe/ProfileBom.cs;../../src-exe/LogAnalyzer.cs;../../src-exe/ToolboxWriteLock.cs" />
-    <Compile Include="../../BackupService.cs;../../BackupRestoreJournal.cs;../../SessionRepairService.cs;../../WorkspaceFormat.cs" />
+    <Compile Include="../../BackupService.cs;../../BackupRestoreJournal.cs;../../SessionRepairService*.cs;../../WorkspaceFormat.cs" />
     <PackageReference Include="ZstdSharp.Port" Version="0.9.1" />
   </ItemGroup>
 </Project>
