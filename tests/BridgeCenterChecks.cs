@@ -34,14 +34,20 @@ internal static class BridgeCenterChecks
             !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-rc.10" }, "1.6.0-rc.2"), "RC never downgrades a stable or newer RC");
         Check(BridgeCenterRules.CanReinstall(target with { Version = rc }, rc) &&
             !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-rc.x" }, rc), "same RC repair and unknown versions blocked");
-        const string preview = "1.6.0-preview.1";
+        const string preview = "preview1";
         Check(BridgeCenterRules.CanInstall(target with { Version = "1.5.5" }, preview) &&
-            BridgeCenterRules.CanReinstall(target with { Version = preview }, preview), "preview installs over stable and repairs itself");
+            BridgeCenterRules.CanReinstall(target with { Version = preview }, preview), "technical preview installs over stable and repairs itself");
         Check(BridgeCenterRules.CanInstall(target with { Version = preview }, rc) &&
-            !BridgeCenterRules.CanInstall(target with { Version = rc }, preview) &&
-            !BridgeCenterRules.CanReinstall(target with { Version = "1.6.0" }, preview), "preview precedes RC and stable");
-        Check(!BridgeCenterRules.CanInstall(target with { Version = "1.6.0-preview.10" }, "1.6.0-preview.2") &&
-            !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-preview.x" }, preview), "numeric preview order and invalid series");
+            BridgeCenterRules.CanInstall(target with { Version = rc }, preview) &&
+            BridgeCenterRules.CanInstall(target with { Version = "1.6.0-preview.1" }, preview) &&
+            !BridgeCenterRules.CanInstall(target with { Version = "preview1" }, preview), "technical previews have no core and only same-version intact bridge is skipped");
+        Check(!BridgeCenterRules.CanInstall(target with { Version = "preview10" }, "preview2") &&
+            !BridgeCenterRules.CanReinstall(target with { Version = "preview2" }, preview) &&
+            !BridgeCenterRules.CanInstall(target with { Version = "preview.x" }, preview) &&
+            !BridgeCenterRules.CanInstall(target with { Version = "unknown" }, preview), "numeric preview order and unknown versions blocked");
+        Check(BridgeCenterRules.CanInstall(target with { Version = "1.6.0-preview.1" }, "1.6.0-rc.1") &&
+            !BridgeCenterRules.CanInstall(target with { Version = "1.6.0-rc.1" }, "1.6.0-preview.1") &&
+            !BridgeCenterRules.CanInstall(target with { Version = "1.6.0" }, "1.6.0-preview.1"), "legacy SemVer previews still order below RC and stable");
         var loads = new BridgeCenterLoads();
         int first = loads.Begin(), second = loads.Begin();
         Check(!loads.IsCurrent(first) && loads.IsCurrent(second), "latest refresh wins");

@@ -118,8 +118,7 @@ namespace WpfShell
                     !File.GetAttributes(modules).HasFlag(FileAttributes.ReparsePoint) &&
                     !File.GetAttributes(folder).HasFlag(FileAttributes.ReparsePoint) &&
                     !File.GetAttributes(Path.Combine(folder, "package.json")).HasFlag(FileAttributes.ReparsePoint) &&
-                    BridgeReleaseVersion.TryParse(InstalledVersion(profile), out var version) &&
-                    BridgeReleaseVersion.TryParse(BridgeClient.ExpectedVersion, out var bundled) && version <= bundled;
+                    BridgeReleaseVersion.CanReplace(InstalledVersion(profile), BridgeClient.ExpectedVersion);
             }
             catch { return false; }
         }

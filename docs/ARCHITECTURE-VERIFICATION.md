@@ -75,6 +75,6 @@ CommandPalette.cs 的会话页签在首次打开时后台读取当前 profile �
 
 ## Preview 1 发布验证
 
-桥接安装和管理共用 BridgeReleaseVersion。同一主、次、修订版本内按 preview、rc、稳定版排序，序号按数字比较，无法识别时拒绝自动替换。预发布标签为 preview1，构建使用正常自包含 WPF 配置，禁用隔离演示入口。
+桥接安装和管理共用 BridgeReleaseVersion。稳定版和 RC 仍使用 SemVer；技术预览版不带三位数版本号，使用 `previewN`（如 `preview1`，界面显示 `Preview 1`），预览之间按序号比较；因为下个版本号尚未确定，技术预览与 SemVer 版本互切时按替换处理。无法识别的版本拒绝自动替换。预发布标签为 `preview1`，构建使用正常自包含 WPF 配置，禁用隔离演示入口。
 
 本次 Windows 重建通过 Models 101 项、Review 260 项、界面 59 项、实窗 77 项、集成和独立 Loopback 各 40 项。此前独立构建的 MSB3030 本次未复现。Node 20 和 24 桥接各 84 项，Cordis 和 profile-host 各 3 项通过。实窗基于隔离数据，尚未覆盖真实 DSH 在线审批、原生通知和人工跨屏 DPI 验证。

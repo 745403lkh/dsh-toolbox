@@ -3,14 +3,20 @@ using System.Text.RegularExpressions;
 
 namespace WpfShell
 {
-    // Only toolbox stable, preview and RC versions are eligible for automatic replacement.
+    // Stable, RC and legacy SemVer previews keep SemVer. Technical previews use bare previewN
+    // because the core version of the next release is deliberately undecided.
     internal static class BridgeReleaseVersion
     {
+        private static readonly Regex SemVer = new Regex(
+            @"\A((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-(preview|rc)\.([1-9][0-9]*))?\z",
+            RegexOptions.CultureInvariant);
+        private static readonly Regex TechnicalPreview = new Regex(@"\Apreview([1-9][0-9]*)\z", RegexOptions.CultureInvariant);
+
         internal static bool TryParse(string text, out Version version)
         {
             version = null;
             if (string.IsNullOrEmpty(text) || text.Length > 64) return false;
-            var match = Regex.Match(text, @"\A((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))(?:-(preview|rc)\.([1-9][0-9]*))?\z");
+            var match = SemVer.Match(text);
             if (!match.Success || !Version.TryParse(match.Groups[1].Value, out var core)) return false;
             // Separate numeric ranges preserve preview < RC < stable for each core.
             const int rcOffset = int.MaxValue / 2;
@@ -23,5 +29,36 @@ namespace WpfShell
             version = new Version(core.Major, core.Minor, core.Build, rank);
             return true;
         }
+
+        private static bool TryParseTechnicalPreview(string text, out int number)
+        {
+            number = 0;
+            if (string.IsNullOrEmpty(text) || text.Length > 64) return false;
+            var match = TechnicalPreview.Match(text);
+            return match.Success && int.TryParse(match.Groups[1].Value, out number) && number > 0;
+        }
+
+        internal static bool IsValid(string text) =>
+            TryParseTechnicalPreview(text, out _) || TryParse(text, out _);
+
+        /// <summary>
+        /// True when an existing bridge may be replaced by the bundled bridge (equality included).
+        /// Technical previews order among themselves by number; a technical preview and a SemVer
+        /// stable/RC/legacy preview may replace each other because the next core version is unknown.
+        /// Unknown versions never qualify.
+        /// </summary>
+        internal static bool CanReplace(string existing, string bundled)
+        {
+            bool existingPreview = TryParseTechnicalPreview(existing, out int existingNumber);
+            bool bundledPreview = TryParseTechnicalPreview(bundled, out int bundledNumber);
+            bool existingSemVer = TryParse(existing, out var existingVersion);
+            bool bundledSemVer = TryParse(bundled, out var bundledVersion);
+            if (existingPreview && bundledPreview) return existingNumber <= bundledNumber;
+            if (!existingPreview && !bundledPreview && existingSemVer && bundledSemVer) return existingVersion <= bundledVersion;
+            return (existingPreview && bundledSemVer) || (existingSemVer && bundledPreview);
+        }
+
+        internal static bool IsSame(string existing, string bundled) =>
+            !string.IsNullOrEmpty(existing) && string.Equals(existing, bundled, StringComparison.Ordinal);
     }
 }

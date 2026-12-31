@@ -16,7 +16,7 @@ releases/
 
 1. 仅在用户明确要求正式发布 Release 时修改版本号。日常编译、测试及准备发布包沿用当前版本。正式发布时同步以下文件。
    - `src-exe/Program.cs`：`Version`、`DisplayVersion`、程序集版本
-   - `WpfFunctional.csproj`：`Version`、`AssemblyVersion`、`FileVersion`
+   - `WpfFunctional.csproj`：`AssemblyVersion`、`FileVersion`（稳定版和 RC 同步 `Version`；技术预览版省略 `Version`，版本由程序集属性和包清单的 `previewN` 提供）
    - `package.json`、`bridge/package.json`、`bridge/lib/index.js`、`BridgeClient.cs`：工具箱、桥接包、运行时与版本检查保持一致
    - `bridge/README.md`
    - `Strings.zh.xaml` / `Strings.en.xaml`：标题、页脚、关于页版本
@@ -54,7 +54,7 @@ releases/
    - 预发布包默认只做本地测试。用户明确要求发布技术预览时，从 preview 分支指定提交创建 GitHub Pre-release，使用独立标签，不设为 Latest，不发布到 npm。
 
 6. GitHub Release（稳定版或已授权的预发布版）：
-   - 稳定版使用 `v<version>`，技术预览版使用 `preview1` 等独立标签和同名附件后缀。界面使用 `Preview 1`，包清单和版本比较仍使用 SemVer。
+   - 稳定版使用 `v<version>`（SemVer）。技术预览版统一不带三位数版本号：标签使用 `preview1`，附件后缀与包清单版本使用 `previewN`，界面使用 `Preview N`。预览之间按序号比较，与稳定版/RC 互切时按替换处理。
    - 说明使用 `docs/RELEASE-<version>.md`，保留中文 / English 两段
 
 7. 不提交：

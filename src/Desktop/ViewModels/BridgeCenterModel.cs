@@ -8,14 +8,15 @@ namespace WpfShell
     internal static class BridgeCenterRules
     {
         internal static bool CanReinstall(BridgeCenterTarget target, string bundled) => target != null &&
-            BridgeReleaseVersion.TryParse(bundled, out var available) && BridgeReleaseVersion.TryParse(target.Version, out var existing) && existing <= available;
+            BridgeReleaseVersion.CanReplace(target.Version, bundled);
 
         internal static bool CanInstall(BridgeCenterTarget target, string bundled)
         {
-            if (target == null || !BridgeReleaseVersion.TryParse(bundled, out var available)) return false;
+            if (target == null || !BridgeReleaseVersion.IsValid(bundled)) return false;
             if ((!target.Installed || target.Missing) && target.Version == null) return true;
-            if (!BridgeReleaseVersion.TryParse(target.Version, out var existing) || existing > available) return false;
-            return !target.Installed || !target.Intact || existing < available;
+            if (!BridgeReleaseVersion.CanReplace(target.Version, bundled)) return false;
+            if (BridgeReleaseVersion.IsSame(target.Version, bundled)) return !target.Installed || !target.Intact;
+            return true;
         }
 
         internal static bool CanRemove(BridgeCenterTarget target) => target is { Installed: true, Standalone: false };

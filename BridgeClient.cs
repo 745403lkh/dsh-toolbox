@@ -112,7 +112,7 @@ namespace WpfShell
     /// </summary>
     public class BridgeClient : IDisposable
     {
-        public const string ExpectedVersion = "1.6.0-preview.1";
+        public const string ExpectedVersion = "preview1";
         internal const string DisplayVersion = "Preview 1";
         internal static string VersionLabel(string version) => version == ExpectedVersion ? DisplayVersion : version;
 
